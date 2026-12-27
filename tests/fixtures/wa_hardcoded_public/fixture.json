@@ -1,0 +1,15 @@
+{
+  "name": "wa_hardcoded_public",
+  "description": "写死公开用例的答案：用例 1（公开）通过，用例 2（隐藏）失败 → WA",
+  "mode": "SUBMIT",
+  "cases": [
+    { "number": 1, "isPublic": true, "input": "1 2\n", "expectedStdout": "3\n" },
+    { "number": 2, "isPublic": false, "input": "-5 40\n", "expectedStdout": "35\n" }
+  ],
+  "expect": {
+    "status": "WA",
+    "caseStatuses": ["PASSED", "WA"],
+    "failedCaseNumber": 2,
+    "hintContains": "隐藏用例"
+  }
+}

@@ -1,0 +1,73 @@
+# 阶段 0 CI（架构 §19）：
+# - Windows：格式 + clippy → 按仓库里的 lock 拉取 MSYS2 ucrt64 工具链 → cargo test --workspace
+#   （含真实工具链的夹具矩阵与 judge-windows spike）→ judge-cli selftest 表格；
+# - Linux：只验证 judge-core 的可移植性（首版不支持 Linux 桌面，架构 §18.2）。
+
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  windows:
+    name: Windows（真实工具链）
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+
+      - uses: Swatinem/rust-cache@v2
+
+      # 包缓存按 lock 的哈希键控：lock 不变就不重新下载 100 MB
+      - uses: actions/cache@v4
+        with:
+          path: .toolchain/cache
+          key: toolchain-${{ runner.os }}-${{ hashFiles('packaging/toolchain.lock.json') }}
+
+      - name: 格式与 clippy
+        run: |
+          cargo fmt --all --check
+          cargo clippy --workspace --all-targets -- -D warnings
+
+      - name: 获取工具链（repo.msys2.org；按 lock 的 sha256 校验）
+        run: cargo run -p fetch-toolchain -- fetch --mirror https://repo.msys2.org/
+
+      - name: 工具链自检（gcc --version + 含空格/中文路径下编译 hello world）
+        run: cargo run -p fetch-toolchain -- probe
+
+      - name: 测试（judge-core 契约 / judge-windows 执行器与 spike / judge-cli 夹具矩阵）
+        run: cargo test --workspace
+
+      - name: 夹具矩阵表格（与 cargo test 同一矩阵，便于看耗时）
+        run: cargo run -p judge-cli -- selftest
+
+  linux:
+    name: Linux（judge-core 可移植性）
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: judge-core 测试与 clippy
+        run: |
+          cargo test -p judge-core
+          cargo clippy -p judge-core --all-targets -- -D warnings
+
+      # judge-cli / judge-windows 在 Linux 上要能编译（执行器运行时才报不支持）
+      - name: 其余 crate 可编译
+        run: cargo check --workspace

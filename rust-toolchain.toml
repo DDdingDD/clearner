@@ -1,0 +1,6 @@
+[toolchain]
+channel = "stable"
+components = ["rustfmt", "clippy"]
+# Linux target 仅用于在开发机上 `cargo check` 平台无关核心（架构 §18.2、NFR-PORT-005），
+# 不代表首版提供 Linux 安装包。
+targets = ["x86_64-unknown-linux-gnu"]

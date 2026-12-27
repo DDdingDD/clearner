@@ -1,0 +1,17 @@
+{
+  "name": "utf8_chinese",
+  "description": "中文注释 + UTF-8 中文输出 → AC；输出字节与期望完全一致（含全角标点）",
+  "mode": "SUBMIT",
+  "cases": [
+    {
+      "number": 1,
+      "isPublic": true,
+      "input": "",
+      "expectedStdout": "你好，世界！\n变量 = 42\n字符串常量「测试」含结尾 NUL 共 7 字节\n"
+    }
+  ],
+  "expect": {
+    "status": "AC",
+    "caseStatuses": ["PASSED"]
+  }
+}

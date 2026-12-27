@@ -1,0 +1,11 @@
+{
+  "name": "large_source_64k",
+  "description": "源码 66 KiB > 64 KiB 判题上限 → 进入判题前返回操作错误 SOURCE_JUDGE_LIMIT（不产生 JudgeReport）",
+  "mode": "SUBMIT",
+  "cases": [
+    { "number": 1, "isPublic": true, "input": "", "expectedStdout": "ok\n" }
+  ],
+  "expect": {
+    "operationError": "SOURCE_JUDGE_LIMIT"
+  }
+}

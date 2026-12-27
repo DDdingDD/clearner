@@ -1,0 +1,47 @@
+[workspace]
+resolver = "3"
+members = ["crates/*", "tools/*"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.94"
+publish = false
+
+[workspace.dependencies]
+anyhow = "1"
+async-trait = "0.1"
+clap = { version = "4.5", features = ["derive"] }
+hex = "0.4"
+# 开发期工具链下载只用 rustls + ring：避免 aws-lc-sys 在 Windows 上对 NASM/CMake 的依赖。
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12", "logging"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = "0.10"
+tar = "0.4"
+tempfile = "3"
+thiserror = "2"
+time = { version = "0.3", features = ["formatting"] }
+tokio = { version = "1.47", features = ["rt-multi-thread", "macros", "time", "io-util", "net", "sync", "fs"] }
+tokio-util = "0.7"
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter", "fmt"] }
+ureq = { version = "3", default-features = false, features = ["rustls-no-provider", "rustls-webpki-roots", "gzip"] }
+uuid = { version = "1", features = ["v4"] }
+zstd = "0.13"
+
+# 内部 crate 之间的引用统一走 path 依赖，版本随 workspace.package。
+judge-core = { path = "crates/judge-core" }
+judge-windows = { path = "crates/judge-windows" }
+
+[workspace.lints.rust]
+unsafe_code = "forbid"
+
+[workspace.lints.clippy]
+all = { level = "warn", priority = -1 }
+pedantic = { level = "warn", priority = -1 }
+module_name_repetitions = "allow"
+missing_errors_doc = "allow"
+missing_panics_doc = "allow"
+# 不强制给每个纯函数标 `#[must_use]`：本仓库的判题函数全部有返回值，逐个标注只是噪音。
+must_use_candidate = "allow"

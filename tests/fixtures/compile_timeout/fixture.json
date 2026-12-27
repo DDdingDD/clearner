@@ -1,0 +1,14 @@
+{
+  "name": "compile_timeout",
+  "description": "编译耗时 > 3 s（夹具覆盖 compileTimeoutMs）→ COMPILE_TIMEOUT，编译器进程树被终止",
+  "mode": "SUBMIT",
+  "limits": { "compileTimeoutMs": 3000 },
+  "cases": [
+    { "number": 1, "isPublic": true, "input": "", "expectedStdout": "0\n" }
+  ],
+  "expect": {
+    "status": "COMPILE_TIMEOUT",
+    "caseStatuses": ["SKIPPED"],
+    "durationMs": { "min": 2900, "max": 7000 }
+  }
+}

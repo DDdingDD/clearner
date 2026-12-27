@@ -1,0 +1,20 @@
+{
+  "name": "pipe_fill",
+  "description": "先输出 64 KiB 填满管道缓冲、再等 stdin EOF → AC（验证三路 I/O 并发，不会死锁）",
+  "mode": "SUBMIT",
+  "cases": [
+    {
+      "number": 1,
+      "isPublic": true,
+      "input": "go\n",
+      "expectedStdout": "done\n",
+      "expectedRepeat": { "text": "x", "count": 65536 }
+    }
+  ],
+  "expect": {
+    "status": "AC",
+    "caseStatuses": ["PASSED"],
+    "durationMs": { "max": 3000 },
+    "stdoutOriginalBytesMin": 65536
+  }
+}

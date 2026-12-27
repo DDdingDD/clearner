@@ -1,0 +1,15 @@
+{
+  "name": "ce_undeclared",
+  "description": "函数名拼错（print）→ CE；C17 下 GCC 报 implicit declaration 并提示 did you mean 'printf'（阶段 0 实测）",
+  "mode": "SUBMIT",
+  "cases": [
+    { "number": 1, "isPublic": true, "input": "1 2\n", "expectedStdout": "3\n" }
+  ],
+  "expect": {
+    "status": "CE",
+    "caseStatuses": ["SKIPPED"],
+    "diagnosticsMin": 1,
+    "diagnosticContains": "implicit declaration of function 'print'",
+    "diagnosticLine": 6
+  }
+}

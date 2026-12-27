@@ -1,0 +1,23 @@
+{
+  "name": "memory_limit_huge_alloc",
+  "description": "TBD-03：单次 malloc 100 MiB > 上限 64 MiB，程序处理后以 0 退出；靠完成端口的超限消息判 MLE（峰值仅 ~1 MiB）；关闭上限 → AC",
+  "mode": "SUBMIT",
+  "memoryLimit": true,
+  "limits": { "memoryLimitBytes": 67108864, "caseTimeoutMs": 2000 },
+  "cases": [
+    { "number": 1, "isPublic": true, "input": "", "expectedStdout": "ok\n" }
+  ],
+  "expect": {
+    "status": "MLE",
+    "caseStatuses": ["MLE"],
+    "caseStdout": "fail\n",
+    "exitCode": 0,
+    "durationMs": { "max": 3000 },
+    "hintContains": "内存"
+  },
+  "expectWithoutMemoryLimit": {
+    "status": "AC",
+    "caseStatuses": ["PASSED"],
+    "caseStdout": "ok\n"
+  }
+}

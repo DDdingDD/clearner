@@ -1,0 +1,18 @@
+{
+  "name": "ole_stderr",
+  "description": "stdout 600 KiB + stderr 600 KiB，合计越过 1 MiB → OLE，触发通道 stderr（调试输出过多）",
+  "mode": "SUBMIT",
+  "cases": [
+    { "number": 1, "isPublic": true, "input": "", "expectedStdout": "" }
+  ],
+  "expect": {
+    "status": "OLE",
+    "caseStatuses": ["OLE"],
+    "limitChannel": "stderr",
+    "limitEventAtMs": { "max": 2000 },
+    "durationMs": { "max": 3000 },
+    "stdoutOriginalBytesMin": 500000,
+    "stderrOriginalBytesMin": 400000,
+    "hintContains": "stderr"
+  }
+}

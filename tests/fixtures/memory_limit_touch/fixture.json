@@ -1,0 +1,22 @@
+{
+  "name": "memory_limit_touch",
+  "description": "TBD-03：Job 内存上限 64 MiB + 持续触碰内存 → MLE（运行中收到超限消息）；关闭内存上限时同一程序 → TLE",
+  "mode": "SUBMIT",
+  "memoryLimit": true,
+  "limits": { "memoryLimitBytes": 67108864, "caseTimeoutMs": 2000 },
+  "cases": [
+    { "number": 1, "isPublic": true, "input": "", "expectedStdout": "" }
+  ],
+  "expect": {
+    "status": "MLE",
+    "caseStatuses": ["MLE"],
+    "limitEventAtMs": { "max": 1900 },
+    "durationMs": { "max": 3000 },
+    "hintContains": "内存"
+  },
+  "expectWithoutMemoryLimit": {
+    "status": "TLE",
+    "caseStatuses": ["TLE"],
+    "limitEventAtMs": { "min": 1900, "max": 3800 }
+  }
+}

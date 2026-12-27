@@ -1,0 +1,15 @@
+{
+  "name": "dynamic_libgcc",
+  "description": "用 -shared-libgcc 编译 → exe 依赖 libgcc_s_seh-1.dll → 学生进程启动失败 0xC0000135（RE）；「缺少 DLL」硬错误弹窗被抑制（TBD-11/14）",
+  "mode": "SUBMIT",
+  "flags": ["-std=c17", "-O0", "-shared-libgcc"],
+  "cases": [
+    { "number": 1, "isPublic": true, "input": "1 2 7\n", "expectedStdout": "2635249153387078802\n" }
+  ],
+  "expect": {
+    "status": "RE",
+    "caseStatuses": ["RE"],
+    "exitCode": -1073741515,
+    "durationMs": { "max": 4000 }
+  }
+}

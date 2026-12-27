@@ -1,0 +1,100 @@
+# 夹具矩阵（`tests/fixtures`）
+
+每个子目录是一个夹具：学生源码（默认 `main.c`）+ `fixture.json`（用例与期望结论）。
+`judge-cli selftest` 与 `cargo test -p judge-cli --test matrix` 都会对全部夹具跑一遍
+真实工具链下的端到端判题并核对期望；不符即失败。
+
+## 目录结构
+
+```text
+tests/fixtures/<name>/
+├─ main.c          # 学生提交的源码（可用 sourceFile 改名）
+└─ fixture.json    # name 必须等于目录名
+```
+
+## `fixture.json`
+
+```jsonc
+{
+  "name": "wa_hardcoded_public",            // = 目录名
+  "description": "写死公开用例的答案……",      // 表格 / 报告里的说明
+  "mode": "SUBMIT",                          // RUN | SUBMIT（默认 SUBMIT）
+  "sourceFile": "main.c",                    // 可省
+  "flags": ["-std=c17", "-O0"],              // 可省；非空时整体替换默认编译参数
+  "limits": { "compileTimeoutMs": 3000 },    // 可省；只写的字段覆盖 ResourceLimits 默认值
+  "memoryLimit": true,                       // 可省；true 时矩阵再补一组「关闭内存上限」的对照
+  "cases": [
+    { "number": 1, "isPublic": true,          // isPublic 默认 true
+      "input": "1 2\n",                       // 喂给 stdin；可含 {{pidFile}}
+      "expectedStdout": "3\n",                // 期望输出（比较前按 SRS 7.5 规范化）
+      "expectedRepeat": { "text": "x", "count": 65536 } }  // 可省：text×count 拼在 expectedStdout 前
+  ],
+  "expect": { /* 见下 */ },
+  "expectWithoutMemoryLimit": { /* 同 expect；仅 memoryLimit 为 true 时有意义 */ }
+}
+```
+
+### `expect` 字段（全部可选，只写出的项会核对）
+
+| 字段 | 含义 |
+|---|---|
+| `status` | 任务级状态（SRS 7.6：`AC` `PUBLIC_PASSED` `WA` `TLE` `RE` `OLE` `MLE` `CE` `COMPILE_TIMEOUT` `CANCELLED` `SYSTEM_ERROR`） |
+| `caseStatuses` | 用例级状态列表，顺序与数量都要一致（`PASSED` `WA` `TLE` `RE` `OLE` `MLE` `SKIPPED`） |
+| `failedCaseNumber` | `failedCaseNumber` 字段 |
+| `limitEventAtMs` | `{ "min", "max"}` 闭区间；`durationMs` 同 |
+| `durationMs` | 夹具整体墙钟（含清理）的区间 |
+| `exitCode` | 第一个未通过用例的退出码（NTSTATUS 以负数 `i32` 写，如 `-1073741819` = `0xC0000005`） |
+| `limitChannel` | OLE 的触发通道：`stdout` / `stderr` |
+| `hintContains` | 第一个未通过用例的提示文案包含该子串 |
+| `caseStdout` | 第一个未通过用例的展示用 stdout（`\r\n` 已按 `\n` 比较） |
+| `diagnosticsMin` / `diagnosticContains` / `diagnosticLine` | 编译诊断条数下限；某条诊断含该原文；那条诊断的行号 |
+| `compileExitCode` / `compileWarningsMin` | 编译器退出码；警告条数下限 |
+| `operationError` | 期望在进入判题前返回该操作错误码（此时没有 `JudgeReport`，如 `SOURCE_JUDGE_LIMIT`） |
+| `pidsFromStdin` / `pidsMin` | 输入里的 `{{pidFile}}` 替换为测试控制的路径；判题后文件里列出的 PID 必须全部不存在 |
+| `stdoutOriginalBytesMin` / `stderrOriginalBytesMin` | 原始输出字节数下限（证明确实输出了那么多才被截断） |
+
+### 每个夹具都会做的通用检查
+
+- `caseResults` 数量 = 选中的用例数；隐藏用例的报告中不含输入 / 期望 / 实际输出（SRS 7.6）；
+- 任务目录在报告返回前已删除（统一清理路径，架构 §11.2）；
+- 非 `SYSTEM_ERROR` 不得带 `systemErrorCode`，`SYSTEM_ERROR` 必带；意外的 `SYSTEM_ERROR` 一律算不符；
+- `protocolVersion` 与 `judge_core::PROTOCOL_VERSION` 一致。
+
+## 夹具一览
+
+| 夹具 | 场景 | 期望 |
+|---|---|---|
+| `pass_sum` | 标准答案，3 个用例 | AC |
+| `wa_hardcoded_public` | 写死公开用例的答案 | WA（用例 2，隐藏用例提示） |
+| `wa_prompt_text` | 多余提示语 | WA（首个差异第 1 行） |
+| `tle_loop` | 死循环 | TLE @≈2000 ms |
+| `silent_hang` | 读完 stdin 后不输出也不退出 | TLE |
+| `re_abort` | `abort()` | RE，退出码 `0xC0000409`，stdout 为空（缓冲区未刷新） |
+| `re_null_deref` | 解引用空指针 | RE `0xC0000005`，崩溃前输出保留，WER 无弹窗 |
+| `re_divide_by_zero` | 整数除零 | RE `0xC0000094` |
+| `re_stack_overflow` | 无限递归 | RE `0xC00000FD`，带编译警告 |
+| `exit_nonzero_matching_output` | 输出正确但返回 1 | RE（退出码优先） |
+| `ce_missing_semicolon` | 漏分号 | CE，诊断指向第 7 行 |
+| `ce_undeclared` | 函数名拼错 | CE，`implicit declaration of function 'print'` 第 6 行 |
+| `ce_link_error` | 声明了未定义的函数 | CE，保留链接器 `undefined reference` 原文 |
+| `compile_timeout` | 编译耗时 > 3 s（夹具覆盖 `compileTimeoutMs`） | COMPILE_TIMEOUT |
+| `ole_stdout` / `ole_stderr` | stdout 2 MiB / stdout+stderr 各 600 KiB | OLE，通道分别为 stdout / stderr |
+| `pipe_fill` | 先输出 64 KiB 填满管道再等 stdin EOF | AC（三路 I/O 并发不死锁，TBD-15） |
+| `spawn_children` | 子 + 孙进程空转 | TLE，之后 PID 文件里的进程全部不存在 |
+| `utf8_chinese` | 中文注释与输出 | AC |
+| `fmt_specifiers` | `%lld %zu %Lf …` | AC（TBD-02 冻结参数的证据） |
+| `dynamic_libgcc` | `-shared-libgcc` 强制依赖工具链 DLL | RE `0xC0000135`，无硬错误弹窗（TBD-11/14） |
+| `memory_limit_touch` | 持续触碰内存超过 64 MiB | MLE @≤1900 ms；关闭内存上限 → TLE（TBD-03） |
+| `memory_limit_huge_alloc` | 单次 `malloc` 100 MiB 后以 0 退出 | MLE（峰值只有 ~1 MiB）；关闭内存上限 → AC |
+| `large_source_64k` | 源码 66 KiB | 操作错误 `SOURCE_JUDGE_LIMIT`（无报告） |
+
+## 运行
+
+```powershell
+cargo run -p judge-cli -- selftest                       # 表格；退出码 3 表示有夹具不符
+cargo run -p judge-cli -- selftest --filter memory_ --json   # 只跑匹配前缀的夹具，输出完整 JudgeReport
+cargo test -p judge-cli --test matrix                    # 同一矩阵，作为 cargo test 的一部分（CI）
+```
+
+没有工具链（`.toolchain/ucrt64` 不存在且未设 `CLEARNER_TOOLCHAIN_DIR`）时 `matrix` 测试跳过；
+`selftest` 则直接报操作错误。

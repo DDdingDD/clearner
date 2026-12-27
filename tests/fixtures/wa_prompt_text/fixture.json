@@ -1,0 +1,15 @@
+{
+  "name": "wa_prompt_text",
+  "description": "多余提示语：输出混入了「请输入…」和「和为：」→ WA，首个差异在第 1 行",
+  "mode": "SUBMIT",
+  "cases": [
+    { "number": 1, "isPublic": true, "input": "1 2\n", "expectedStdout": "3\n" }
+  ],
+  "expect": {
+    "status": "WA",
+    "caseStatuses": ["WA"],
+    "failedCaseNumber": 1,
+    "caseStdout": "请输入两个整数：\n和为：3\n",
+    "hintContains": "第 1 行"
+  }
+}

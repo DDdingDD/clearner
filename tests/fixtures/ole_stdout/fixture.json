@@ -1,0 +1,17 @@
+{
+  "name": "ole_stdout",
+  "description": "stdout 输出 2 MiB，越过 1 MiB 上限 → OLE（通道 stdout），进程被立即终止",
+  "mode": "SUBMIT",
+  "cases": [
+    { "number": 1, "isPublic": true, "input": "", "expectedStdout": "" }
+  ],
+  "expect": {
+    "status": "OLE",
+    "caseStatuses": ["OLE"],
+    "limitChannel": "stdout",
+    "limitEventAtMs": { "max": 2000 },
+    "durationMs": { "max": 3000 },
+    "stdoutOriginalBytesMin": 1048576,
+    "hintContains": "不属于普通答案错误"
+  }
+}

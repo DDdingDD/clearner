@@ -1,0 +1,17 @@
+{
+  "name": "spawn_children",
+  "description": "父进程启动子进程、孙进程后全部空转 → TLE；之后 PID 文件里的进程必须全部不存在（Job 清理）",
+  "mode": "SUBMIT",
+  "cases": [
+    { "number": 1, "isPublic": true, "input": "{{pidFile}}\n", "expectedStdout": "" }
+  ],
+  "expect": {
+    "status": "TLE",
+    "caseStatuses": ["TLE"],
+    "caseStdout": "started\n",
+    "limitEventAtMs": { "min": 1900, "max": 3800 },
+    "durationMs": { "max": 5000 },
+    "pidsFromStdin": true,
+    "pidsMin": 3
+  }
+}

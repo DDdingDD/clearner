@@ -1,0 +1,15 @@
+{
+  "name": "exit_nonzero_matching_output",
+  "description": "输出与期望一致但 main 返回 1 → RE（退出码优先于输出比较）",
+  "mode": "SUBMIT",
+  "cases": [
+    { "number": 1, "isPublic": true, "input": "1 2\n", "expectedStdout": "3\n" }
+  ],
+  "expect": {
+    "status": "RE",
+    "caseStatuses": ["RE"],
+    "exitCode": 1,
+    "caseStdout": "3\n",
+    "hintContains": "非零退出码 1"
+  }
+}

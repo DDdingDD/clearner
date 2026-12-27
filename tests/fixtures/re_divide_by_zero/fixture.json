@@ -1,0 +1,15 @@
+{
+  "name": "re_divide_by_zero",
+  "description": "整数除零 → 0xC0000094（RE），提示「除零」",
+  "mode": "SUBMIT",
+  "cases": [
+    { "number": 1, "isPublic": true, "input": "7 0\n", "expectedStdout": "" }
+  ],
+  "expect": {
+    "status": "RE",
+    "caseStatuses": ["RE"],
+    "exitCode": -1073741676,
+    "hintContains": "除零",
+    "durationMs": { "max": 4000 }
+  }
+}

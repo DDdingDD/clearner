@@ -1,0 +1,14 @@
+{
+  "name": "ce_link_error",
+  "description": "声明了 add 却没有实现 → 链接期 undefined reference → CE，诊断保留链接器原文",
+  "mode": "SUBMIT",
+  "cases": [
+    { "number": 1, "isPublic": true, "input": "", "expectedStdout": "" }
+  ],
+  "expect": {
+    "status": "CE",
+    "caseStatuses": ["SKIPPED"],
+    "diagnosticsMin": 1,
+    "diagnosticContains": "undefined reference to `add'"
+  }
+}

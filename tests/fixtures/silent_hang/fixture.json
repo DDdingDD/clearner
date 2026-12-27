@@ -1,0 +1,15 @@
+{
+  "name": "silent_hang",
+  "description": "读完 stdin 后不输出也不退出 → TLE；EOF 正常送达（否则程序会卡在 getchar，但结果同样是 TLE）",
+  "mode": "SUBMIT",
+  "cases": [
+    { "number": 1, "isPublic": true, "input": "1 2\n", "expectedStdout": "3\n" }
+  ],
+  "expect": {
+    "status": "TLE",
+    "caseStatuses": ["TLE"],
+    "caseStdout": "",
+    "limitEventAtMs": { "min": 1900, "max": 3800 },
+    "durationMs": { "max": 5000 }
+  }
+}

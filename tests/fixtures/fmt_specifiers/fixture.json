@@ -1,0 +1,17 @@
+{
+  "name": "fmt_specifiers",
+  "description": "C99 格式符（%lld %zu %llu %hd %hhd %Lf %e %g）全部正确 → AC（TBD-02 冻结参数的证据）",
+  "mode": "SUBMIT",
+  "cases": [
+    {
+      "number": 1,
+      "isPublic": true,
+      "input": "",
+      "expectedStdout": "-1234567890123|123456789|18446744073709551615|-12345|-5|1.50|1.500000\n1.234568e+04|0.0001|  3.1|ab    |Z|%\n"
+    }
+  ],
+  "expect": {
+    "status": "AC",
+    "caseStatuses": ["PASSED"]
+  }
+}

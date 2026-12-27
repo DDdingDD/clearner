@@ -1,0 +1,14 @@
+{
+  "name": "pass_sum",
+  "description": "两数之和：标准答案程序，SUBMIT 全部用例通过 → AC",
+  "mode": "SUBMIT",
+  "cases": [
+    { "number": 1, "isPublic": true, "input": "1 2\n", "expectedStdout": "3\n" },
+    { "number": 2, "isPublic": true, "input": "-5 40\n", "expectedStdout": "35\n" },
+    { "number": 3, "isPublic": false, "input": "100 200\n", "expectedStdout": "300\n" }
+  ],
+  "expect": {
+    "status": "AC",
+    "caseStatuses": ["PASSED", "PASSED", "PASSED"]
+  }
+}

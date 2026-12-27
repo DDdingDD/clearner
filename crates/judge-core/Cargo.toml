@@ -1,0 +1,25 @@
+[package]
+name = "judge-core"
+description = "平台无关的判题协议、输出规范化、结果优先级与判题流程（ADR-004/005/017）"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+async-trait.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+time.workspace = true
+tokio.workspace = true
+tokio-util.workspace = true
+tracing.workspace = true
+uuid.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
+
+# 约束（架构 §4.4 第 2 条）：本 crate 不得依赖 tauri、windows、windows-sys 或任何平台专用 crate。
+[lints]
+workspace = true

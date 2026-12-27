@@ -1,0 +1,16 @@
+{
+  "name": "ce_missing_semicolon",
+  "description": "漏分号 → CE；诊断指向 main.c 第 7 行，英文原文 + 中文解释",
+  "mode": "SUBMIT",
+  "cases": [
+    { "number": 1, "isPublic": true, "input": "1 2\n", "expectedStdout": "3\n" }
+  ],
+  "expect": {
+    "status": "CE",
+    "caseStatuses": ["SKIPPED"],
+    "compileExitCode": 1,
+    "diagnosticsMin": 1,
+    "diagnosticContains": "expected ';' before 'return'",
+    "diagnosticLine": 7
+  }
+}

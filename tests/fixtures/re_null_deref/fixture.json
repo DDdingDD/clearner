@@ -1,0 +1,16 @@
+{
+  "name": "re_null_deref",
+  "description": "解引用空指针 → 0xC0000005 访问冲突（RE）；崩溃前的部分输出被保留；WER 对话框被抑制（TBD-14）",
+  "mode": "SUBMIT",
+  "cases": [
+    { "number": 1, "isPublic": true, "input": "", "expectedStdout": "before\nafter\n" }
+  ],
+  "expect": {
+    "status": "RE",
+    "caseStatuses": ["RE"],
+    "exitCode": -1073741819,
+    "caseStdout": "before\n",
+    "hintContains": "0xC0000005",
+    "durationMs": { "max": 4000 }
+  }
+}

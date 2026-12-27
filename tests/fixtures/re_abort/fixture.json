@@ -1,0 +1,16 @@
+{
+  "name": "re_abort",
+  "description": "abort() → RE。阶段 0 实测（ucrt64 / UCRT）：退出码 0xC0000409（__fastfail），且 stdio 缓冲区不刷新，stdout 为空",
+  "mode": "SUBMIT",
+  "cases": [
+    { "number": 1, "isPublic": true, "input": "", "expectedStdout": "start\n" }
+  ],
+  "expect": {
+    "status": "RE",
+    "caseStatuses": ["RE"],
+    "exitCode": -1073740791,
+    "caseStdout": "",
+    "hintContains": "abort()",
+    "durationMs": { "max": 4000 }
+  }
+}

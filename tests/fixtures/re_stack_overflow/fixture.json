@@ -1,0 +1,16 @@
+{
+  "name": "re_stack_overflow",
+  "description": "无限递归 → 0xC00000FD 栈溢出（RE）；编译期警告（-Winfinite-recursion）不改变判定",
+  "mode": "SUBMIT",
+  "cases": [
+    { "number": 1, "isPublic": true, "input": "", "expectedStdout": "" }
+  ],
+  "expect": {
+    "status": "RE",
+    "caseStatuses": ["RE"],
+    "exitCode": -1073741571,
+    "hintContains": "0xC00000FD",
+    "compileWarningsMin": 1,
+    "durationMs": { "max": 4000 }
+  }
+}

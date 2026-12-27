@@ -1,0 +1,15 @@
+{
+  "name": "tle_loop",
+  "description": "死循环：用例上限 2 s → TLE，limitEventAtMs ≈ 2000，整棵进程树被终止",
+  "mode": "SUBMIT",
+  "cases": [
+    { "number": 1, "isPublic": true, "input": "", "expectedStdout": "45\n" }
+  ],
+  "expect": {
+    "status": "TLE",
+    "caseStatuses": ["TLE"],
+    "limitEventAtMs": { "min": 1900, "max": 3800 },
+    "durationMs": { "max": 5000 },
+    "hintContains": "循环"
+  }
+}
