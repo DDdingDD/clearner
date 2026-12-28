@@ -80,7 +80,12 @@ struct RunArgs {
     limits: Option<PathBuf>,
 
     /// 替换默认编译参数，可重复（如 --flag -std=gnu17）
-    #[arg(long = "flag", value_name = "FLAG")]
+    #[arg(
+        long = "flag",
+        value_name = "FLAG",
+        allow_hyphen_values = true,
+        num_args = 1
+    )]
     flags: Vec<String>,
 
     /// 把判题事件（JSON 行）打到 stderr
@@ -314,4 +319,34 @@ fn init_tracing(verbose: bool) {
         )
         .with_writer(std::io::stderr)
         .try_init();
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Cli, Command};
+    use clap::Parser;
+
+    #[test]
+    fn run_flags_accept_hyphen_values_and_preserve_order() {
+        let cli = Cli::try_parse_from([
+            "judge-cli",
+            "run",
+            "--source",
+            "main.c",
+            "--cases",
+            "cases.json",
+            "--flag",
+            "-std=gnu17",
+            "--flag",
+            "-O0",
+            "--pretty",
+        ])
+        .expect("以连字符开头的编译参数应能自然解析");
+
+        let Command::Run(args) = cli.command else {
+            panic!("应解析为 run 子命令");
+        };
+        assert_eq!(args.flags, ["-std=gnu17", "-O0"]);
+        assert!(args.pretty);
+    }
 }

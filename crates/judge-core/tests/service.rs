@@ -9,7 +9,10 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use common::{MockExecutor, MockProgram, by_name};
-use judge_core::executor::{ProcessSpec, SpawnError};
+use judge_core::executor::{
+    ExecutorCapabilities, ExitOutcome, ProcessExecutor, ProcessHandle, ProcessSpec, SpawnError,
+    SpawnedProcess,
+};
 use judge_core::priority::LimitEvent;
 use judge_core::protocol::{
     CaseStatus, JudgeEvent, JudgeMode, JudgeStage, LimitKind, OutputChannel, PROTOCOL_VERSION,
@@ -22,6 +25,7 @@ use judge_core::{
 use tokio_util::sync::CancellationToken;
 
 const GCC_ERROR_OUTPUT: &str = "main.c: In function 'main':\nmain.c:6:23: error: expected ';' before 'return'\n    6 |     printf(\"%d\\n\", a)\n      |                       ^\nmain.c:7:9: warning: unused variable 'b' [-Wunused-variable]\n";
+const MULTIPLE_DEFINITION_OUTPUT: &str = "C:/tc/bin/ld.exe: C:/tmp/main.o:main.c:(.bss+0x0): multiple definition of `timezone'\nC:/tc/lib/libmsvcrt.a(tz.o): first defined here\ncollect2.exe: error: ld returned 1 exit status\n";
 
 /// 搭建测试环境：临时目录 + 假 gcc.exe 文件（服务会检查编译器存在）+ 指定脚本。
 struct Harness {
@@ -29,6 +33,39 @@ struct Harness {
     _temp: tempfile::TempDir,
     executor: Arc<MockExecutor>,
     service: Arc<JudgeService>,
+}
+
+/// 模拟执行器故障：管道立即 EOF，但终止不产生退出结果，wait 永久等待。
+struct StuckExecutor;
+struct StuckHandle;
+
+#[async_trait::async_trait]
+impl ProcessExecutor for StuckExecutor {
+    fn capabilities(&self) -> ExecutorCapabilities {
+        ExecutorCapabilities::default()
+    }
+
+    async fn spawn(&self, _spec: &ProcessSpec) -> Result<SpawnedProcess, SpawnError> {
+        Ok(SpawnedProcess {
+            stdin: Box::new(tokio::io::sink()),
+            stdout: Box::new(tokio::io::empty()),
+            stderr: Box::new(tokio::io::empty()),
+            handle: Box::new(StuckHandle),
+        })
+    }
+}
+
+#[async_trait::async_trait]
+impl ProcessHandle for StuckHandle {
+    async fn wait(&mut self) -> ExitOutcome {
+        std::future::pending().await
+    }
+
+    async fn terminate_tree(&mut self) {}
+
+    fn peak_memory_bytes(&self) -> Option<u64> {
+        None
+    }
 }
 
 fn harness(
@@ -351,6 +388,32 @@ async fn compile_error_is_ce_with_structured_diagnostics() {
     assert!(report.compile_diagnostics[1].context.is_empty());
 }
 
+/// 单编译单元的重复符号定义也是学生链接错误，不得误报工具链不可用（SRS 7.6）。
+#[tokio::test]
+async fn multiple_definition_link_error_is_ce() {
+    let h = harness(
+        true,
+        by_name(
+            |_| MockProgram::compile_fail(MULTIPLE_DEFINITION_OUTPUT, 1),
+            |_| unreachable!("CE 时不应运行"),
+        ),
+    );
+    let req = request(JudgeMode::Submit, vec![case(1, true, "", "")]);
+    let (report, _) = run(&h.service, &req).await;
+
+    assert_eq!(report.status, TaskStatus::Ce);
+    assert_eq!(report.compile_exit_code, Some(1));
+    assert_eq!(report.case_results[0].status, CaseStatus::Skipped);
+    assert_eq!(report.compile_diagnostics.len(), 1);
+    let diagnostic = &report.compile_diagnostics[0];
+    assert_eq!(diagnostic.file, "main.c");
+    assert_eq!((diagnostic.line, diagnostic.column), (0, 0));
+    assert!(diagnostic.raw.contains("multiple definition of `timezone'"));
+    assert_eq!(diagnostic.context.len(), 2);
+    assert!(diagnostic.context[0].contains("first defined here"));
+    assert_eq!(h.executor.specs().len(), 1, "只启动编译器");
+}
+
 /// gcc 静默失败（cc1 无法启动时退出 1 且无输出）→ SYSTEM_ERROR / TOOLCHAIN_UNAVAILABLE，不是 CE。
 #[tokio::test]
 async fn silent_gcc_failure_is_system_error_not_ce() {
@@ -428,6 +491,70 @@ async fn internal_compiler_error_is_system_error() {
     );
 }
 
+/// 建任务目录失败也必须走完整终结事件，订阅方不会永久等待（架构 8.4）。
+#[tokio::test]
+async fn task_dir_create_failure_emits_failed_then_finished() {
+    let h = harness(true, ok_script());
+    let temp = tempfile::tempdir().unwrap();
+    let blocked_root = temp.path().join("not-a-directory");
+    std::fs::write(&blocked_root, b"file").unwrap();
+    let service = JudgeService::new(
+        h.executor.clone(),
+        h.service.toolchain().clone(),
+        blocked_root,
+    );
+    let req = request(JudgeMode::Submit, vec![case(1, true, "", "")]);
+    let (report, events) = run(&service, &req).await;
+
+    assert_eq!(report.status, TaskStatus::SystemError);
+    assert_eq!(
+        report.system_error_code,
+        Some(SystemErrorCode::InternalError)
+    );
+    assert!(
+        report
+            .system_error_message
+            .as_deref()
+            .unwrap()
+            .contains("创建任务目录失败")
+    );
+    assert!(
+        report
+            .case_results
+            .iter()
+            .all(|c| c.status == CaseStatus::Skipped)
+    );
+    assert!(h.executor.specs().is_empty(), "建目录失败时不得 spawn");
+    assert_eq!(events.len(), 4);
+    assert!(matches!(events[0], JudgeEvent::JudgeStarted { .. }));
+    assert!(matches!(
+        events[1],
+        JudgeEvent::JudgeStageChanged {
+            stage: JudgeStage::Saving,
+            ..
+        }
+    ));
+    match &events[2] {
+        JudgeEvent::JudgeFailed {
+            system_error_code,
+            message,
+            ..
+        } => {
+            assert_eq!(*system_error_code, SystemErrorCode::InternalError);
+            assert_eq!(Some(message), report.system_error_message.as_ref());
+        }
+        other => panic!("第三个事件应为 JudgeFailed: {other:?}"),
+    }
+    match &events[3] {
+        JudgeEvent::JudgeFinished { final_report, .. } => {
+            assert_eq!(final_report, &report);
+        }
+        other => panic!("第四个事件应为 JudgeFinished: {other:?}"),
+    }
+    let sequences: Vec<u64> = events.iter().map(JudgeEvent::sequence).collect();
+    assert_eq!(sequences, [1, 2, 3, 4]);
+}
+
 /// 编译器文件缺失 → SYSTEM_ERROR / TOOLCHAIN_UNAVAILABLE；spawn 失败同理。
 #[tokio::test]
 async fn missing_compiler_is_toolchain_unavailable() {
@@ -476,6 +603,40 @@ async fn compile_hang_is_compile_timeout() {
     assert!(
         started.elapsed() < Duration::from_secs(2),
         "超时后应很快终止"
+    );
+}
+
+/// 终止编译器失败时，3 秒宽限后必须报执行器故障，不能永久等 wait（JDG-015）。
+#[tokio::test]
+async fn compile_terminate_failure_returns_system_error_after_grace() {
+    let h = harness(true, ok_script());
+    let service = JudgeService::new(
+        Arc::new(StuckExecutor),
+        h.service.toolchain().clone(),
+        h.service.temp_root().join("stuck"),
+    );
+    let mut req = request(JudgeMode::Run, vec![case(1, true, "", "")]);
+    req.limits.compile_timeout = Duration::from_millis(50);
+
+    let started = Instant::now();
+    let (report, _) = tokio::time::timeout(Duration::from_secs(5), run(&service, &req))
+        .await
+        .expect("终止宽限期后仍卡在 wait");
+    assert_eq!(report.status, TaskStatus::SystemError);
+    assert_eq!(
+        report.system_error_code,
+        Some(SystemErrorCode::InternalError)
+    );
+    assert!(
+        report
+            .system_error_message
+            .as_deref()
+            .unwrap()
+            .contains("未返回退出结果")
+    );
+    assert!(
+        started.elapsed() >= Duration::from_secs(2),
+        "应先给执行器终止宽限，而不是立即放弃"
     );
 }
 

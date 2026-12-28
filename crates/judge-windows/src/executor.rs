@@ -25,7 +25,7 @@ use judge_core::{ExitOutcome, ProcessExecutor, ProcessSpec, SpawnError, SpawnedP
 use tokio::io::{AsyncRead, AsyncWrite};
 use tokio::net::windows::named_pipe::NamedPipeServer;
 use tokio::task::JoinHandle;
-use windows::Win32::Foundation::{HANDLE, STILL_ACTIVE};
+use windows::Win32::Foundation::HANDLE;
 use windows::Win32::Storage::FileSystem::FlushFileBuffers;
 use windows::Win32::System::Threading::{GetExitCodeProcess, INFINITE, WaitForSingleObject};
 
@@ -324,13 +324,10 @@ impl ProcessHandle for WindowsProcess {
 }
 
 impl WindowsProcess {
-    /// 已退出时返回退出码（NTSTATUS 以负数 i32 保留），仍在运行返回 `None`。
+    /// 只在等待完成后调用，读取真实退出码（NTSTATUS 仍 cast 为 i32）。
     fn exit_code(&self) -> Option<i32> {
         let mut code = 0u32;
         unsafe { GetExitCodeProcess(self.process.raw(), &mut code) }.ok()?;
-        if i32::try_from(code).is_ok_and(|c| c == STILL_ACTIVE.0) {
-            return None;
-        }
         Some(code.cast_signed())
     }
 

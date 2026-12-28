@@ -67,8 +67,7 @@ const WRITE_CHUNK: usize = 64 * 1024;
 const DRAIN_GRACE: Duration = Duration::from_secs(1);
 /// 调用 `terminate_tree` 后等待进程树退出的上限；超时视为执行器故障 → `SYSTEM_ERROR`。
 const TERMINATE_GRACE: Duration = Duration::from_secs(3);
-/// 清理任务目录：重试次数与间隔（Windows 上 exe 文件锁可能延迟几毫秒释放）。
-const CLEANUP_RETRIES: u32 = 5;
+/// 清理任务目录的重试间隔；总时限由 `cleanup_timeout` 控制（JDG-011）。
 const CLEANUP_RETRY_DELAY: Duration = Duration::from_millis(50);
 
 // ------------------------------------------------------------------ 配置
@@ -241,45 +240,48 @@ impl JudgeService {
             stage: JudgeStage::Saving,
         });
 
-        let guard = match TaskDir::create(&self.temp_root, &request.task_id) {
-            Ok(guard) => guard,
-            Err(err) => {
-                return Ok(report.finish(
+        let (guard, mut status, mut system_error) =
+            match TaskDir::create(&self.temp_root, &request.task_id) {
+                Ok(guard) => {
+                    let dirs = guard.dirs();
+                    let (status, system_error) = self
+                        .judge(
+                            request,
+                            &dirs,
+                            task_deadline,
+                            &cancel,
+                            &mut report,
+                            &mut seq,
+                            sink,
+                        )
+                        .await;
+                    (Some(guard), status, system_error)
+                }
+                Err(err) => (
+                    None,
                     TaskStatus::SystemError,
                     Some((
                         SystemErrorCode::InternalError,
                         format!("创建任务目录失败: {err}"),
                     )),
-                    started,
-                ));
-            }
-        };
-        let dirs = guard.dirs();
-        let (mut status, mut system_error) = self
-            .judge(
-                request,
-                &dirs,
-                task_deadline,
-                &cancel,
-                &mut report,
-                &mut seq,
-                sink,
-            )
-            .await;
+                ),
+            };
 
         // 统一清理（架构 10.5）：非系统错误路径带重试异步删除，失败 → CLEANUP_TIMEOUT；
-        // 已是系统错误时保留原错误码，交给 Drop 同步兜底删除。
-        if matches!(status, TaskStatus::SystemError) {
-            drop(guard);
-        } else {
-            match guard.cleanup(self.cleanup_timeout).await {
-                Ok(()) => {}
-                Err(err) => {
-                    status = TaskStatus::SystemError;
-                    system_error = Some((
-                        SystemErrorCode::CleanupTimeout,
-                        format!("清理任务目录失败: {err}"),
-                    ));
+        // 已是系统错误时保留原错误码，交给 Drop 同步兜底删除。建目录失败没有 guard，仍走公共终结事件。
+        if let Some(guard) = guard {
+            if matches!(status, TaskStatus::SystemError) {
+                drop(guard);
+            } else {
+                match guard.cleanup(self.cleanup_timeout).await {
+                    Ok(()) => {}
+                    Err(err) => {
+                        status = TaskStatus::SystemError;
+                        system_error = Some((
+                            SystemErrorCode::CleanupTimeout,
+                            format!("清理任务目录失败: {err}"),
+                        ));
+                    }
                 }
             }
         }
@@ -468,6 +470,11 @@ impl JudgeService {
                 tokio::time::Instant::from_std(task_deadline),
                 tokio::time::Instant::from_std,
             );
+            // terminate_tree 之后仍有进程不退出时也不能只等 wait()，否则这个期限永远无法触发。
+            let terminate_until = terminate_deadline.map_or(
+                tokio::time::Instant::from_std(task_deadline),
+                tokio::time::Instant::from_std,
+            );
             tokio::select! {
                 biased;
                 _ = cancel.cancelled(), if !stopping => {
@@ -498,6 +505,9 @@ impl JudgeService {
                 exit = proc.handle.wait(), if !exit_known => {
                     outcome = Some(exit);
                 }
+                _ = tokio::time::sleep_until(terminate_until), if stopping && !exit_known => {
+                    break;
+                }
                 _ = tokio::time::sleep_until(drain_until), if exit_known && !stopping => {
                     break;
                 }
@@ -513,6 +523,12 @@ impl JudgeService {
         }
         proc.handle.terminate_tree().await;
 
+        let Some(exit) = outcome else {
+            return CompileOutcome::System(
+                SystemErrorCode::InternalError,
+                "编译进程终止后未返回退出结果".to_string(),
+            );
+        };
         if cancelled {
             return CompileOutcome::Cancelled;
         }
@@ -526,12 +542,6 @@ impl JudgeService {
             report.compile_diagnostics_original_bytes = stderr.total_bytes;
             return CompileOutcome::CompileTimeout;
         }
-        let Some(exit) = outcome else {
-            return CompileOutcome::System(
-                SystemErrorCode::InternalError,
-                "编译进程终止后未返回退出结果".to_string(),
-            );
-        };
         report.compile_exit_code = exit.exit_code;
         report.compile_diagnostics_original_bytes = stderr.total_bytes;
         report.compile_diagnostics_truncated = stderr.truncated();
@@ -945,20 +955,20 @@ impl TaskDir {
     async fn cleanup(mut self, timeout: Duration) -> Result<(), String> {
         self.armed = false;
         let deadline = Instant::now() + timeout;
-        let mut last_err = String::from("清理失败");
-        for _ in 0..CLEANUP_RETRIES {
+        let last_err = loop {
             match tokio::fs::remove_dir_all(&self.root).await {
                 Ok(()) => return Ok(()),
                 Err(err) if err.kind() == std::io::ErrorKind::NotFound => return Ok(()),
                 Err(err) => {
-                    last_err = err.to_string();
-                    if Instant::now() >= deadline {
-                        break;
+                    let now = Instant::now();
+                    if now >= deadline {
+                        break err.to_string();
                     }
-                    tokio::time::sleep(CLEANUP_RETRY_DELAY).await;
+                    let remaining = deadline.saturating_duration_since(now);
+                    tokio::time::sleep(CLEANUP_RETRY_DELAY.min(remaining)).await;
                 }
             }
-        }
+        };
         Err(last_err)
     }
 }
@@ -1285,6 +1295,35 @@ mod tests {
             .unwrap();
         assert!(!dirs.root.exists(), "显式清理删除");
         let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[cfg(windows)]
+    #[tokio::test]
+    async fn cleanup_uses_full_deadline_while_file_is_locked() {
+        use std::os::windows::fs::OpenOptionsExt;
+
+        let temp = tempfile::tempdir().unwrap();
+        let guard = TaskDir::create(temp.path(), "locked").unwrap();
+        let root = guard.root.clone();
+        let locked = std::fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .share_mode(0)
+            .open(root.join("main.exe"))
+            .unwrap();
+        let releaser = tokio::task::spawn_blocking(move || {
+            std::thread::sleep(Duration::from_millis(500));
+            drop(locked);
+        });
+
+        let started = Instant::now();
+        guard.cleanup(Duration::from_secs(2)).await.unwrap();
+        assert!(
+            started.elapsed() >= Duration::from_millis(350),
+            "清理应持续重试到文件锁释放，而不是约 250 ms 后放弃"
+        );
+        assert!(!root.exists());
+        releaser.await.unwrap();
     }
 
     fn sample_request(source: String) -> JudgeRequest {

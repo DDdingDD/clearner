@@ -104,6 +104,15 @@ async fn stdout_stderr_and_exit_code_are_captured() {
     assert_eq!(outcome.exit_code, Some(3));
 }
 
+/// 259 也是合法的真实退出码，等待完成后不能再把它当作 `STILL_ACTIVE`。
+#[tokio::test]
+async fn exit_code_259_is_preserved() {
+    let dir = tempfile::tempdir().unwrap();
+    let (_, _, outcome) = run_to_end(cmd_spec(dir.path(), "exit /b 259", StdinMode::Closed)).await;
+    assert_eq!(outcome.exit_code, Some(259));
+    assert!(outcome.limit_events.is_empty());
+}
+
 /// `StdinMode::Closed`：stdin 是 `NUL`，子进程读到 EOF —— `sort` 等到 EOF 才会退出，
 /// 没拿到 EOF 就会挂住直到 20 s 超时。
 #[tokio::test]

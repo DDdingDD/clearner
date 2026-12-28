@@ -21,14 +21,18 @@ pub struct ParsedDiagnostics {
     pub has_internal_compiler_error: bool,
     /// 链接期未定义引用 —— 单编译单元下只可能由学生代码造成（声明了函数却没有定义），归 CE。
     pub has_undefined_reference: bool,
+    /// 链接期重复符号定义 —— 单编译单元下由学生源码中的定义冲突造成，归 CE。
+    pub has_multiple_definition: bool,
     pub warning_count: usize,
 }
 
 impl ParsedDiagnostics {
-    /// 学生源码导致的编译失败（CE）= 有指向 `main.c` 的错误，或链接期未定义引用；且没有 ICE。
+    /// 学生源码导致的编译失败（CE）= 有指向 `main.c` 的错误，或已识别的学生链接错误；且没有 ICE。
     pub fn is_student_compile_error(&self) -> bool {
         !self.has_internal_compiler_error
-            && (self.main_error_count > 0 || self.has_undefined_reference)
+            && (self.main_error_count > 0
+                || self.has_undefined_reference
+                || self.has_multiple_definition)
     }
 }
 
@@ -42,6 +46,9 @@ pub fn parse(stderr_text: &str, main_file: &str) -> ParsedDiagnostics {
         }
         if line.contains("undefined reference to") {
             result.has_undefined_reference = true;
+        }
+        if line.contains("multiple definition of") {
+            result.has_multiple_definition = true;
         }
         if let Some((file, line_no, column, severity, message)) = parse_header(line) {
             let basename = basename(file);
@@ -67,19 +74,18 @@ pub fn parse(stderr_text: &str, main_file: &str) -> ParsedDiagnostics {
                 explanation: None,
             });
         } else {
-            // 链接器的未定义引用没有 `line:col: severity:` 头，但它是学生最常见的一类 CE
-            // （声明了函数却没写实现）。单独立成一条诊断，让学生看得到原文，而不是只得到一个 CE。
+            // 已识别的学生链接错误没有 `line:col: severity:` 头；单独成条以保留原文，
+            // 后续 collect2 等行仍归入它的 context。其它 ld 故障不归为学生 CE。
             if let Some(at) = line.find("undefined reference to") {
-                result.diagnostics.push(CompileDiagnostic {
-                    file: main_file.to_string(),
-                    line: 0,
-                    column: 0,
-                    severity: DiagnosticSeverity::Error,
-                    message: line[at..].trim().to_string(),
-                    raw: line.to_string(),
-                    context: Vec::new(),
-                    explanation: None,
-                });
+                result
+                    .diagnostics
+                    .push(link_diagnostic(main_file, line, at));
+                continue;
+            }
+            if let Some(at) = line.find("multiple definition of") {
+                result
+                    .diagnostics
+                    .push(link_diagnostic(main_file, line, at));
                 continue;
             }
             match result.diagnostics.last_mut() {
@@ -89,6 +95,19 @@ pub fn parse(stderr_text: &str, main_file: &str) -> ParsedDiagnostics {
         }
     }
     result
+}
+
+fn link_diagnostic(main_file: &str, line: &str, message_at: usize) -> CompileDiagnostic {
+    CompileDiagnostic {
+        file: main_file.to_string(),
+        line: 0,
+        column: 0,
+        severity: DiagnosticSeverity::Error,
+        message: line[message_at..].trim().to_string(),
+        raw: line.to_string(),
+        context: Vec::new(),
+        explanation: None,
+    }
 }
 
 /// `file:line:col: severity: message`；文件部分允许含 `:`（Windows 盘符 `C:/...`）。
@@ -260,6 +279,38 @@ main.c:4:9: warning: unused variable 'b' [-Wunused-variable]
             link.context,
             vec!["collect2.exe: error: ld returned 1 exit status"]
         );
+    }
+
+    #[test]
+    fn multiple_definition_is_student_error_but_other_ld_failures_are_not() {
+        let parsed = parse(
+            "C:/tc/bin/ld.exe: C:/tmp/main.o:main.c:(.bss+0x0): multiple definition of `timezone'\nC:/tc/lib/libmsvcrt.a(tz.o): first defined here\ncollect2.exe: error: ld returned 1 exit status\n",
+            MAIN,
+        );
+        assert!(parsed.has_multiple_definition);
+        assert!(parsed.is_student_compile_error());
+        assert_eq!(parsed.diagnostics.len(), 1);
+        let link = &parsed.diagnostics[0];
+        assert_eq!(link.file, MAIN);
+        assert_eq!((link.line, link.column), (0, 0));
+        assert_eq!(link.message, "multiple definition of `timezone'");
+        assert_eq!(link.context.len(), 2);
+        assert!(link.context[0].contains("first defined here"));
+
+        let ice = parse(
+            "main.c:3:1: internal compiler error: Segmentation fault\nC:/tc/bin/ld.exe: main.o: multiple definition of `foo'\n",
+            MAIN,
+        );
+        assert!(ice.has_multiple_definition);
+        assert!(!ice.is_student_compile_error(), "ICE 优先于链接错误");
+
+        let output_locked = parse(
+            "C:/tc/bin/ld.exe: cannot open output file main.exe: Permission denied\ncollect2.exe: error: ld returned 1 exit status\n",
+            MAIN,
+        );
+        assert!(!output_locked.has_multiple_definition);
+        assert!(!output_locked.is_student_compile_error());
+        assert!(output_locked.diagnostics.is_empty());
     }
 
     #[test]
