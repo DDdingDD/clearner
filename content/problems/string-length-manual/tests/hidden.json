@@ -1,0 +1,9 @@
+[
+  { "number": 1, "input": "x\n", "expectedStdout": "1\n" },
+  { "number": 2, "input": "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWX\n", "expectedStdout": "50\n" },
+  { "number": 3, "input": "20261228\n", "expectedStdout": "8\n" },
+  { "number": 4, "input": "HelloWorld2026\n", "expectedStdout": "14\n" },
+  { "number": 5, "input": "zzzzzzzzzz\n", "expectedStdout": "10\n" },
+  { "number": 6, "input": "A1\n", "expectedStdout": "2\n" },
+  { "number": 7, "input": "aB3cD4eF5gH6\n", "expectedStdout": "12\n" }
+]

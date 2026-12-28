@@ -1,0 +1,5 @@
+[
+  "两个定义都要完整重复声明中的返回类型、函数名和两个 double 参数，再用花括号写函数体。",
+  "周长函数计算 2.0 * (length + width)，面积函数计算 length * width，可分别保存到局部 result。",
+  "各自 return result 即可。main 已按 Perimeter、Area 顺序调用并用 %.2f 输出，不要在函数内输出。"
+]

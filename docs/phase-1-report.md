@@ -192,3 +192,24 @@ tauri-driver 2.2.0 + msedgedriver 159 + `webdriver` 9.32.0；数据目录 `targe
 ## 9. 下一步
 
 1b：迁移 0003（`tutorial_progress` + `user_settings`）、`learning.rs` 派生纯函数、`tutorials.rs`、`settings.rs`、`lib/readingProgress.ts` + remark 锚点插件（双解析器测试）、学习路径页 / 教程页 / 设置页、`learning-path-ready` 打点、冒烟加「进教程 → 标记已读 → 返回路径」。1c：`quiz-core`、迁移 0004、`session`/`switch`、测验页与成绩历史、Playwright + MockGateway、CI 增量；完成后补齐本报告 §1–§9 的对应条目并更新 `CLAUDE.md`。
+
+## 10. 首版内容扩充复验（2026-12-28，工作树未提交）
+
+§1–§9 保留 1(a) 六题切片当时的实现与实测。本次只扩充内容、同步相关断言和文档，没有改判题核心、Schema、数据库迁移或桌面 UI。
+
+- 内容版本升级为 `2026.12.1`，达到 **12 大单元 / 24 小单元 / 24 教程 / 36 编程练习（24 LESSON + 12 UNIT_COMPREHENSIVE）/ 12 测验**。最终顺序和边界设计见 `docs/content-outline.md`；learn-c.org 仅作主题与练习形式参考，原创边界及 Apache-2.0 核查见 `docs/content-sources.md`。SRS TBD-06b 已确定，TBD-06a 用户终审仍开放。
+- 六个旧 problemId 全部保留；`mini-calculator` 改为 `switch-branch` 的 LESSON，`bmi-report` 移至分支单元综合题，`arithmetic-expression` 移至运算符单元综合题。新增 `content_reorganization_preserves_old_code_and_completion`：用存储层公开接口构造 `2026.12` 的六题代码和 `mini-calculator` 旧 AC，重启后代码逐字保留、完成事实不撤销，只有该项显示 `contentUpdated=true`。
+- 独立复核第 10–12 单元后，补齐 `debug-loop-and-array` 隐藏用例的 `n=1` / `n=2`，并修正两道结构体题对模板分工的描述。自动检查与 Claude 复核不代替用户内容终审。
+
+| 验证 | 结果 |
+|---|---|
+| `cargo test --locked -p content --test content` | 15/15 通过 |
+| `cargo test --locked -p content-lint --test lint` | 22/22 通过；真实包 release 通过，最小夹具 release 负向测试保留 |
+| `content-lint --profile coverage` | ①–⑨ PASS；真实 GCC 回归 **36 模板 / 36 参考解答 / 33 教程示例**，无 SKIP |
+| `content-lint --profile release` | ①–⑩ PASS；绝对数量 12 / 24 / 24 / 12 / 12 |
+| fmt / clippy / `cargo test --workspace --locked` | 格式通过、零警告、223 项测试通过（含真实工具链用例，无跳过） |
+| `judge-cli selftest` / 桌面 debug 构建 | 26/26 通过；`clearner-desktop` 构建通过 |
+| 前端 typecheck / Vitest / build | 类型检查通过、25/25 通过、Vite 构建通过 |
+| dev exe + Vite 桌面冒烟 | **36/36 通过**；列表恰好 36 题、首项 `hello-clearner`，`sum-two-numbers` 自动保存、WA→AC、2 公开 + 7 隐藏、完成状态、关闭握手、重启恢复和单实例均通过；数据目录 `target/smoke-data` |
+
+本次桌面冒烟只跑 dev 形态，没有重复旧记录的 release exe 冒烟；未提交 commit。

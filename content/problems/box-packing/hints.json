@@ -1,0 +1,5 @@
+[
+  "两个结果分别对应整数除法的商和余数；先想想 17 个物品、每箱 5 个时各是多少。",
+  "用 total / capacity 求装满的箱数，用 total % capacity 求剩余个数；capacity 已保证不为 0。",
+  "依次写 printf(\"%d\\n\", total / capacity); 和 printf(\"%d\\n\", total % capacity);，恰好装满时第二行也要输出 0。"
+]

@@ -1,0 +1,146 @@
+{
+  "quizId": "branch-control-quiz",
+  "unitId": "branch-control",
+  "title": "分支单元测验",
+  "instructions": "共 10 题，满分 100 分，60 分及格。单选题只有一个正确答案；多选题至少两个正确答案，漏选或多选均不得分；判断题选「正确」或「错误」。提交后可查看每题的答案与解析。",
+  "totalScore": 100,
+  "passingScore": 60,
+  "questions": [
+    {
+      "questionId": "q1",
+      "kind": "SINGLE_CHOICE",
+      "text": "下面的程序在输入为 `60` 时输出什么？\n\n```c\nint score = 0;\nscanf(\"%d\", &score);\nif (score >= 60) {\n    printf(\"pass\\n\");\n} else {\n    printf(\"fail\\n\");\n}\n```",
+      "options": [
+        { "id": "A", "text": "`pass`" },
+        { "id": "B", "text": "`fail`" },
+        { "id": "C", "text": "`pass` 和 `fail` 各一行" },
+        { "id": "D", "text": "没有输出" }
+      ],
+      "points": 10,
+      "correct": ["A"],
+      "explanation": "`>=` 表示大于或等于，`60 >= 60` 为真，所以只执行 `if` 分支并输出 `pass`。`else` 在条件为假时才执行，不会与已经命中的 `if` 分支同时输出。"
+    },
+    {
+      "questionId": "q2",
+      "kind": "SINGLE_CHOICE",
+      "text": "要判断 `int score` 是否恰好等于 60，下列哪个条件正确？",
+      "options": [
+        { "id": "A", "text": "`score = 60`" },
+        { "id": "B", "text": "`score == 60`" },
+        { "id": "C", "text": "`score >= 60`" },
+        { "id": "D", "text": "`score != 60`" }
+      ],
+      "points": 10,
+      "correct": ["B"],
+      "explanation": "`==` 是相等比较，所以 B 正确。`=` 是赋值，A 会把 `score` 改为 60 且条件总为真；C 还包含大于 60 的情况；D 判断的是不等于 60，含义正好相反。"
+    },
+    {
+      "questionId": "q3",
+      "kind": "MULTIPLE_CHOICE",
+      "text": "已知 `int x = 5, y = 0;`，下列哪些表达式的值为真？",
+      "options": [
+        { "id": "A", "text": "`x > 0`" },
+        { "id": "B", "text": "`y != 0`" },
+        { "id": "C", "text": "`x > 0 && y == 0`" },
+        { "id": "D", "text": "`x < 0 || y == 0`" }
+      ],
+      "points": 10,
+      "correct": ["A", "C", "D"],
+      "explanation": "`x > 0` 为真，而 `y != 0` 为假。C 的左右两边 `x > 0`、`y == 0` 都为真，逻辑与结果为真；D 虽左边 `x < 0` 为假，但右边 `y == 0` 为真，逻辑或结果仍为真。因此选 A、C、D。"
+    },
+    {
+      "questionId": "q4",
+      "kind": "TRUE_FALSE",
+      "text": "条件 `0 <= score && score <= 100` 与 `0 <= score <= 100` 在 C 中含义完全相同，都能正确判断 `score` 是否位于闭区间 `[0, 100]`。",
+      "options": [
+        { "id": "T", "text": "正确" },
+        { "id": "F", "text": "错误" }
+      ],
+      "points": 10,
+      "correct": ["F"],
+      "explanation": "第一种写法分别检查两个边界，再用 `&&` 组合，含义正确。第二种先计算 `0 <= score`，结果只会是 `0` 或 `1`，随后这两个值都满足 `<= 100`，所以整个条件总为真，不能表达数学中的连续区间。"
+    },
+    {
+      "questionId": "q5",
+      "kind": "SINGLE_CHOICE",
+      "text": "下面的程序输出什么？\n\n```c\nint score = 85;\nif (score >= 90) {\n    printf(\"A\\n\");\n} else if (score >= 80) {\n    printf(\"B\\n\");\n} else if (score >= 60) {\n    printf(\"C\\n\");\n} else {\n    printf(\"D\\n\");\n}\n```",
+      "options": [
+        { "id": "A", "text": "`A`" },
+        { "id": "B", "text": "`B`" },
+        { "id": "C", "text": "`B` 和 `C` 各一行" },
+        { "id": "D", "text": "`C`" }
+      ],
+      "points": 10,
+      "correct": ["B"],
+      "explanation": "`85 >= 90` 为假，继续检查 `85 >= 80`，该条件为真，因此输出 `B`。链式分支命中后就停止，后面的 `score >= 60` 虽然也成立，却不会再次执行，所以不会输出 `C`。"
+    },
+    {
+      "questionId": "q6",
+      "kind": "MULTIPLE_CHOICE",
+      "text": "关于 C 语言的 `switch`，下列说法哪些正确？",
+      "options": [
+        { "id": "A", "text": "`case` 后面可以使用整数或字符常量" },
+        { "id": "B", "text": "`break` 可以结束当前 `switch`" },
+        { "id": "C", "text": "`double` 变量可以直接作为 `switch` 的控制表达式" },
+        { "id": "D", "text": "存在 `default` 时，没有 `case` 匹配就会进入 `default`" }
+      ],
+      "points": 10,
+      "correct": ["A", "B", "D"],
+      "explanation": "`case` 标号可以是 `1`、`'A'` 这样的整数类型常量，`break` 用于跳出 `switch`，未匹配任何 `case` 时由 `default` 兜底，因此 A、B、D 正确。`switch` 的控制表达式必须是整数类型，不能直接使用 `double`，C 错误。"
+    },
+    {
+      "questionId": "q7",
+      "kind": "SINGLE_CHOICE",
+      "text": "下面的代码输出什么？\n\n```c\nint level = 1;\nswitch (level) {\ncase 1:\n    printf(\"first\\n\");\ncase 2:\n    printf(\"second\\n\");\n    break;\ndefault:\n    printf(\"other\\n\");\n    break;\n}\n```",
+      "options": [
+        { "id": "A", "text": "只输出 `first`" },
+        { "id": "B", "text": "依次输出 `first`、`second`" },
+        { "id": "C", "text": "依次输出 `first`、`second`、`other`" },
+        { "id": "D", "text": "只输出 `second`" }
+      ],
+      "points": 10,
+      "correct": ["B"],
+      "explanation": "程序从匹配的 `case 1` 进入并输出 `first`。该分支没有 `break`，于是贯穿到 `case 2` 再输出 `second`；随后遇到 `break` 结束整个 `switch`，所以不会执行 `default`。"
+    },
+    {
+      "questionId": "q8",
+      "kind": "SINGLE_CHOICE",
+      "text": "在 `switch (op)` 中，`op` 是保存加法运算符的 `char` 变量。哪个分支标号写法正确？",
+      "options": [
+        { "id": "A", "text": "`case '+':`" },
+        { "id": "B", "text": "`case \"+\":`" },
+        { "id": "C", "text": "`case +:`" },
+        { "id": "D", "text": "`case op == '+':`" }
+      ],
+      "points": 10,
+      "correct": ["A"],
+      "explanation": "字符常量使用单引号，所以应写 `case '+':`。双引号表示字符串，裸 `+` 不是这里的字符标号，D 又把比较表达式写进了 `case`；后三种都不符合本题所需的固定字符分支写法。"
+    },
+    {
+      "questionId": "q9",
+      "kind": "TRUE_FALSE",
+      "text": "在没有花括号明确结构的嵌套分支中，`else` 与它上面最近的、尚未配对的 `if` 配对，而不是由缩进决定。",
+      "options": [
+        { "id": "T", "text": "正确" },
+        { "id": "F", "text": "错误" }
+      ],
+      "points": 10,
+      "correct": ["T"],
+      "explanation": "这是 C 的 `else` 配对规则，缩进只影响人的阅读，不改变语法结构。为了避免误判，嵌套分支应给各层 `if` 和 `else` 都写上花括号，使归属直接可见。"
+    },
+    {
+      "questionId": "q10",
+      "kind": "SINGLE_CHOICE",
+      "text": "下面的程序输出什么？\n\n```c\n#include <stdio.h>\n\nint main(void) {\n    double bmi = 29.999;\n\n    printf(\"%.2f\\n\", bmi);\n    if (bmi < 18.5) {\n        printf(\"偏瘦\\n\");\n    } else if (bmi < 25.0) {\n        printf(\"正常\\n\");\n    } else if (bmi < 30.0) {\n        printf(\"偏胖\\n\");\n    } else {\n        printf(\"肥胖\\n\");\n    }\n    return 0;\n}\n```",
+      "options": [
+        { "id": "A", "text": "`30.00`，然后 `偏胖`" },
+        { "id": "B", "text": "`30.00`，然后 `肥胖`" },
+        { "id": "C", "text": "`29.99`，然后 `偏胖`" },
+        { "id": "D", "text": "`29.999`，然后 `肥胖`" }
+      ],
+      "points": 10,
+      "correct": ["A"],
+      "explanation": "`%.2f` 只控制显示，`29.999` 会显示为 `30.00`，但变量本身的值没有因此被改成 30。分类仍使用未舍入的 `bmi`，它小于 `30.0` 且不小于 `25.0`，所以进入「偏胖」分支，输出 A 的两行。"
+    }
+  ]
+}

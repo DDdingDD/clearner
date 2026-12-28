@@ -1,0 +1,5 @@
+[
+  "让 i 从 0 遍历到 n - 1，students[i] 就是当前要处理的完整学生记录。",
+  "每轮用 %20s 和 %d 分别读入 students[i].name、students[i].score，整数成员前需要 &。",
+  "total 已在循环前设为 0；每读入一项就把它的 score 加入 total，循环结束后沿用模板输出。"
+]

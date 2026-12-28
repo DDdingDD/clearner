@@ -4,13 +4,15 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## 当前范围与文档
 
-当前实现是 **阶段 0(a) Windows 判题命令行样机 + 阶段 0(b) 桌面最小骨架 + 阶段 1(a) 内容层与多题工作区**（Tauri 2 + React + CodeMirror 6 + SQLite；只读内容包 `content/`：1 个大单元、3 个小单元、3 篇教程、6 道练习、1 份测验），不是完整产品。`docs/system-architecture.md` 中的学习路径派生、教程阅读进度、`quiz-core`、测验页、设置页、用户切换、安装包等仍是规划（阶段 1(b)/1(c)）；不要把设计文档中的规划当作现有代码。
+当前实现是 **阶段 0(a) Windows 判题命令行样机 + 阶段 0(b) 桌面最小骨架 + 阶段 1(a) 内容层与多题工作区**，并已补齐首版内容包（Tauri 2 + React + CodeMirror 6 + SQLite；只读内容包 `content/`：12 个大单元、24 个小单元、24 篇教程、36 道练习、12 份测验），不是完整产品。`docs/system-architecture.md` 中的学习路径派生、教程阅读进度、`quiz-core`、测验页、设置页、用户切换、安装包等仍是规划（阶段 1(b)/1(c)）；不要把设计文档中的规划当作现有代码。
 
 - `docs/software-requirements-specification.md`：需求、判题状态和错误码的规范来源。
 - `docs/system-architecture.md`：协议、判题顺序、结果优先级、桌面分层与持久化设计；§13 内容架构。
 - `docs/phase-0-report.md`：阶段 0(a) 已冻结的工具链参数、Windows 实测结论及未决人工项。
 - `docs/phase-0b-report.md`：阶段 0(b) 冻结的桌面决策（目录、IPC 形状、revision 契约、关闭握手、单实例、SQLite 参数）、实测数据及未决人工项。
 - `docs/phase-1-report.md`：阶段 1 决策与实测（当前只有 1(a) 章节；随子阶段递增）。
+- `docs/content-outline.md`：首版 12 个大单元、24 个小单元、36 道编程练习与 12 份测验的最终清单及边界设计（TBD-06b）。
+- `docs/content-sources.md`：外部主题参考、许可证核查与原创边界；不要把来源文件放进 `content/` 白名单目录。
 - `tests/fixtures/README.md`：判题夹具格式与通用断言、内容包夹具 `content/valid-minimal`、Schema 反向夹具 `schema-negative/`。
 
 修改行为时引用对应 SRS/架构编号。注释和提交信息使用中文，标识符使用英文；用户未要求时不要提交 commit。
@@ -79,9 +81,9 @@ Linux CI 测试 `judge-core` 与 `storage`（自带 SQLite），并检查除 `cl
 `tools/content-lint` 按架构 §13.2 的十项检查内容包；默认 `--content content/`、`--schemas schemas/`（由 `CARGO_MANIFEST_DIR/../..` 推导）。
 
 ```powershell
-cargo run --locked -p content-lint -- --profile coverage                   # ①–⑨，⑨ 用真实 GCC 跑 6 模板 + 6 解答 + 12 教程示例（约 9 s）
+cargo run --locked -p content-lint -- --profile coverage                   # ①–⑨，⑨ 用真实 GCC 跑 36 模板 + 36 解答 + 至少 24 个教程示例
 cargo run --locked -p content-lint -- --profile coverage --skip regression # ⑨ 显示 SKIP，报告末尾写「跳过不等于验证通过」；Linux CI 用
-cargo run --locked -p content-lint -- --profile release                    # ⑩ 绝对数量 12/24/24/12/12：阶段 1 内容必然失败，阶段 2 才启用
+cargo run --locked -p content-lint -- --profile release                    # ⑩ 绝对数量 12/24/24/12/12：首版完整内容应通过
 cargo run --locked -p content-lint -- --json                               # 机器可读报告
 ```
 

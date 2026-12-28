@@ -1,0 +1,8 @@
+{
+  "unitId": "loops",
+  "title": "循环",
+  "summary": "使用 while 和 for 重复执行语句，掌握计数、累加、终止条件与循环控制。",
+  "lessons": ["while-loops", "for-loops"],
+  "comprehensiveProblems": ["number-digit-stats"],
+  "quizId": "loops-quiz"
+}

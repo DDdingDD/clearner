@@ -1,0 +1,8 @@
+[
+  { "number": 1, "input": "0\n", "expectedStdout": "10\n" },
+  { "number": 2, "input": "-7\n", "expectedStdout": "3\n" },
+  { "number": 3, "input": "-10\n", "expectedStdout": "0\n" },
+  { "number": 4, "input": "42\n", "expectedStdout": "52\n" },
+  { "number": 5, "input": "-100000\n", "expectedStdout": "-99990\n" },
+  { "number": 6, "input": "100000\n", "expectedStdout": "100010\n" }
+]

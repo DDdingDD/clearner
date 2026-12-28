@@ -1,1 +1,1 @@
-{ "lessonId": "input-arithmetic", "unitId": "intro-c", "title": "读取输入与算术运算", "tutorialId": "scanf-and-arithmetic", "problems": ["sum-two-numbers"] }
+{ "lessonId": "input-arithmetic", "unitId": "formatted-io", "title": "读取输入并计算", "tutorialId": "scanf-and-arithmetic", "problems": ["sum-two-numbers"] }

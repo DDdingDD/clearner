@@ -1,0 +1,7 @@
+[
+  { "number": 1, "input": "", "expectedStdout": "ID: 2026001\nInitial: L\nAge: 18\nHeight: 1.68 m\n" },
+  { "number": 2, "input": "", "expectedStdout": "ID: 2026001\nInitial: L\nAge: 18\nHeight: 1.68 m\n" },
+  { "number": 3, "input": "", "expectedStdout": "ID: 2026001\nInitial: L\nAge: 18\nHeight: 1.68 m\n" },
+  { "number": 4, "input": "", "expectedStdout": "ID: 2026001\nInitial: L\nAge: 18\nHeight: 1.68 m\n" },
+  { "number": 5, "input": "", "expectedStdout": "ID: 2026001\nInitial: L\nAge: 18\nHeight: 1.68 m\n" }
+]

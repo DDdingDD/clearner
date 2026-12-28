@@ -1,0 +1,5 @@
+[
+  "声明 int comparison 和 int result，result 先设为 0；用 comparison 保存 strcmp(first, second)。",
+  "comparison < 0 时把 result 改为 -1，comparison > 0 时改为 1；相等时保留 0。",
+  "最后只输出 result。strcmp 的非零原始返回值可能不是 -1 或 1，不能绕过符号判断直接打印。"
+]

@@ -1,0 +1,4 @@
+[
+  { "number": 1, "input": "Alice 88\n", "expectedStdout": "Alice 88\n" },
+  { "number": 2, "input": "Bob2026 0\n", "expectedStdout": "Bob2026 0\n" }
+]

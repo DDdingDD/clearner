@@ -1,0 +1,146 @@
+{
+  "quizId": "c-strings-quiz",
+  "unitId": "c-strings",
+  "title": "字符数组与字符串单元测验",
+  "instructions": "共 10 题，满分 100 分，60 分及格。单选题只有一个正确答案；多选题至少两个正确答案，漏选或多选均不得分；判断题选「正确」或「错误」。提交后可查看每题的答案与解析。",
+  "totalScore": 100,
+  "passingScore": 60,
+  "questions": [
+    {
+      "questionId": "q1",
+      "kind": "SINGLE_CHOICE",
+      "text": "执行 `char word[] = \"cat\";` 后，`word[3]` 保存的是什么？",
+      "options": [
+        { "id": "A", "text": "字符 `'c'`" },
+        { "id": "B", "text": "字符 `'t'`" },
+        { "id": "C", "text": "空字符 `'\\0'`" },
+        { "id": "D", "text": "可见字符 `'0'`" }
+      ],
+      "points": 10,
+      "correct": ["C"],
+      "explanation": "`c`、`a`、`t` 分别位于下标 `0`、`1`、`2`，字符串字面量会在其后自动补 `\\0`，所以 `word[3]` 是空字符，C 正确。"
+    },
+    {
+      "questionId": "q2",
+      "kind": "SINGLE_CHOICE",
+      "text": "要用字符数组保存最多 `50` 个可见字符的字符串及其结尾符，下列哪个声明与输入写法配套？",
+      "options": [
+        { "id": "A", "text": "`char word[50]; scanf(\"%50s\", word);`" },
+        { "id": "B", "text": "`char word[51]; scanf(\"%50s\", word);`" },
+        { "id": "C", "text": "`char word[51]; scanf(\"%51s\", word);`" },
+        { "id": "D", "text": "`char word[49]; scanf(\"%50s\", word);`" }
+      ],
+      "points": 10,
+      "correct": ["B"],
+      "explanation": "最多 `50` 个可见字符还需要一个位置保存 `\\0`，所以数组容量至少为 `51`。`%50s` 与 `char word[51]` 正好配套，B 正确。"
+    },
+    {
+      "questionId": "q3",
+      "kind": "MULTIPLE_CHOICE",
+      "text": "已知 `word` 是保存了有效字符串的字符数组，`i` 初始为 `0`。关于 `while (word[i] != '\\0') { i++; }`，下列说法哪些正确？",
+      "options": [
+        { "id": "A", "text": "循环从字符串第一个字符对应的下标开始" },
+        { "id": "B", "text": "循环在遇到第一个 `\\0` 时停止" },
+        { "id": "C", "text": "循环结束后，`i` 等于可见字符个数" },
+        { "id": "D", "text": "循环必须一直走到数组容量末尾才会停止" }
+      ],
+      "points": 10,
+      "correct": ["A", "B", "C"],
+      "explanation": "下标从 `0` 开始，每轮越过一个可见字符，遇到第一个 `\\0` 停止。此时 `i` 既是结尾符下标也是字符串长度，所以 A、B、C 正确；循环不依赖数组容量末尾，D 错误。"
+    },
+    {
+      "questionId": "q4",
+      "kind": "TRUE_FALSE",
+      "text": "对于 `char word[] = \"Clearner\";`，`strlen(word)` 的结果是 `8`，结尾符 `\\0` 不计入长度。",
+      "options": [
+        { "id": "T", "text": "正确" },
+        { "id": "F", "text": "错误" }
+      ],
+      "points": 10,
+      "correct": ["T"],
+      "explanation": "`Clearner` 有 `8` 个可见字符，`strlen` 统计第一个 `\\0` 之前的字符数，不包括结尾符本身，因此结果为 `8`。"
+    },
+    {
+      "questionId": "q5",
+      "kind": "SINGLE_CHOICE",
+      "text": "下面的代码输出什么？\n\n```c\nchar word[51] = \"abc123\";\nint length = 0;\nwhile (word[length] != '\\0') {\n    length++;\n}\nprintf(\"%d\\n\", length);\n```",
+      "options": [
+        { "id": "A", "text": "`5`" },
+        { "id": "B", "text": "`6`" },
+        { "id": "C", "text": "`7`" },
+        { "id": "D", "text": "`51`" }
+      ],
+      "points": 10,
+      "correct": ["B"],
+      "explanation": "单词 `abc123` 有 `3` 个字母和 `3` 个数字字符，共 `6` 个。循环在遇到 `\\0` 前让 `length` 增加六次，所以输出 `6`，B 正确。"
+    },
+    {
+      "questionId": "q6",
+      "kind": "SINGLE_CHOICE",
+      "text": "使用 `strcmp(\"abc\", \"abd\")` 后按返回值符号规范化为 `-1`、`0` 或 `1`，结果是什么？",
+      "options": [
+        { "id": "A", "text": "`-1`" },
+        { "id": "B", "text": "`0`" },
+        { "id": "C", "text": "`1`" },
+        { "id": "D", "text": "必须输出原始字符差，不能规范化" }
+      ],
+      "points": 10,
+      "correct": ["A"],
+      "explanation": "前两个字符相同，第三个字符 `c` 小于 `d`，所以 `strcmp` 返回小于 `0` 的值。按符号规范化后应输出 `-1`，A 正确。"
+    },
+    {
+      "questionId": "q7",
+      "kind": "MULTIPLE_CHOICE",
+      "text": "关于 `string.h` 中的常用函数，下列说法哪些正确？",
+      "options": [
+        { "id": "A", "text": "`strlen` 统计第一个 `\\0` 之前的字符个数" },
+        { "id": "B", "text": "`strcmp` 的返回值符号可用于判断两个字符串的字典顺序" },
+        { "id": "C", "text": "`strcpy` 会把源字符串的 `\\0` 一并复制到足够大的目标数组" },
+        { "id": "D", "text": "`strcat` 会自动扩大目标数组，因此不需要检查容量" }
+      ],
+      "points": 10,
+      "correct": ["A", "B", "C"],
+      "explanation": "A、B、C 分别正确描述了长度、比较和复制。`strcat` 不会扩大数组，目标必须预先容纳原字符串、追加内容和结尾符，所以 D 错误。"
+    },
+    {
+      "questionId": "q8",
+      "kind": "TRUE_FALSE",
+      "text": "只要第一个字符串小于第二个字符串，`strcmp` 的原始返回值就一定恰好是 `-1`。",
+      "options": [
+        { "id": "T", "text": "正确" },
+        { "id": "F", "text": "错误" }
+      ],
+      "points": 10,
+      "correct": ["F"],
+      "explanation": "`strcmp` 只保证第一个字符串较小时返回小于 `0` 的值，并不保证具体数值固定为 `-1`。需要规范输出时，应按符号自行转换。"
+    },
+    {
+      "questionId": "q9",
+      "kind": "SINGLE_CHOICE",
+      "text": "下列哪个单词是回文？",
+      "options": [
+        { "id": "A", "text": "`abcdba`" },
+        { "id": "B", "text": "`level`" },
+        { "id": "C", "text": "`clearner`" },
+        { "id": "D", "text": "`ab`" }
+      ],
+      "points": 10,
+      "correct": ["B"],
+      "explanation": "`level` 的首尾 `l` 相同，第二对 `e` 相同，中间 `v` 与自身对应，因此是回文。其它选项都存在不同的对应字符，B 正确。"
+    },
+    {
+      "questionId": "q10",
+      "kind": "MULTIPLE_CHOICE",
+      "text": "关于本单元的字符串输入与数组容量，下列做法或说法哪些正确？",
+      "options": [
+        { "id": "A", "text": "用 `char word[51]` 配合 `scanf(\"%50s\", word)` 读入最长 50 字符的单词" },
+        { "id": "B", "text": "为最长 50 个可见字符预留空间时，还要为 `\\0` 留一个位置" },
+        { "id": "C", "text": "调用 `strcat` 时，目标数组只需容纳追加前的原字符串" },
+        { "id": "D", "text": "复制字符串时，目标数组至少应能容纳源字符串的可见字符和结尾符" }
+      ],
+      "points": 10,
+      "correct": ["A", "B", "D"],
+      "explanation": "受限读入与容量要同时考虑可见字符和 `\\0`，复制也要求目标足够大，所以 A、B、D 正确。拼接后的目标还要容纳追加内容，C 只考虑原字符串，容量不足。"
+    }
+  ]
+}

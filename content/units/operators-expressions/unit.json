@@ -1,0 +1,8 @@
+{
+  "unitId": "operators-expressions",
+  "title": "运算符与表达式",
+  "summary": "掌握算术运算、整数除法与取余，理解运算优先级和类型转换，写出结果正确的表达式。",
+  "lessons": ["arithmetic-operators", "precedence-and-conversion"],
+  "comprehensiveProblems": ["arithmetic-expression"],
+  "quizId": "operators-expressions-quiz"
+}

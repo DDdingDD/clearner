@@ -1,0 +1,5 @@
+[
+  "先写第一条 printf，让 Build succeeded. 后面带 \\n。",
+  "紧接着写第二条 printf，输出 Run succeeded.，也要带 \\n。",
+  "检查两条语句的顺序和分号；不要在任何一条中添加额外提示文字。"
+]

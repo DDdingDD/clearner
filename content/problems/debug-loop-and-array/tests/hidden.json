@@ -1,0 +1,8 @@
+[
+  { "number": 1, "input": "1\n8\n", "expectedStdout": "Total = 8\n" },
+  { "number": 2, "input": "2\n-4 6\n", "expectedStdout": "Total = 2\n" },
+  { "number": 3, "input": "5\n0 0 0 0 9\n", "expectedStdout": "Total = 9\n" },
+  { "number": 4, "input": "6\n-1 -1 -1 -1 -1 -1\n", "expectedStdout": "Total = -6\n" },
+  { "number": 5, "input": "4\n1000 -1000 500 250\n", "expectedStdout": "Total = 750\n" },
+  { "number": 6, "input": "100\n1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1\n", "expectedStdout": "Total = 100\n" }
+]

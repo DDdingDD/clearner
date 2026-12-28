@@ -1,0 +1,146 @@
+{
+  "quizId": "structures-intro-quiz",
+  "unitId": "structures-intro",
+  "title": "结构体入门单元测验",
+  "instructions": "共 10 题，满分 100 分，60 分及格。单选题只有一个正确答案；多选题至少两个正确答案，漏选或多选均不得分；判断题选「正确」或「错误」。提交后可查看每题的答案与解析。",
+  "totalScore": 100,
+  "passingScore": 60,
+  "questions": [
+    {
+      "questionId": "q1",
+      "kind": "SINGLE_CHOICE",
+      "text": "下列哪项正确定义了含姓名和成绩的 `Student` 结构体？",
+      "options": [
+        { "id": "A", "text": "`struct Student { char name[21]; int score; };`" },
+        { "id": "B", "text": "`struct Student { char name[21] int score; }`" },
+        { "id": "C", "text": "`Student struct { char name[21]; int score; };`" },
+        { "id": "D", "text": "`struct Student = { char name[21]; int score; };`" }
+      ],
+      "points": 10,
+      "correct": ["A"],
+      "explanation": "结构体定义以 `struct Student` 开始，花括号内分别声明成员，每个成员声明有分号，右花括号后也保留分号。A 符合这些规则。"
+    },
+    {
+      "questionId": "q2",
+      "kind": "SINGLE_CHOICE",
+      "text": "成员 `name` 要保存最长 `20` 个可见字符的姓名及其 `\\0`。下列声明和输入格式如何配套？",
+      "options": [
+        { "id": "A", "text": "`char name[20];` 配合 `%20s`" },
+        { "id": "B", "text": "`char name[21];` 配合 `%20s`" },
+        { "id": "C", "text": "`char name[21];` 配合 `%21s`" },
+        { "id": "D", "text": "`char name[22];` 配合 `%22s`" }
+      ],
+      "points": 10,
+      "correct": ["B"],
+      "explanation": "`20` 个可见字符之外还要一个结尾符位置，因此容量至少为 `21`，`%20s` 最多读入 `20` 个字符后写入 `\\0`。B 的数组容量和宽度正好配套。"
+    },
+    {
+      "questionId": "q3",
+      "kind": "MULTIPLE_CHOICE",
+      "text": "已有 `struct Student student;`，其成员定义为 `char name[21]; int score;`。下列说法哪些正确？",
+      "options": [
+        { "id": "A", "text": "用 `student.name` 访问姓名字符数组" },
+        { "id": "B", "text": "用 `student.score` 访问整数成绩" },
+        { "id": "C", "text": "读入成绩时可以写 `&student.score`" },
+        { "id": "D", "text": "读入姓名时应写 `&student.name` 并使用 `%20s`" }
+      ],
+      "points": 10,
+      "correct": ["A", "B", "C"],
+      "explanation": "结构体变量通过点号访问成员，整数成员读入时需要地址，所以 A、B、C 正确。字符数组用于 `%s` 时直接写 `student.name`，D 多加的 `&` 不符合本讲写法。"
+    },
+    {
+      "questionId": "q4",
+      "kind": "TRUE_FALSE",
+      "text": "一个 `struct Student` 变量可以同时包含 `char name[21]` 和 `int score` 两个不同类型的成员。",
+      "options": [
+        { "id": "T", "text": "正确" },
+        { "id": "F", "text": "错误" }
+      ],
+      "points": 10,
+      "correct": ["T"],
+      "explanation": "结构体的用途之一就是把相关的不同类型数据组合成一个整体。姓名字符数组和整数成绩可以同时属于一个学生变量。"
+    },
+    {
+      "questionId": "q5",
+      "kind": "SINGLE_CHOICE",
+      "text": "执行 `struct Student student = {\"Amy\", 90};` 后，`printf(\"%s %d\\n\", student.name, student.score);` 输出什么？",
+      "options": [
+        { "id": "A", "text": "`Amy 90`" },
+        { "id": "B", "text": "`90 Amy`" },
+        { "id": "C", "text": "`student Amy`" },
+        { "id": "D", "text": "`Amy 21`" }
+      ],
+      "points": 10,
+      "correct": ["A"],
+      "explanation": "初始化列表按成员定义顺序给出姓名 `Amy` 和成绩 `90`。输出格式先 `%s` 后 `%d`，参数也按姓名、成绩排列，所以 A 正确。"
+    },
+    {
+      "questionId": "q6",
+      "kind": "SINGLE_CHOICE",
+      "text": "已有 `struct Student students[100];` 且实际读入了 `n` 名学生。要访问最后一个已读入学生的成绩，应写什么？",
+      "options": [
+        { "id": "A", "text": "`students[n].score`" },
+        { "id": "B", "text": "`students[n - 1].score`" },
+        { "id": "C", "text": "`students[100].score`" },
+        { "id": "D", "text": "`students.score[n - 1]`" }
+      ],
+      "points": 10,
+      "correct": ["B"],
+      "explanation": "前 `n` 个元素的下标是 `0` 到 `n - 1`，先由 `students[n - 1]` 选定最后一个元素，再用 `.score` 访问成绩，所以 B 正确。"
+    },
+    {
+      "questionId": "q7",
+      "kind": "MULTIPLE_CHOICE",
+      "text": "在 `for (i = 0; i < n; i++)` 中读入 `students[i]`，下列说法哪些正确？",
+      "options": [
+        { "id": "A", "text": "姓名参数写 `students[i].name`，格式使用 `%20s`" },
+        { "id": "B", "text": "成绩参数写 `&students[i].score`，格式使用 `%d`" },
+        { "id": "C", "text": "每轮处理一个完整的结构体元素" },
+        { "id": "D", "text": "无论 `n` 是多少，都必须读满 `100` 个元素" }
+      ],
+      "points": 10,
+      "correct": ["A", "B", "C"],
+      "explanation": "每轮用下标选择一个结构体，再分别读入姓名与成绩，A、B、C 正确。数组容量是 `100`，实际只读前 `n` 项，循环在 `i == n` 时结束，D 错误。"
+    },
+    {
+      "questionId": "q8",
+      "kind": "TRUE_FALSE",
+      "text": "计算结构体数组中的总成绩时，即使相邻两名学生姓名相同，也应分别累加两个元素的成绩。",
+      "options": [
+        { "id": "T", "text": "正确" },
+        { "id": "F", "text": "错误" }
+      ],
+      "points": 10,
+      "correct": ["T"],
+      "explanation": "每个数组下标对应一条独立输入记录。姓名可以重复，求和依据是实际元素及其成绩，不能把同名记录自动合并或跳过。"
+    },
+    {
+      "questionId": "q9",
+      "kind": "SINGLE_CHOICE",
+      "text": "寻找最高分学生并要求同分保留最先出现者时，`best_index` 已记录当前答案。遇到 `students[i]` 后应采用什么更新条件？",
+      "options": [
+        { "id": "A", "text": "`students[i].score > students[best_index].score`" },
+        { "id": "B", "text": "`students[i].score >= students[best_index].score`" },
+        { "id": "C", "text": "`students[i].score < students[best_index].score`" },
+        { "id": "D", "text": "`students[i].score == students[best_index].score`" }
+      ],
+      "points": 10,
+      "correct": ["A"],
+      "explanation": "只有当前成绩严格更高才更新下标，A 正确。`>=` 会让后出现的同分学生覆盖先出现者，小于和等于条件也不能找到新的最高分。"
+    },
+    {
+      "questionId": "q10",
+      "kind": "MULTIPLE_CHOICE",
+      "text": "关于用 `best_index` 查找结构体数组中的最高分学生，下列说法哪些正确？",
+      "options": [
+        { "id": "A", "text": "可以把 `best_index` 初始化为 `0`，再从下标 `1` 开始比较" },
+        { "id": "B", "text": "`n = 1` 时比较循环不执行，初始下标仍指向唯一学生" },
+        { "id": "C", "text": "最终可用 `students[best_index].name` 和对应 `score` 输出同一条记录" },
+        { "id": "D", "text": "必须先对整个数组排序，才能保留并列最高分中的最先出现者" }
+      ],
+      "points": 10,
+      "correct": ["A", "B", "C"],
+      "explanation": "首元素提供合法初始答案，后续只需遍历比较，并用记录下标同时取出姓名和成绩，所以 A、B、C 正确。原数组顺序已经保留先后关系，不需要排序，D 错误。"
+    }
+  ]
+}

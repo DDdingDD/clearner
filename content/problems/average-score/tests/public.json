@@ -1,0 +1,4 @@
+[
+  { "number": 1, "input": "80 85 86\n", "expectedStdout": "83.67\n" },
+  { "number": 2, "input": "90 90 90\n", "expectedStdout": "90.00\n" }
+]

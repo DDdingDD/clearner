@@ -1,0 +1,8 @@
+{
+  "unitId": "variables-constants",
+  "title": "变量与常量",
+  "summary": "用变量保存整数、实数与字符，用常量固定不应改变的值，并通过赋值和表达式更新数据。",
+  "lessons": ["variables-output", "constants-and-assignment"],
+  "comprehensiveProblems": ["student-profile"],
+  "quizId": "variables-constants-quiz"
+}

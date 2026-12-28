@@ -1,0 +1,146 @@
+{
+  "quizId": "loops-quiz",
+  "unitId": "loops",
+  "title": "循环单元测验",
+  "instructions": "共 10 题，满分 100 分，60 分及格。单选题只有一个正确答案；多选题至少两个正确答案，漏选或多选均不得分；判断题选「正确」或「错误」。提交后可查看每题的答案与解析。",
+  "totalScore": 100,
+  "passingScore": 60,
+  "questions": [
+    {
+      "questionId": "q1",
+      "kind": "SINGLE_CHOICE",
+      "text": "下面的程序输出什么？\n\n```c\nint i = 1;\nwhile (i <= 3) {\n    printf(\"%d\\n\", i);\n    i++;\n}\n```",
+      "options": [
+        { "id": "A", "text": "`1`、`2` 各一行" },
+        { "id": "B", "text": "`1`、`2`、`3` 各一行" },
+        { "id": "C", "text": "`0`、`1`、`2` 各一行" },
+        { "id": "D", "text": "只输出 `3`" }
+      ],
+      "points": 10,
+      "correct": ["B"],
+      "explanation": "`i` 从 `1` 开始，条件 `i <= 3` 包含上界 `3`。三轮分别输出 `1`、`2`、`3`，每轮末尾执行 `i++`；随后 `i` 为 `4`，条件为假，循环结束。因此 B 正确。"
+    },
+    {
+      "questionId": "q2",
+      "kind": "SINGLE_CHOICE",
+      "text": "下面的程序读入以 `0` 结尾的序列。输入为 `3 4 -2 0` 时，输出什么？\n\n```c\nint value = 0;\nint sum = 0;\nscanf(\"%d\", &value);\nwhile (value != 0) {\n    sum += value;\n    scanf(\"%d\", &value);\n}\nprintf(\"%d\\n\", sum);\n```",
+      "options": [
+        { "id": "A", "text": "`5`" },
+        { "id": "B", "text": "`7`" },
+        { "id": "C", "text": "`9`" },
+        { "id": "D", "text": "`0`" }
+      ],
+      "points": 10,
+      "correct": ["A"],
+      "explanation": "循环依次处理 `3`、`4`、`-2`，阶段和为 `3`、`7`、`5`。读到 `0` 时条件不成立，结束标志不参与求和，所以最终输出 `5`。A 正确。"
+    },
+    {
+      "questionId": "q3",
+      "kind": "MULTIPLE_CHOICE",
+      "text": "程序要在每轮循环中统计已处理的数据个数，并把当前 `value` 加入总和。已知 `count`、`sum` 已在循环前初始化为 `0`，下列哪些更新符合要求？",
+      "options": [
+        { "id": "A", "text": "`count++;`" },
+        { "id": "B", "text": "`sum += value;`" },
+        { "id": "C", "text": "`sum = value;`" },
+        { "id": "D", "text": "每轮都执行 `count = 0;`" }
+      ],
+      "points": 10,
+      "correct": ["A", "B"],
+      "explanation": "`count++` 让计数器每轮加一，`sum += value` 把当前值累加到旧总和上，所以 A、B 正确。C 会丢弃之前的总和，只保留最新值；D 会反复清空计数，二者都不能完成累计统计。"
+    },
+    {
+      "questionId": "q4",
+      "kind": "TRUE_FALSE",
+      "text": "普通 `while` 在每次执行循环体之前检查条件；如果第一次检查就为假，循环体一次也不会执行。",
+      "options": [
+        { "id": "T", "text": "正确" },
+        { "id": "F", "text": "错误" }
+      ],
+      "points": 10,
+      "correct": ["T"],
+      "explanation": "`while` 是先判断再执行的结构。初始条件为假时会直接跳过整个循环体；条件为真时每执行完一轮还会重新检查。它与至少执行一次循环体的 `do ... while` 不同。"
+    },
+    {
+      "questionId": "q5",
+      "kind": "SINGLE_CHOICE",
+      "text": "执行下面的代码后，`sum` 的值是多少？\n\n```c\nint i = 0;\nint sum = 0;\nfor (i = 2; i <= 8; i += 2) {\n    sum += i;\n}\n```",
+      "options": [
+        { "id": "A", "text": "`12`" },
+        { "id": "B", "text": "`16`" },
+        { "id": "C", "text": "`20`" },
+        { "id": "D", "text": "`24`" }
+      ],
+      "points": 10,
+      "correct": ["C"],
+      "explanation": "`i` 依次取 `2`、`4`、`6`、`8`，总和为 `20`。更新后 `i` 为 `10`，不满足 `i <= 8`，不会多加一项，因此 C 正确。"
+    },
+    {
+      "questionId": "q6",
+      "kind": "MULTIPLE_CHOICE",
+      "text": "关于循环中的 `break` 和 `continue`，下列说法哪些正确？",
+      "options": [
+        { "id": "A", "text": "`break` 会结束当前所在的这层循环" },
+        { "id": "B", "text": "`continue` 会跳过本轮循环体中它后面的语句" },
+        { "id": "C", "text": "`continue` 与 `break` 一样，都会让后续所有轮次不再执行" },
+        { "id": "D", "text": "执行 `break` 后，循环后面的语句仍会继续执行" }
+      ],
+      "points": 10,
+      "correct": ["A", "B", "D"],
+      "explanation": "`break` 结束当前这层循环并转到循环之后，`continue` 只结束当前一轮的剩余部分，因此 A、B、D 正确。`continue` 后仍会按循环结构进入下一轮，不会让后续所有轮次停止，C 错误。"
+    },
+    {
+      "questionId": "q7",
+      "kind": "SINGLE_CHOICE",
+      "text": "执行下面的代码后，输出什么？\n\n```c\nint i = 0;\nint sum = 0;\nfor (i = 1; i <= 5; i++) {\n    if (i % 2 == 0) {\n        continue;\n    }\n    sum += i;\n}\nprintf(\"%d\\n\", sum);\n```",
+      "options": [
+        { "id": "A", "text": "`6`" },
+        { "id": "B", "text": "`8`" },
+        { "id": "C", "text": "`9`" },
+        { "id": "D", "text": "`15`" }
+      ],
+      "points": 10,
+      "correct": ["C"],
+      "explanation": "偶数轮执行 `continue`，跳过本轮的累加；奇数 `1`、`3`、`5` 被加入 `sum`，结果为 `9`。`continue` 不会结束整个 `for`，所以 C 正确。"
+    },
+    {
+      "questionId": "q8",
+      "kind": "SINGLE_CHOICE",
+      "text": "整数 `12050` 的十进制位数和数字和分别是多少？",
+      "options": [
+        { "id": "A", "text": "位数 `5`，数字和 `8`" },
+        { "id": "B", "text": "位数 `6`，数字和 `8`" },
+        { "id": "C", "text": "位数 `5`，数字和 `7`" },
+        { "id": "D", "text": "位数 `4`，数字和 `8`" }
+      ],
+      "points": 10,
+      "correct": ["A"],
+      "explanation": "`12050` 有 `5` 位，数字和为 `1 + 2 + 0 + 5 + 0 = 8`，所以 A 正确；数字 `0` 仍占据数位，只是不增加数字和。"
+    },
+    {
+      "questionId": "q9",
+      "kind": "TRUE_FALSE",
+      "text": "在 `for (初始化; 条件; 更新)` 的循环体中执行 `continue` 后，仍会执行更新部分，然后重新检查条件。",
+      "options": [
+        { "id": "T", "text": "正确" },
+        { "id": "F", "text": "错误" }
+      ],
+      "points": 10,
+      "correct": ["T"],
+      "explanation": "`for` 中的 `continue` 跳过本轮循环体剩余语句，接着执行更新表达式，再检查条件，符合题述流程。这与 `break` 不同；`break` 会直接结束循环，不再执行常规更新。"
+    },
+    {
+      "questionId": "q10",
+      "kind": "SINGLE_CHOICE",
+      "text": "下面的代码输出什么？\n\n```c\nint i = 1;\nint total = 0;\nwhile (1) {\n    total += i;\n    if (i == 3) {\n        break;\n    }\n    i++;\n}\nprintf(\"%d\\n\", total);\n```",
+      "options": [
+        { "id": "A", "text": "`3`" },
+        { "id": "B", "text": "`6`" },
+        { "id": "C", "text": "`10`" },
+        { "id": "D", "text": "没有输出，因为循环无法结束" }
+      ],
+      "points": 10,
+      "correct": ["B"],
+      "explanation": "三轮分别把 `1`、`2`、`3` 加入 `total`。第三轮中 `i == 3` 成立，执行 `break` 结束循环，因此输出已经累加的 `1 + 2 + 3 = 6`，B 正确。循环后的 `printf` 仍会执行。"
+    }
+  ]
+}

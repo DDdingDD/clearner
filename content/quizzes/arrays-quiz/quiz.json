@@ -1,0 +1,146 @@
+{
+  "quizId": "arrays-quiz",
+  "unitId": "one-dimensional-arrays",
+  "title": "一维数组单元测验",
+  "instructions": "共 10 题，满分 100 分，60 分及格。单选题只有一个正确答案；多选题至少两个正确答案，漏选或多选均不得分；判断题选「正确」或「错误」。提交后可查看每题的答案与解析。",
+  "totalScore": 100,
+  "passingScore": 60,
+  "questions": [
+    {
+      "questionId": "q1",
+      "kind": "SINGLE_CHOICE",
+      "text": "已声明 `int values[5];`，并读入 `5` 个元素。下列哪个访问使用的下标不在该数组的合法范围内？",
+      "options": [
+        { "id": "A", "text": "`values[0]`" },
+        { "id": "B", "text": "`values[1]`" },
+        { "id": "C", "text": "`values[4]`" },
+        { "id": "D", "text": "`values[5]`" }
+      ],
+      "points": 10,
+      "correct": ["D"],
+      "explanation": "容量为 `5` 的数组，合法下标是 `0` 到 `4`。下标 `5` 已经越过最后一个元素 `values[4]`，所以 D 不在合法范围内；A、B、C 分别访问第一、第二和第五个元素。"
+    },
+    {
+      "questionId": "q2",
+      "kind": "SINGLE_CHOICE",
+      "text": "下面的代码输出什么？\n\n```c\nint values[4] = {3, 5, 7, 9};\nprintf(\"%d\\n\", values[2]);\n```",
+      "options": [
+        { "id": "A", "text": "`3`" },
+        { "id": "B", "text": "`5`" },
+        { "id": "C", "text": "`7`" },
+        { "id": "D", "text": "`9`" }
+      ],
+      "points": 10,
+      "correct": ["C"],
+      "explanation": "数组下标从 `0` 开始：`values[0]` 为 `3`，`values[1]` 为 `5`，`values[2]` 为 `7`，所以输出 `7`，C 正确。"
+    },
+    {
+      "questionId": "q3",
+      "kind": "MULTIPLE_CHOICE",
+      "text": "数组 `values` 中已经读入 `n` 个元素，保存在下标 `0` 到 `n - 1`。关于正向遍历这些元素，下列说法哪些正确？",
+      "options": [
+        { "id": "A", "text": "循环变量可以从 `0` 开始" },
+        { "id": "B", "text": "可以使用 `for (i = 0; i < n; i++)`" },
+        { "id": "C", "text": "最后一次访问的下标是 `n - 1`" },
+        { "id": "D", "text": "必须使用 `i <= n`，才能访问全部输入" }
+      ],
+      "points": 10,
+      "correct": ["A", "B", "C"],
+      "explanation": "前 `n` 个元素的下标为 `0` 至 `n - 1`，所以 A、B、C 正确。若使用 `i <= n`，还会多访问 `values[n]`，它不属于已经读入的这 `n` 项，D 错误。"
+    },
+    {
+      "questionId": "q4",
+      "kind": "TRUE_FALSE",
+      "text": "当 `n == 1` 且唯一元素已经读入 `values[0]` 时，把 `min` 和 `max` 都初始化为 `values[0]`，即可得到正确的最小值与最大值。",
+      "options": [
+        { "id": "T", "text": "正确" },
+        { "id": "F", "text": "错误" }
+      ],
+      "points": 10,
+      "correct": ["T"],
+      "explanation": "单元素数组中，唯一元素同时是最小值和最大值。用 `values[0]` 初始化两个变量后，从下标 `1` 开始的遍历没有元素可处理，两个结果仍然正确。"
+    },
+    {
+      "questionId": "q5",
+      "kind": "SINGLE_CHOICE",
+      "text": "按先最小值、后最大值的顺序，数组 `{-2, 7, -2, 5}` 的两个统计结果是什么？",
+      "options": [
+        { "id": "A", "text": "最小值 `-2`，最大值 `7`" },
+        { "id": "B", "text": "最小值 `5`，最大值 `7`" },
+        { "id": "C", "text": "最小值 `-2`，最大值 `5`" },
+        { "id": "D", "text": "最小值 `0`，最大值 `7`" }
+      ],
+      "points": 10,
+      "correct": ["A"],
+      "explanation": "数组中最小的真实元素是 `-2`，最大的真实元素是 `7`。`-2` 重复出现不改变最小值，统计时也不应引入数组中不存在的 `0`，因此 A 正确。"
+    },
+    {
+      "questionId": "q6",
+      "kind": "MULTIPLE_CHOICE",
+      "text": "已知 `n >= 1`，且 `values[0]` 至 `values[n - 1]` 都已读入。为找出数组最小值与最大值，下列哪些做法正确？",
+      "options": [
+        { "id": "A", "text": "先执行 `min = values[0];`" },
+        { "id": "B", "text": "先执行 `max = values[0];`" },
+        { "id": "C", "text": "始终把 `min` 和 `max` 都初始化为 `0`" },
+        { "id": "D", "text": "初始化后可从下标 `1` 开始遍历其余元素" }
+      ],
+      "points": 10,
+      "correct": ["A", "B", "D"],
+      "explanation": "第一个真实元素可以作为两个最值的初始记录，随后从下标 `1` 检查其余元素，所以 A、B、D 正确。固定初始化为 `0` 会把一个未必存在的值混入比较，全正或全负数组可能因此出错，C 错误。"
+    },
+    {
+      "questionId": "q7",
+      "kind": "SINGLE_CHOICE",
+      "text": "下面的代码输出什么？\n\n```c\nint values[5] = {1, 2, 3, 4, 5};\nint sum = 0;\nint i = 0;\nfor (i = 0; i < 5; i++) {\n    sum += values[i];\n}\nprintf(\"%d\\n\", sum);\n```",
+      "options": [
+        { "id": "A", "text": "`10`" },
+        { "id": "B", "text": "`14`" },
+        { "id": "C", "text": "`15`" },
+        { "id": "D", "text": "`20`" }
+      ],
+      "points": 10,
+      "correct": ["C"],
+      "explanation": "循环依次访问下标 `0` 到 `4`，累加的是每个元素 `values[i]`，所以 `sum = 1 + 2 + 3 + 4 + 5 = 15`，C 正确。"
+    },
+    {
+      "questionId": "q8",
+      "kind": "SINGLE_CHOICE",
+      "text": "成绩数组为 `{50, 60, 70, 80}`，按平均成绩保留两位小数、最高分、及格人数的顺序，正确输出是什么？",
+      "options": [
+        { "id": "A", "text": "`65.00`、`80`、`3`" },
+        { "id": "B", "text": "`65.00`、`80`、`4`" },
+        { "id": "C", "text": "`65`、`80`、`3`" },
+        { "id": "D", "text": "`60.00`、`80`、`3`" }
+      ],
+      "points": 10,
+      "correct": ["A"],
+      "explanation": "总和为 `260`，平均值为 `260 / 4 = 65`，两位小数显示为 `65.00`。最高分是 `80`，其中 `60`、`70`、`80` 三项达到及格线，所以及格人数为 `3`，A 正确。"
+    },
+    {
+      "questionId": "q9",
+      "kind": "TRUE_FALSE",
+      "text": "已知 `total` 与 `n` 都是 `int`，表达式 `(double)total / n` 会先转换 `total`，再进行除法，因此比直接使用 `total / n` 更适合计算需要保留小数的平均值。",
+      "options": [
+        { "id": "T", "text": "正确" },
+        { "id": "F", "text": "错误" }
+      ],
+      "points": 10,
+      "correct": ["T"],
+      "explanation": "`total / n` 的两个操作数都是 `int`，会先执行整数除法并丢弃小数部分。`(double)total / n` 在除法前完成类型转换，可以保留小数商，再用 `%.2f` 控制两位小数显示。"
+    },
+    {
+      "questionId": "q10",
+      "kind": "MULTIPLE_CHOICE",
+      "text": "在需要自行检查输入的通用程序中，使用固定数组 `int scores[100]` 保存 `n` 个成绩。下列哪些检查或写法有助于守住数组边界？",
+      "options": [
+        { "id": "A", "text": "访问 `scores[0]` 前确认 `n >= 1`" },
+        { "id": "B", "text": "遍历前 `n` 项时使用 `for (i = 0; i < n; i++)`" },
+        { "id": "C", "text": "为了包含末项，遍历条件写成 `i <= n`" },
+        { "id": "D", "text": "读入数据前确认 `n <= 100`，不超过数组容量" }
+      ],
+      "points": 10,
+      "correct": ["A", "B", "D"],
+      "explanation": "首元素存在需要 `n >= 1`，固定容量要求 `n <= 100`，而 `i < n` 恰好遍历下标 `0` 至 `n - 1`，所以 A、B、D 正确。`i <= n` 会多访问 `scores[n]`，当 `n == 100` 时还越过整个数组的范围，C 错误。"
+    }
+  ]
+}

@@ -1,0 +1,146 @@
+{
+  "quizId": "formatted-io-quiz",
+  "unitId": "formatted-io",
+  "title": "格式化输入输出单元测验",
+  "instructions": "共 10 题，满分 100 分，60 分及格。单选题只有一个正确答案；多选题至少两个正确答案，漏选或多选均不得分；判断题选「正确」或「错误」。提交后可查看每题的答案与解析。",
+  "totalScore": 100,
+  "passingScore": 60,
+  "questions": [
+    {
+      "questionId": "q1",
+      "kind": "SINGLE_CHOICE",
+      "text": "已有 `int number = 0;`，哪条语句能正确读取一个整数？",
+      "options": [
+        { "id": "A", "text": "`scanf(\"%d\", number);`" },
+        { "id": "B", "text": "`scanf(\"%d\", &number);`" },
+        { "id": "C", "text": "`scanf(\"%lf\", &number);`" },
+        { "id": "D", "text": "`printf(\"%d\", &number);`" }
+      ],
+      "points": 10,
+      "correct": ["B"],
+      "explanation": "读取 `int` 用 `%d`，并提供变量地址 `&number`。A 漏掉 `&`，C 的 `%lf` 用于读取 `double`，D 是输出函数且参数形式也不符合输出整数的写法。"
+    },
+    {
+      "questionId": "q2",
+      "kind": "SINGLE_CHOICE",
+      "text": "已有 `double real = 0.0;`，读取它时应使用哪种格式？",
+      "options": [
+        { "id": "A", "text": "`scanf(\"%f\", &real);`" },
+        { "id": "B", "text": "`scanf(\"%d\", &real);`" },
+        { "id": "C", "text": "`scanf(\"%lf\", &real);`" },
+        { "id": "D", "text": "`scanf(\"%.2f\", &real);`" }
+      ],
+      "points": 10,
+      "correct": ["C"],
+      "explanation": "`scanf` 读取 `double` 使用 `%lf`。`%d` 对应整数，`%f` 在 `scanf` 中不对应 `double`，`%.2f` 是本课程用于控制输出小数位的写法，不能照搬到输入。"
+    },
+    {
+      "questionId": "q3",
+      "kind": "SINGLE_CHOICE",
+      "text": "执行 `printf(\"%.2f\\n\", 3.5);` 的输出是什么？",
+      "options": [
+        { "id": "A", "text": "`3.5`" },
+        { "id": "B", "text": "`3.50`" },
+        { "id": "C", "text": "`3.500000`" },
+        { "id": "D", "text": "` 3.5`，左侧补到两位" }
+      ],
+      "points": 10,
+      "correct": ["B"],
+      "explanation": "`%.2f` 中的 `.2` 指定小数点后两位，因此会补一个零，输出 `3.50` 并换行。默认 `%f` 才是六位小数，精度数字也不表示左侧字段宽度。"
+    },
+    {
+      "questionId": "q4",
+      "kind": "MULTIPLE_CHOICE",
+      "text": "已有 `int n = 0; double x = 0.0; char c = '?';`，要依次读入整数、实数和一个空白后的可见字符，下列哪些说法正确？",
+      "options": [
+        { "id": "A", "text": "三个输入占位符依次为 `%d`、`%lf`、`%c`" },
+        { "id": "B", "text": "可写 `scanf(\"%d %lf %c\", &n, &x, &c);`" },
+        { "id": "C", "text": "读取 `x` 时应使用 `%f`" },
+        { "id": "D", "text": "三个变量在 `scanf` 中都不需要 `&`" }
+      ],
+      "points": 10,
+      "correct": ["A", "B"],
+      "explanation": "输入类型依次是 `int`、`double`、`char`，所以占位符和变量地址按 A、B 所示排列，`%c` 前的空格会跳过分隔空白。`double` 输入必须用 `%lf`，三个变量都需要提供地址，因此 C、D 错误。"
+    },
+    {
+      "questionId": "q5",
+      "kind": "SINGLE_CHOICE",
+      "text": "执行 `printf(\"[%5d]\\n\", 42);`，方括号之间的内容是什么？",
+      "options": [
+        { "id": "A", "text": "`42`，没有空格" },
+        { "id": "B", "text": "三个空格后接 `42`" },
+        { "id": "C", "text": "`42` 后接三个空格" },
+        { "id": "D", "text": "五个空格后接 `42`" }
+      ],
+      "points": 10,
+      "correct": ["B"],
+      "explanation": "`%5d` 指定最小宽度为 `5`，默认右对齐。`42` 占两个字符，左侧补三个空格。减号才会要求左对齐，宽度也不包含方括号，因为它们只是普通输出字符。"
+    },
+    {
+      "questionId": "q6",
+      "kind": "TRUE_FALSE",
+      "text": "`scanf` 中的 `%c` 默认会跳过所有空格和换行，只读取可见字符。",
+      "options": [
+        { "id": "T", "text": "正确" },
+        { "id": "F", "text": "错误" }
+      ],
+      "points": 10,
+      "correct": ["F"],
+      "explanation": "`%c` 默认读取下一个字符，空格和换行也可能被读入。若要跳过空白后读取可见字符，通常把格式写成 `\" %c\"`，让占位符前的空格完成跳过。"
+    },
+    {
+      "questionId": "q7",
+      "kind": "SINGLE_CHOICE",
+      "text": "执行 `printf(\"%c|%d|%.2f\\n\", 'X', 7, 2.5);`，输出是什么？",
+      "options": [
+        { "id": "A", "text": "`X|7|2.50`" },
+        { "id": "B", "text": "`7|2.50|X`" },
+        { "id": "C", "text": "`X | 7 | 2.5`" },
+        { "id": "D", "text": "`X7 2.50`" }
+      ],
+      "points": 10,
+      "correct": ["A"],
+      "explanation": "三个参数依次替换 `%c`、`%d`、`%.2f`，竖线原样输出，实数补足两位小数，得到 `X|7|2.50` 并换行。格式串没有竖线两侧空格，输出顺序也不会沿用其他题目的输入顺序。"
+    },
+    {
+      "questionId": "q8",
+      "kind": "MULTIPLE_CHOICE",
+      "text": "关于 `scanf` 的输入规则，下列哪些说法正确？",
+      "options": [
+        { "id": "A", "text": "`%d` 会跳过整数前的空格和换行" },
+        { "id": "B", "text": "多个占位符与后面的变量地址按从左到右的顺序对应" },
+        { "id": "C", "text": "判题程序必须先输出「请输入」才能调用 `scanf`" },
+        { "id": "D", "text": "输入顺序可以由程序随意改变，不需要看题面" }
+      ],
+      "points": 10,
+      "correct": ["A", "B"],
+      "explanation": "数值格式 `%d` 会跳过前置空白，多个值则按占位符顺序写入对应变量。`scanf` 不要求先显示提示，额外提示反而可能造成输出错误；程序必须按照题面规定的输入顺序读取。"
+    },
+    {
+      "questionId": "q9",
+      "kind": "TRUE_FALSE",
+      "text": "对于 `double` 变量，`printf` 常用 `%f` 或 `%.2f` 输出，而 `scanf` 使用 `%lf` 读取。",
+      "options": [
+        { "id": "T", "text": "正确" },
+        { "id": "F", "text": "错误" }
+      ],
+      "points": 10,
+      "correct": ["T"],
+      "explanation": "输入与输出的格式规则不能机械混用。本课程中 `double` 输出使用 `%f` 系列格式，需要两位小数时写 `%.2f`；读取时使用 `%lf`，并在变量名前写 `&`。"
+    },
+    {
+      "questionId": "q10",
+      "kind": "SINGLE_CHOICE",
+      "text": "读入矩形的长 `3.0` 和宽 `4.0`，按周长 `2.0 * (length + width)`、面积 `length * width` 计算。若两行都用 `%.2f`，结果依次是什么？",
+      "options": [
+        { "id": "A", "text": "周长 `14.00`，面积 `12.00`" },
+        { "id": "B", "text": "周长 `12.00`，面积 `14.00`" },
+        { "id": "C", "text": "周长 `10.00`，面积 `12.00`" },
+        { "id": "D", "text": "周长 `14`，面积 `12`，不显示小数" }
+      ],
+      "points": 10,
+      "correct": ["A"],
+      "explanation": "长宽之和是 `7.0`，乘 `2.0` 得周长 `14.0`；长宽相乘得面积 `12.0`。`%.2f` 把两者分别显示为 `14.00` 和 `12.00`，周长与面积不能交换，也不会省略小数位。"
+    }
+  ]
+}

@@ -1,0 +1,10 @@
+[
+  { "number": 1, "input": "abc abcd\n", "expectedStdout": "-1\n" },
+  { "number": 2, "input": "abcd abc\n", "expectedStdout": "1\n" },
+  { "number": 3, "input": "Apple apple\n", "expectedStdout": "-1\n" },
+  { "number": 4, "input": "apple Apple\n", "expectedStdout": "1\n" },
+  { "number": 5, "input": "test tess\n", "expectedStdout": "1\n" },
+  { "number": 6, "input": "abc123 abc123\n", "expectedStdout": "0\n" },
+  { "number": 7, "input": "z9 z10\n", "expectedStdout": "1\n" },
+  { "number": 8, "input": "01234567890123456789012345678901234567890123456789 0123456789012345678901234567890123456789012345678A\n", "expectedStdout": "-1\n" }
+]

@@ -1,0 +1,8 @@
+{
+  "unitId": "pointers-intro",
+  "title": "指针入门",
+  "summary": "认识变量的地址，用取地址与解引用读写整数，并通过指针参数交换两个变量的值。",
+  "lessons": ["pointer-basics", "pointer-parameters"],
+  "comprehensiveProblems": ["sort-two-with-swap"],
+  "quizId": "pointers-intro-quiz"
+}

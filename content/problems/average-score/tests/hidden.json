@@ -1,0 +1,9 @@
+[
+  { "number": 1, "input": "0 0 0\n", "expectedStdout": "0.00\n" },
+  { "number": 2, "input": "100 100 100\n", "expectedStdout": "100.00\n" },
+  { "number": 3, "input": "0 0 1\n", "expectedStdout": "0.33\n" },
+  { "number": 4, "input": "60 60 59\n", "expectedStdout": "59.67\n" },
+  { "number": 5, "input": "99 100 100\n", "expectedStdout": "99.67\n" },
+  { "number": 6, "input": "1 2 2\n", "expectedStdout": "1.67\n" },
+  { "number": 7, "input": "90 80 70\n", "expectedStdout": "80.00\n" }
+]

@@ -1,1 +1,1 @@
-{ "contentVersion": "2026.12", "units": ["intro-c"] }
+{ "contentVersion": "2026.12.1", "units": ["intro-c", "variables-constants", "formatted-io", "operators-expressions", "branch-control", "loops", "one-dimensional-arrays", "functions", "c-strings", "pointers-intro", "structures-intro", "debugging-intro"] }

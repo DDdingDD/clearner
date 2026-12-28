@@ -1,0 +1,9 @@
+[
+  { "number": 1, "input": "1\nOnly 0\n", "expectedStdout": "Only 0\n" },
+  { "number": 2, "input": "5\nA 10\nB 55\nC 99\nD 80\nE 20\n", "expectedStdout": "C 99\n" },
+  { "number": 3, "input": "4\nA 1\nB 2\nC 3\nD 100\n", "expectedStdout": "D 100\n" },
+  { "number": 4, "input": "5\nFirst 88\nSecond 88\nThird 60\nFourth 88\nFifth 70\n", "expectedStdout": "First 88\n" },
+  { "number": 5, "input": "4\nSame 70\nSame 70\nSame 70\nSame 70\n", "expectedStdout": "Same 70\n" },
+  { "number": 6, "input": "3\nABCDEFGHIJKLMNOPQRST 90\nShort 90\nLast 1\n", "expectedStdout": "ABCDEFGHIJKLMNOPQRST 90\n" },
+  { "number": 7, "input": "100\nS1 0\nS2 1\nS3 2\nS4 3\nS5 4\nS6 5\nS7 6\nS8 7\nS9 8\nS10 9\nS11 10\nS12 11\nS13 12\nS14 13\nS15 14\nS16 15\nS17 16\nS18 17\nS19 18\nS20 19\nS21 20\nS22 21\nS23 22\nS24 23\nS25 24\nS26 25\nS27 26\nS28 27\nS29 28\nS30 29\nS31 30\nS32 31\nS33 32\nS34 33\nS35 34\nS36 35\nS37 36\nS38 37\nS39 38\nS40 39\nS41 40\nS42 41\nS43 42\nS44 43\nS45 44\nS46 45\nS47 46\nS48 47\nS49 48\nS50 49\nS51 50\nS52 51\nS53 52\nS54 53\nS55 54\nS56 55\nS57 56\nS58 57\nS59 58\nS60 59\nS61 60\nS62 61\nS63 62\nS64 63\nS65 64\nS66 65\nS67 66\nS68 67\nS69 68\nS70 69\nS71 70\nS72 71\nS73 72\nS74 73\nS75 74\nS76 75\nS77 76\nS78 77\nS79 78\nS80 79\nS81 80\nS82 81\nS83 82\nS84 83\nS85 84\nS86 85\nS87 86\nS88 87\nS89 88\nS90 89\nS91 90\nS92 91\nS93 92\nS94 93\nS95 94\nS96 95\nS97 96\nS98 97\nS99 98\nS100 99\n", "expectedStdout": "S100 99\n" }
+]

@@ -1,7 +1,7 @@
 {
   "quizId": "intro-c-quiz",
   "unitId": "intro-c",
-  "title": "C 入门单元测验",
+  "title": "第一个 C 程序单元测验",
   "instructions": "共 10 题，满分 100 分，60 分及格。单选题只有一个正确答案；多选题至少两个正确答案，漏选或多选均不得分；判断题选「正确」或「错误」。提交后可查看每题的答案与解析。",
   "totalScore": 100,
   "passingScore": 60,
@@ -9,138 +9,136 @@
     {
       "questionId": "q1",
       "kind": "SINGLE_CHOICE",
-      "text": "要用 `printf` 输出一个 `double` 变量 `x` 的值，下面哪种写法是正确的？",
+      "text": "在程序中使用 `printf` 前，通常应在文件开头写哪一行来引入它的声明？",
       "options": [
-        { "id": "A", "text": "`printf(\"%d\\n\", x);`" },
-        { "id": "B", "text": "`printf(\"%f\\n\", x);`" },
-        { "id": "C", "text": "`printf(\"%c\\n\", x);`" },
-        { "id": "D", "text": "`printf(\"%s\\n\", x);`" }
+        { "id": "A", "text": "`#include <stdio.h>`" },
+        { "id": "B", "text": "`#include <main.h>`" },
+        { "id": "C", "text": "`return 0;`" },
+        { "id": "D", "text": "`printf <stdio.h>;`" }
       ],
       "points": 10,
-      "correct": ["B"],
-      "explanation": "`printf` 输出 `double` 用 `%f`，`float` 作为参数传递时会被自动提升为 `double`，所以也用 `%f`。`%d` 只用于 `int`，拿它输出 `double` 属于格式与参数类型不匹配，结果不可预期；`%c` 用于单个字符，`%s` 用于字符串，都不能输出 `double`。"
+      "correct": ["A"],
+      "explanation": "`printf` 的声明由标准输入输出头文件 `<stdio.h>` 提供，所以写 `#include <stdio.h>`。`main.h` 不是这里所需的标准头文件，`return 0;` 用于结束主函数，D 既不是有效的包含指令，也不是正确的输出语句。"
     },
     {
       "questionId": "q2",
       "kind": "SINGLE_CHOICE",
-      "text": "`printf(\"%.2f\\n\", 3.14159);` 的输出是什么？",
+      "text": "一个普通 C 程序开始运行时，从哪个函数进入？",
       "options": [
-        { "id": "A", "text": "`3.14159`" },
-        { "id": "B", "text": "`3.14`" },
-        { "id": "C", "text": "`3.15`" },
-        { "id": "D", "text": "`3.141590`" }
+        { "id": "A", "text": "`printf`" },
+        { "id": "B", "text": "`stdio`" },
+        { "id": "C", "text": "`main`" },
+        { "id": "D", "text": "`return`" }
       ],
       "points": 10,
-      "correct": ["B"],
-      "explanation": "`%.2f` 里的 `.2` 表示保留小数点后两位，所以输出 `3.14`。不带精度的 `%f` 默认保留 6 位小数，才会输出 `3.141590`；`3.14159` 是原始数值，不会原样打印；`3.15` 则是多进了一位。"
+      "correct": ["C"],
+      "explanation": "`main` 是程序入口，函数体中的语句从这里开始执行。`printf` 是输出函数，`stdio` 是头文件名的一部分，`return` 是语句关键字，它们都不能替代程序入口 `main`。"
     },
     {
       "questionId": "q3",
-      "kind": "MULTIPLE_CHOICE",
-      "text": "下列哪些可以作为 C 语言的变量名（标识符）？",
-      "options": [
-        { "id": "A", "text": "`studentCount`" },
-        { "id": "B", "text": "`_temp`" },
-        { "id": "C", "text": "`2ndPlace`" },
-        { "id": "D", "text": "`double`" }
-      ],
-      "points": 10,
-      "correct": ["A", "B"],
-      "explanation": "标识符只能由字母、数字和下划线组成，且不能以数字开头，也不能是关键字。`studentCount` 和 `_temp` 都符合规则，以下划线开头是合法的；`2ndPlace` 以数字开头，`double` 是类型关键字，两者都不能作变量名。"
-    },
-    {
-      "questionId": "q4",
-      "kind": "SINGLE_CHOICE",
-      "text": "已知 `int a = -7 / 2;` 和 `int b = 7 % 3;`，执行 `printf(\"%d %d\\n\", a, b);` 的输出是什么？",
-      "options": [
-        { "id": "A", "text": "`-4 1`" },
-        { "id": "B", "text": "`-3 1`" },
-        { "id": "C", "text": "`-3.5 1`" },
-        { "id": "D", "text": "`-3 2`" }
-      ],
-      "points": 10,
-      "correct": ["B"],
-      "explanation": "C99 起整数除法向零取整，`-7 / 2` 的结果是 `-3`，既不是向下取整的 `-4`，也不会保留小数部分；`7 % 3` 的余数是 `1`，所以输出 `-3 1`。`a` 是 `int`，用 `%d` 输出不可能出现 `-3.5` 这样的小数。"
-    },
-    {
-      "questionId": "q5",
-      "kind": "MULTIPLE_CHOICE",
-      "text": "已声明 `int n;` 和 `double x;`，下列 `scanf` 写法中哪些是正确的？",
-      "options": [
-        { "id": "A", "text": "`scanf(\"%d\", &n);`" },
-        { "id": "B", "text": "`scanf(\"%d\", n);`" },
-        { "id": "C", "text": "`scanf(\"%lf\", &x);`" },
-        { "id": "D", "text": "`scanf(\"%f\", &x);`" }
-      ],
-      "points": 10,
-      "correct": ["A", "C"],
-      "explanation": "`scanf` 需要的是变量的地址，所以必须写 `&n`；读取 `double` 必须用 `%lf`。B 漏掉了 `&`，编译器通常只给警告，运行时会把 `n` 中不确定的值当成地址去写，属未定义行为；D 用 `%f` 读 `double` 类型不匹配，`%f` 在 `scanf` 里对应的是 `float`。注意与 `printf` 的区别：输出 `double` 用 `%f`，读取 `double` 用 `%lf`。"
-    },
-    {
-      "questionId": "q6",
-      "kind": "SINGLE_CHOICE",
-      "text": "`int r = 2 + 3 * 4;` 执行后，`r` 的值是多少？",
-      "options": [
-        { "id": "A", "text": "`20`" },
-        { "id": "B", "text": "`14`" },
-        { "id": "C", "text": "`24`" },
-        { "id": "D", "text": "`9`" }
-      ],
-      "points": 10,
-      "correct": ["B"],
-      "explanation": "`*` 的优先级高于 `+`，先算 `3 * 4` 得 `12`，再加上 `2` 得 `14`。想让加法先算必须加括号写成 `(2 + 3) * 4`，那样结果才是 `20`；`24` 和 `9` 都不符合任何合理的运算顺序。"
-    },
-    {
-      "questionId": "q7",
-      "kind": "MULTIPLE_CHOICE",
-      "text": "把下面四段代码分别编译（开启 `-Wall -Wextra`，未开启 `-Werror`），其中哪些会编译失败？",
-      "options": [
-        { "id": "A", "text": "`int x = 5` 这一行末尾漏写了分号" },
-        { "id": "B", "text": "`scanf(\"%d\", n);` 中漏写了 `&`" },
-        { "id": "C", "text": "把 `if (a == 5)` 误写成 `if (a = 5)`" },
-        { "id": "D", "text": "在同一函数里重复定义 `int a = 1; int a = 2;`" }
-      ],
-      "points": 10,
-      "correct": ["A", "D"],
-      "explanation": "A 漏分号与 D 重复定义同名变量都是编译器直接报 error 的错误，不会生成可执行文件。B 和 C 都能通过编译：编译器只给出警告（分别是 `-Wformat` 和 `-Wparentheses`），程序照样能运行，但行为是错的——B 把 `n` 的值当作地址去写，C 的条件永远为真。所以「能编译」不等于「写对了」，警告也要认真读。"
-    },
-    {
-      "questionId": "q8",
       "kind": "TRUE_FALSE",
-      "text": "`if (a = 5)` 与 `if (a == 5)` 作用相同，都是判断 `a` 是否等于 5。",
+      "text": "`printf` 每次输出完一个字符串后都会自动换行，所以不需要写 `\\n`。",
       "options": [
         { "id": "T", "text": "正确" },
         { "id": "F", "text": "错误" }
       ],
       "points": 10,
       "correct": ["F"],
-      "explanation": "`=` 是赋值运算符，`a = 5` 会先把 5 赋给 `a`，整个表达式的值就是 5，非零即真，于是分支总是执行，`a` 还被意外改掉了。`==` 才是相等判断。这类错误编译器一般只给警告，必须自己留意。"
+      "explanation": "`printf` 不会因字符串结束而自动换行。需要换行时，应在字符串中明确写 `\\n`；否则下一次输出会紧接在上一次输出之后。"
+    },
+    {
+      "questionId": "q4",
+      "kind": "SINGLE_CHOICE",
+      "text": "执行 `printf(\"A\\nB\\n\");` 后，输出是什么？",
+      "options": [
+        { "id": "A", "text": "同一行的 `A\\nB\\n`" },
+        { "id": "B", "text": "第一行 `A`，第二行 `B`，两行后都换行" },
+        { "id": "C", "text": "第一行 `B`，第二行 `A`" },
+        { "id": "D", "text": "同一行的 `AB`，没有换行" }
+      ],
+      "points": 10,
+      "correct": ["B"],
+      "explanation": "字符串中的第一个 `\\n` 在 `A` 后换行，第二个在 `B` 后换行，因此形成两行。`\\n` 不会作为字母显示，字符顺序也不会被交换。"
+    },
+    {
+      "questionId": "q5",
+      "kind": "MULTIPLE_CHOICE",
+      "text": "关于注释和语句执行，下列哪些说法正确？",
+      "options": [
+        { "id": "A", "text": "`/* ... */` 中的说明会被编译器忽略" },
+        { "id": "B", "text": "在简单的 `main` 函数体中，多条输出语句从上到下执行" },
+        { "id": "C", "text": "注释会自动显示在程序输出中" },
+        { "id": "D", "text": "`return 0;` 会向屏幕输出数字 `0`" }
+      ],
+      "points": 10,
+      "correct": ["A", "B"],
+      "explanation": "块注释用于给人阅读，不参与执行；本单元没有分支或循环的简单程序按语句书写顺序执行。注释不会自动输出，`return 0;` 只报告正常结束，因此 C 和 D 都错误。"
+    },
+    {
+      "questionId": "q6",
+      "kind": "SINGLE_CHOICE",
+      "text": "下面代码最明确的编译问题是什么？\n\n```c\n#include <stdio.h>\nint main(void)\n{\n    printf(\"Hi\\n\")\n    return 0;\n}\n```",
+      "options": [
+        { "id": "A", "text": "`printf` 后缺少分号" },
+        { "id": "B", "text": "不能使用 `Hi` 作为输出" },
+        { "id": "C", "text": "`return 0;` 必须写在 `printf` 前" },
+        { "id": "D", "text": "字符串中不能出现 `\\n`" }
+      ],
+      "points": 10,
+      "correct": ["A"],
+      "explanation": "`printf` 调用语句末尾必须有分号，当前缺失会破坏语法。`Hi` 是合法字符串内容，正常结束时 `return 0;` 可以放在输出之后，字符串中使用 `\\n` 也正是换行的常用写法。"
+    },
+    {
+      "questionId": "q7",
+      "kind": "TRUE_FALSE",
+      "text": "只要程序编译成功，就能保证它的输出与题面要求完全一致。",
+      "options": [
+        { "id": "T", "text": "正确" },
+        { "id": "F", "text": "错误" }
+      ],
+      "points": 10,
+      "correct": ["F"],
+      "explanation": "编译成功主要说明代码通过了编译阶段的检查，并不保证文字、顺序、空格和换行符合题目。程序可能能运行却输出错误，因此还要运行并核对实际结果。"
+    },
+    {
+      "questionId": "q8",
+      "kind": "MULTIPLE_CHOICE",
+      "text": "下列哪些改动通常会造成编译错误？",
+      "options": [
+        { "id": "A", "text": "删除 `main` 函数体末尾的右花括号 `}`" },
+        { "id": "B", "text": "把一条 `printf` 执行语句写到所有函数之外" },
+        { "id": "C", "text": "删除输出字符串末尾的 `\\n`" },
+        { "id": "D", "text": "在函数体中增加一条 `/* 说明 */` 注释" }
+      ],
+      "points": 10,
+      "correct": ["A", "B"],
+      "explanation": "缺少右花括号会破坏函数体结构，执行语句也不能直接放在所有函数之外。删除 `\\n` 通常仍能编译，只是输出可能不符；增加合法注释不会改变程序语法或输出。"
     },
     {
       "questionId": "q9",
+      "kind": "SINGLE_CHOICE",
+      "text": "依次执行 `printf(\"One \");` 和 `printf(\"Two\\n\");`，输出是什么？",
+      "options": [
+        { "id": "A", "text": "第一行 `One `，第二行 `Two`" },
+        { "id": "B", "text": "同一行 `One Two` 后换行" },
+        { "id": "C", "text": "同一行 `OneTwo` 后换行" },
+        { "id": "D", "text": "第一行 `Two`，第二行 `One `" }
+      ],
+      "points": 10,
+      "correct": ["B"],
+      "explanation": "第一条语句没有 `\\n`，所以第二次输出接在同一行；第一个字符串末尾的空格会保留，因此是 `One Two`。第二条语句最后才换行，两条语句不会交换顺序。"
+    },
+    {
+      "questionId": "q10",
       "kind": "TRUE_FALSE",
-      "text": "`switch` 的某个 `case` 末尾忘记写 `break`，程序会继续执行下一个 `case` 中的语句，直到遇到 `break` 或 `switch` 结束。",
+      "text": "修改源代码并修复问题后，应重新编译，再运行新生成的程序检查结果。",
       "options": [
         { "id": "T", "text": "正确" },
         { "id": "F", "text": "错误" }
       ],
       "points": 10,
       "correct": ["T"],
-      "explanation": "C 语言里 `case` 只是入口标号，不会在分支末尾自动跳出。缺少 `break` 时会发生贯穿（fall-through），继续执行后面 `case` 的语句，直到遇见 `break` 或整个 `switch` 结束。有时这是刻意写法，但初学阶段几乎总是漏写 `break` 造成逻辑错误。"
-    },
-    {
-      "questionId": "q10",
-      "kind": "SINGLE_CHOICE",
-      "text": "下面的程序输出什么？\n\n```c\n#include <stdio.h>\nint main(void) {\n    int a = 7, b = 2;\n    double x = a / 2.0;\n    if (a % 2 == 1) printf(\"%.1f\\n\", x);\n    else printf(\"%d\\n\", a / b);\n    return 0;\n}\n```",
-      "options": [
-        { "id": "A", "text": "`3.5`" },
-        { "id": "B", "text": "`3`" },
-        { "id": "C", "text": "`3.0`" },
-        { "id": "D", "text": "`4.0`" }
-      ],
-      "points": 10,
-      "correct": ["A"],
-      "explanation": "`a % 2` 的值是 `1`，条件成立，执行 `printf(\"%.1f\\n\", x)`。计算 `x` 时 `2.0` 是 `double`，`a` 先被转换成 `7.0` 再相除，得到 `3.5`，`%.1f` 保留一位小数仍输出 `3.5`。B 和 C 都误以为会先做整数除法得到 3，其中 `3.0` 只是多补了一位小数；D 更没有依据，程序没有任何一步会把结果变成 `4.0`。`else` 分支里的 `a / b` 因为条件成立根本不会执行。"
+      "explanation": "可执行程序来自某一次编译。修改源代码后直接运行旧程序，看到的仍是旧行为；重新编译并运行，才能确认本次修改是否真正解决问题。"
     }
   ]
 }

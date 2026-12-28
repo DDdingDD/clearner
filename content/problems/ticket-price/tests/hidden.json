@@ -1,0 +1,7 @@
+[
+  { "number": 1, "input": "", "expectedStdout": "Unit price: 12.50 yuan\nQuantity: 3\nTotal: 37.50 yuan\n" },
+  { "number": 2, "input": "", "expectedStdout": "Unit price: 12.50 yuan\nQuantity: 3\nTotal: 37.50 yuan\n" },
+  { "number": 3, "input": "", "expectedStdout": "Unit price: 12.50 yuan\nQuantity: 3\nTotal: 37.50 yuan\n" },
+  { "number": 4, "input": "", "expectedStdout": "Unit price: 12.50 yuan\nQuantity: 3\nTotal: 37.50 yuan\n" },
+  { "number": 5, "input": "", "expectedStdout": "Unit price: 12.50 yuan\nQuantity: 3\nTotal: 37.50 yuan\n" }
+]

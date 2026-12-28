@@ -1,0 +1,9 @@
+[
+  { "number": 1, "input": "5 5\n", "expectedStdout": "Perimeter: 20.00\nArea: 25.00\n" },
+  { "number": 2, "input": "0.5 0.2\n", "expectedStdout": "Perimeter: 1.40\nArea: 0.10\n" },
+  { "number": 3, "input": "0.01 0.01\n", "expectedStdout": "Perimeter: 0.04\nArea: 0.00\n" },
+  { "number": 4, "input": "1000 1000\n", "expectedStdout": "Perimeter: 4000.00\nArea: 1000000.00\n" },
+  { "number": 5, "input": "12.34 5.6\n", "expectedStdout": "Perimeter: 35.88\nArea: 69.10\n" },
+  { "number": 6, "input": "7.25 2.4\n", "expectedStdout": "Perimeter: 19.30\nArea: 17.40\n" },
+  { "number": 7, "input": "999.99 0.01\n", "expectedStdout": "Perimeter: 2000.00\nArea: 10.00\n" }
+]

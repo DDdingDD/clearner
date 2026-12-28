@@ -1,0 +1,5 @@
+[
+  "best_index 初始为 0 已代表第一个元素，因此第二个循环可以让 i 从 1 开始，直到 i < n。",
+  "比较 students[i].score 和 students[best_index].score，只有前者严格更大才更新记录。",
+  "更新的是 best_index = i；循环后用它同时取出姓名和成绩，相等时不要更新。"
+]

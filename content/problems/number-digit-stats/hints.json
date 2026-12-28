@@ -1,0 +1,5 @@
+[
+  "先读入 int number。若 number < 0，把它改成 -number；位数计数器和数字和都从 0 开始。",
+  "每轮把 number % 10 加入数字和，计数器加一，再执行 number /= 10 去掉末位。",
+  "使用 do { ... } while (number > 0)，这样输入 0 也会处理一次。最后分两行输出 digit_count 和 digit_sum。"
+]

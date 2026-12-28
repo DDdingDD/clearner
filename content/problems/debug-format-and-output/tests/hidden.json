@@ -1,0 +1,8 @@
+[
+  { "number": 1, "input": "0 0 0\n", "expectedStdout": "Average = 0.00\n" },
+  { "number": 2, "input": "100 100 100\n", "expectedStdout": "Average = 100.00\n" },
+  { "number": 3, "input": "59 60 61\n", "expectedStdout": "Average = 60.00\n" },
+  { "number": 4, "input": "0 0 1\n", "expectedStdout": "Average = 0.33\n" },
+  { "number": 5, "input": "59 59 60\n", "expectedStdout": "Average = 59.33\n" },
+  { "number": 6, "input": "99 100 100\n", "expectedStdout": "Average = 99.67\n" }
+]

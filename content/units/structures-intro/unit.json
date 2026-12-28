@@ -1,0 +1,8 @@
+{
+  "unitId": "structures-intro",
+  "title": "结构体入门",
+  "summary": "用 Student 结构体组合姓名与成绩，访问成员并遍历结构体数组完成汇总与选优。",
+  "lessons": ["struct-definition", "struct-arrays"],
+  "comprehensiveProblems": ["struct-top-student"],
+  "quizId": "structures-intro-quiz"
+}

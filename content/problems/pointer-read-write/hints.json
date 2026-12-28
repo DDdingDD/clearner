@@ -1,0 +1,5 @@
+[
+  "pointer 已指向 value，语句中需要修改的是 *pointer，而不是 pointer 保存的地址。",
+  "赋值号右边用 *pointer 取出原值并加 10，左边再用 *pointer 写回。",
+  "把“读取、加 10、写回”组合成一条赋值语句；不要直接修改 printf，也不要输出 pointer。"
+]

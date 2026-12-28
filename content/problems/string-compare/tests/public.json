@@ -1,0 +1,4 @@
+[
+  { "number": 1, "input": "apple banana\n", "expectedStdout": "-1\n" },
+  { "number": 2, "input": "Clearner Clearner\n", "expectedStdout": "0\n" }
+]

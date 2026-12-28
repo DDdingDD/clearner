@@ -1,0 +1,3 @@
+[
+  { "number": 1, "input": "", "expectedStdout": "Build succeeded.\nRun succeeded.\n" }
+]

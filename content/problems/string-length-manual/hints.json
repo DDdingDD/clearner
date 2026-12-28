@@ -1,0 +1,5 @@
+[
+  "声明 int length = 0，把 length 当作当前下标。数组已由模板用 %50s 正确读入。",
+  "使用 while (word[length] != '\\0')，循环体只让 length 加一，遇到结尾符就停止。",
+  "循环后 printf(\"%d\\n\", length)。不要把结尾符算进去，也不要调用 strlen 或输出数组容量 51。"
+]

@@ -78,29 +78,89 @@ fn messages(issues: &[content::Issue], kind: IssueKind) -> Vec<String> {
 
 // ---------------------------------------------------------------- 真实内容包
 
+const EXPECTED_UNITS: [&str; 12] = [
+    "intro-c",
+    "variables-constants",
+    "formatted-io",
+    "operators-expressions",
+    "branch-control",
+    "loops",
+    "one-dimensional-arrays",
+    "functions",
+    "c-strings",
+    "pointers-intro",
+    "structures-intro",
+    "debugging-intro",
+];
+const EXPECTED_PROBLEMS: [&str; 36] = [
+    "hello-clearner",
+    "two-line-message",
+    "first-program-summary",
+    "hello-again",
+    "ticket-price",
+    "student-profile",
+    "format-three-values",
+    "sum-two-numbers",
+    "rectangle-report",
+    "box-packing",
+    "average-score",
+    "arithmetic-expression",
+    "pass-or-fail",
+    "mini-calculator",
+    "bmi-report",
+    "sum-until-zero",
+    "sum-even-to-n",
+    "number-digit-stats",
+    "array-sum",
+    "array-min-max",
+    "array-score-summary",
+    "max-of-three-function",
+    "rectangle-functions",
+    "prime-count-with-function",
+    "string-length-manual",
+    "string-compare",
+    "string-palindrome",
+    "pointer-read-write",
+    "swap-two-numbers",
+    "sort-two-with-swap",
+    "student-struct-output",
+    "struct-array-total",
+    "struct-top-student",
+    "debug-format-and-output",
+    "debug-loop-and-array",
+    "debug-score-statistics",
+];
+
 #[test]
 fn loads_repository_content_pack() {
     let pack = ContentPack::load(&repo_content_dir()).expect("仓库内容包必须能严格加载");
 
-    assert_eq!(pack.unit_ids(), ["intro-c"]);
-    assert_eq!(pack.lessons().count(), 3);
-    assert_eq!(pack.tutorials().count(), 3);
-    assert_eq!(pack.problems().count(), 6);
-    assert_eq!(pack.quizzes().count(), 1);
-    assert_eq!(pack.content_version(), "2026.12");
+    assert_eq!(pack.unit_ids(), EXPECTED_UNITS);
+    assert_eq!(pack.lessons().count(), EXPECTED_UNITS.len() * 2);
+    assert_eq!(pack.tutorials().count(), EXPECTED_UNITS.len() * 2);
+    assert_eq!(pack.problems().count(), EXPECTED_PROBLEMS.len());
+    assert_eq!(pack.quizzes().count(), EXPECTED_UNITS.len());
+    assert_eq!(pack.content_version(), "2026.12.1");
 
-    // 学习路径顺序：大单元 → 小单元练习（按小单元顺序）→ 大单元综合练习。
-    assert_eq!(
-        pack.ordered_problem_ids(),
-        [
-            "hello-again",
-            "sum-two-numbers",
-            "pass-or-fail",
-            "arithmetic-expression",
-            "bmi-report",
-            "mini-calculator"
-        ]
-    );
+    // 学习路径顺序：大单元 → 两个小单元练习 → 大单元综合练习。
+    assert_eq!(pack.ordered_problem_ids(), EXPECTED_PROBLEMS);
+    for unit in pack.units() {
+        assert_eq!(unit.lessons.len(), 2, "{} 应恰好有两课", unit.unit_id);
+        assert_eq!(
+            unit.comprehensive_problems.len(),
+            1,
+            "{} 应恰好有一道综合练习",
+            unit.unit_id
+        );
+        for lesson_id in &unit.lessons {
+            let lesson = pack.lesson(lesson_id).expect("小单元存在");
+            assert_eq!(lesson.unit_id, unit.unit_id);
+            assert_eq!(lesson.problems.len(), 1, "{lesson_id} 应恰好有一题");
+        }
+        let quiz = pack.quiz(&unit.quiz_id).expect("单元测验存在");
+        assert_eq!(quiz.questions.len(), 10);
+        assert_eq!(quiz.unit_id, unit.unit_id);
+    }
 
     for tutorial in pack.tutorials() {
         let markdown = pack
@@ -116,9 +176,6 @@ fn loads_repository_content_pack() {
         assert!(!pack.problem_explanation(id).expect("解析").is_empty());
         assert!(!problem.hidden_cases.is_empty());
     }
-    let quiz = pack.quiz("intro-c-quiz").expect("单元测验");
-    assert_eq!(quiz.questions.len(), 10);
-    assert_eq!(quiz.unit_id, "intro-c");
 }
 
 #[test]

@@ -1,0 +1,8 @@
+{
+  "unitId": "c-strings",
+  "title": "字符数组与字符串",
+  "summary": "用字符数组保存以空字符结尾的字符串，安全读入单词并完成遍历、比较与回文判断。",
+  "lessons": ["char-array-basics", "string-library-input"],
+  "comprehensiveProblems": ["string-palindrome"],
+  "quizId": "c-strings-quiz"
+}

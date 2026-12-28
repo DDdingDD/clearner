@@ -1,0 +1,5 @@
+[
+  "只在 max_of_three 内比较 a、b、c，不要再次 scanf。先声明 largest，并让它保存 a。",
+  "依次检查 b 和 c：若当前参数大于 largest，就把它赋给 largest；相等时不必更新。",
+  "两次检查结束后 return largest。main 已接收返回值并输出，不要再添加函数内 printf。"
+]

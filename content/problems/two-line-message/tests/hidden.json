@@ -1,0 +1,7 @@
+[
+  { "number": 1, "input": "", "expectedStdout": "Build succeeded.\nRun succeeded.\n" },
+  { "number": 2, "input": "", "expectedStdout": "Build succeeded.\nRun succeeded.\n" },
+  { "number": 3, "input": "", "expectedStdout": "Build succeeded.\nRun succeeded.\n" },
+  { "number": 4, "input": "", "expectedStdout": "Build succeeded.\nRun succeeded.\n" },
+  { "number": 5, "input": "", "expectedStdout": "Build succeeded.\nRun succeeded.\n" }
+]

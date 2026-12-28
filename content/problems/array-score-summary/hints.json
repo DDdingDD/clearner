@@ -1,0 +1,5 @@
+[
+  "读入数组后，total 和 passed 从 0 开始，highest 从 scores[0] 开始。三个结果可以在同一次遍历中完成。",
+  "每轮执行 total += scores[i]，成绩更高时更新 highest，并用 scores[i] >= 60 决定是否让 passed 加一。",
+  "第 1 行用 printf(\"%.2f\\n\", (double)total / n)，随后两行输出 highest 和 passed。不要在 total / n 完成整数除法后才转换。"
+]

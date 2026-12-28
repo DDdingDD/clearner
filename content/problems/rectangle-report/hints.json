@@ -1,0 +1,5 @@
+[
+  "先用 scanf(\"%lf %lf\", &length, &width); 读入两个 double。",
+  "周长写 2.0 * (length + width)，面积写 length * width，分别存入 perimeter 和 area。",
+  "两行格式为 \"Perimeter: %.2f\\n\" 和 \"Area: %.2f\\n\"，不要添加单位。"
+]

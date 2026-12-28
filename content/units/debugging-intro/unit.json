@@ -1,0 +1,8 @@
+{
+  "unitId": "debugging-intro",
+  "title": "排错与调试入门",
+  "summary": "读懂编译诊断，用小输入和手算定位输出错误，检查循环终止、数组边界与统计逻辑。",
+  "lessons": ["compiler-diagnostics", "runtime-and-logic-debugging"],
+  "comprehensiveProblems": ["debug-score-statistics"],
+  "quizId": "debugging-intro-quiz"
+}

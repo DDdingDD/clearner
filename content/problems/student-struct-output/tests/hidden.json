@@ -1,0 +1,8 @@
+[
+  { "number": 1, "input": "A 100\n", "expectedStdout": "A 100\n" },
+  { "number": 2, "input": "ABCDEFGHIJKLMNOPQRST 100\n", "expectedStdout": "ABCDEFGHIJKLMNOPQRST 100\n" },
+  { "number": 3, "input": "Z 0\n", "expectedStdout": "Z 0\n" },
+  { "number": 4, "input": "Student007 73\n", "expectedStdout": "Student007 73\n" },
+  { "number": 5, "input": "LONGname123456789012 59\n", "expectedStdout": "LONGname123456789012 59\n" },
+  { "number": 6, "input": "M 60\n", "expectedStdout": "M 60\n" }
+]

@@ -1,0 +1,5 @@
+[
+  "is_prime 先处理 n < 2 并返回 0。然后从 divisor = 2 开始检查 n % divisor 是否为 0。",
+  "试除条件可用 divisor <= n / divisor；一旦发现约数立即返回 0，不必继续检查。",
+  "循环正常结束说明没有找到约数，返回 1。main 的 for 已覆盖 left 到 right，并累计每次返回 1 的次数。"
+]

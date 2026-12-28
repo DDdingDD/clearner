@@ -1,0 +1,5 @@
+[
+  "用 struct Student student 声明变量，之后通过点号分别访问 name 和 score。",
+  "scanf 中 name 对应 %20s，score 对应 %d 并需要取成员地址；两个转换用一个空格分隔。",
+  "printf 的格式与输入类似，但两个参数都直接写成员值，不要给输出添加任何标签。"
+]

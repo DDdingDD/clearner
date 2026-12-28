@@ -1,0 +1,7 @@
+[
+  { "number": 1, "input": "", "expectedStdout": "Hello, Clearner!\n" },
+  { "number": 2, "input": "", "expectedStdout": "Hello, Clearner!\n" },
+  { "number": 3, "input": "", "expectedStdout": "Hello, Clearner!\n" },
+  { "number": 4, "input": "", "expectedStdout": "Hello, Clearner!\n" },
+  { "number": 5, "input": "", "expectedStdout": "Hello, Clearner!\n" }
+]

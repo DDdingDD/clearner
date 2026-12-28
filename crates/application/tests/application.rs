@@ -21,6 +21,7 @@ use judge_core::OperationErrorCode;
 use judge_core::protocol::{CaseStatus, JudgeEvent, JudgeMode, TaskStatus};
 use judge_core::service::{EventCollector, JudgeService, ToolchainConfig};
 use serde_json::json;
+use storage::{Completion, NewSubmission};
 
 /// 小单元 `input-arithmetic` 的练习：读两个整数输出其和。
 const PROBLEM: &str = "sum-two-numbers";
@@ -171,7 +172,7 @@ async fn fresh_data_dir_needs_profile_then_user_creation_clears_it() {
     assert!(context.needs_profile);
     assert!(context.user.is_none());
     assert_eq!(context.last_shutdown_clean, None);
-    assert_eq!(context.content_version, "2026.12");
+    assert_eq!(context.content_version, "2026.12.1");
     assert_eq!(
         context.toolchain.state,
         application::ToolchainState::Checking
@@ -243,7 +244,7 @@ async fn reopen_restores_current_user_and_code() {
         .await
         .expect("保存");
     assert_eq!((saved.generation, saved.revision), (1, 1));
-    assert_eq!(saved.content_version, "2026.12");
+    assert_eq!(saved.content_version, "2026.12.1");
     mark_shutdown(&services.storage, true)
         .await
         .expect("写关闭标记");
@@ -409,7 +410,7 @@ async fn reset_code_restores_template_bumps_generation_and_keeps_completion() {
     assert!(progress[0].completed_at.is_some());
     assert_eq!(
         progress[0].completed_content_version.as_deref(),
-        Some("2026.12")
+        Some("2026.12.1")
     );
 
     // 新 generation 上一切照常。
@@ -457,7 +458,7 @@ async fn judge_passes_saves_first_and_injects_memory_limit() {
     let report = wait_idle(&services, &ctx).await;
     assert_eq!(report.status, TaskStatus::Ac);
     assert_eq!(report.task_id, result.task_id);
-    assert_eq!(report.content_version, "2026.12");
+    assert_eq!(report.content_version, "2026.12.1");
     let problem = services.content.problem(PROBLEM).unwrap();
     assert_eq!(
         report.case_results.len(),
@@ -732,7 +733,7 @@ async fn submission_summaries_are_recorded_and_completion_only_for_submit_ac() {
     assert!(progress[0].completed_at.is_some());
     assert_eq!(
         progress[0].completed_content_version.as_deref(),
-        Some("2026.12")
+        Some("2026.12.1")
     );
 
     // 摘要是任务级的：只有状态、失败号、限制时刻、耗时；绝无用例 I/O。
@@ -910,12 +911,12 @@ async fn problem_list_filters_by_lesson_type_and_completion() {
         .await
         .unwrap();
     assert_eq!(all.len(), services.content.ordered_problem_ids().len());
-    assert_eq!(all[0].problem_id, "hello-again", "按学习路径顺序");
+    assert_eq!(all[0].problem_id, "hello-clearner", "按学习路径顺序");
     assert!(
         all.iter()
             .all(|item| !item.completed && !item.content_updated)
     );
-    assert_eq!(all.iter().filter(|i| i.lesson_id.is_none()).count(), 3);
+    assert_eq!(all.iter().filter(|i| i.lesson_id.is_none()).count(), 12);
 
     let lesson = services
         .problems
@@ -947,7 +948,7 @@ async fn problem_list_filters_by_lesson_type_and_completion() {
         )
         .await
         .unwrap();
-    assert_eq!(comprehensive.len(), 3);
+    assert_eq!(comprehensive.len(), 12);
     assert!(comprehensive.iter().all(|i| i.lesson_id.is_none()));
 
     let err = services
@@ -996,6 +997,105 @@ async fn problem_list_filters_by_lesson_type_and_completion() {
         .await
         .unwrap();
     assert_eq!(not_completed.len(), all.len() - 1);
+}
+
+#[tokio::test]
+async fn content_reorganization_preserves_old_code_and_completion() {
+    let temp = tempfile::tempdir().expect("临时目录");
+    let services = boot(temp.path()).await;
+    let ctx = create_user(&services).await;
+    let old_problems = [
+        "hello-again",
+        "sum-two-numbers",
+        "pass-or-fail",
+        "arithmetic-expression",
+        "mini-calculator",
+        "bmi-report",
+    ];
+
+    // 用存储层公开接口构造扩充前的数据副本：六个 problemId 不变，内容版本仍为 2026.12。
+    for problem_id in old_problems {
+        services
+            .storage
+            .save_code(
+                &ctx.user_id,
+                problem_id,
+                &format!("// old {problem_id}\n"),
+                1,
+                1,
+                "2026.12",
+            )
+            .await
+            .expect("写入旧代码");
+    }
+    services
+        .storage
+        .record_submission(
+            &ctx.user_id,
+            &NewSubmission {
+                task_id: "old-mini-calculator-ac".to_string(),
+                problem_id: "mini-calculator".to_string(),
+                content_version: "2026.12".to_string(),
+                mode: JudgeMode::Submit,
+                status: TaskStatus::Ac,
+                failed_case_number: None,
+                limit_event_at_ms: None,
+                duration_ms: 12,
+            },
+            Some(&Completion {
+                completed_at: "2026-12-28T00:00:00Z".to_string(),
+                content_version: "2026.12".to_string(),
+            }),
+        )
+        .await
+        .expect("写入旧完成事实");
+    drop(services);
+
+    // 重排单元、升级内容版本并重启后，代码逐字保留；旧 AC 只显示内容已更新。
+    let services = boot(temp.path()).await;
+    let user = services.users.current().await.unwrap().expect("旧用户仍在");
+    let ctx = UserContext {
+        user_id: user.user_id,
+        session_id: services.session_id.clone(),
+    };
+    for problem_id in old_problems {
+        let snapshot = services
+            .code
+            .load(&ctx, problem_id)
+            .await
+            .expect("读取旧代码");
+        assert_eq!(snapshot.source, format!("// old {problem_id}\n"));
+        assert_eq!((snapshot.generation, snapshot.revision), (1, 1));
+        let row = services
+            .storage
+            .load_code_row(&ctx.user_id, problem_id)
+            .await
+            .unwrap()
+            .expect("旧代码行仍在");
+        assert_eq!(row.content_version, "2026.12");
+    }
+
+    let list = services
+        .problems
+        .list(&ctx, &ProblemFilter::default())
+        .await
+        .unwrap();
+    let mini = list
+        .iter()
+        .find(|item| item.problem_id == "mini-calculator")
+        .expect("旧综合题已改为 switch 小课练习");
+    assert_eq!(mini.lesson_id.as_deref(), Some("switch-branch"));
+    assert!(mini.completed, "改为 LESSON 不得撤销旧 AC");
+    assert!(mini.content_updated);
+    assert!(list.iter().filter(|item| item.completed).count() == 1);
+    assert!(list.iter().filter(|item| item.content_updated).count() == 1);
+    let progress = services.storage.progress_rows(&ctx.user_id).await.unwrap();
+    let mini = progress
+        .iter()
+        .find(|row| row.problem_id == "mini-calculator")
+        .expect("旧进度行仍在");
+    assert_eq!(mini.completed_at.as_deref(), Some("2026-12-28T00:00:00Z"));
+    assert_eq!(mini.completed_content_version.as_deref(), Some("2026.12"));
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]

@@ -1,0 +1,8 @@
+{
+  "unitId": "formatted-io",
+  "title": "格式化输入输出",
+  "summary": "掌握格式占位符、输出精度与分隔符，并用 scanf 按类型和顺序读入数据，完成简单的输入计算输出。",
+  "lessons": ["formatted-output", "input-arithmetic"],
+  "comprehensiveProblems": ["rectangle-report"],
+  "quizId": "formatted-io-quiz"
+}

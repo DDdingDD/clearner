@@ -1,0 +1,5 @@
+[
+  "用 strlen 得到 length，设置 left = 0、right = length - 1，并令 is_palindrome 初始为 1。",
+  "while (left < right) 中比较 word[left] 与 word[right]；不同就置标记为 0 并 break。",
+  "相同则 left++、right--。循环后按标记输出 YES 或 NO；left == right 的中间字符无需比较。"
+]

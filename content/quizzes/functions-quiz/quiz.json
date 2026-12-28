@@ -1,0 +1,146 @@
+{
+  "quizId": "functions-quiz",
+  "unitId": "functions",
+  "title": "函数单元测验",
+  "instructions": "共 10 题，满分 100 分，60 分及格。单选题只有一个正确答案；多选题至少两个正确答案，漏选或多选均不得分；判断题选「正确」或「错误」。提交后可查看每题的答案与解析。",
+  "totalScore": 100,
+  "passingScore": 60,
+  "questions": [
+    {
+      "questionId": "q1",
+      "kind": "SINGLE_CHOICE",
+      "text": "在函数定义头部 `int max_of_two(int a, int b)` 中，最前面的 `int` 表示什么？",
+      "options": [
+        { "id": "A", "text": "函数的返回值类型" },
+        { "id": "B", "text": "函数的参数个数" },
+        { "id": "C", "text": "函数体内局部变量的数量" },
+        { "id": "D", "text": "main 调用函数的次数" }
+      ],
+      "points": 10,
+      "correct": ["A"],
+      "explanation": "函数头部最前面的类型是返回值类型，表示 `max_of_two` 会向调用者返回一个 `int`。圆括号中的两个 `int` 才分别说明参数类型，因此 A 正确。"
+    },
+    {
+      "questionId": "q2",
+      "kind": "SINGLE_CHOICE",
+      "text": "已知函数 `int add(int a, int b) { return a + b; }`，且 `x` 的值为 `4`。执行 `printf(\"%d\\n\", add(x, 6));` 输出什么？",
+      "options": [
+        { "id": "A", "text": "`4`" },
+        { "id": "B", "text": "`6`" },
+        { "id": "C", "text": "`10`" },
+        { "id": "D", "text": "`24`" }
+      ],
+      "points": 10,
+      "correct": ["C"],
+      "explanation": "实际参数按位置传递，`a` 得到 `x` 的值 `4`，`b` 得到 `6`。函数返回 `4 + 6 = 10`，`printf` 输出返回值，所以 C 正确。"
+    },
+    {
+      "questionId": "q3",
+      "kind": "MULTIPLE_CHOICE",
+      "text": "已知 `max_of_two` 接收两个 `int` 参数并返回 `int`，`x`、`result` 都是 `int`。关于调用 `result = max_of_two(x, 7);`，下列说法哪些正确？",
+      "options": [
+        { "id": "A", "text": "`x` 是第一个实际参数" },
+        { "id": "B", "text": "`7` 是第二个实际参数" },
+        { "id": "C", "text": "实际参数按位置对应函数定义中的形式参数" },
+        { "id": "D", "text": "函数返回后，调用结果可以保存到 `result`" }
+      ],
+      "points": 10,
+      "correct": ["A", "B", "C", "D"],
+      "explanation": "调用中的两个实际参数依次是 `x` 和常量 `7`，它们按位置对应定义中的参数。函数返回的 `int` 可以赋给 `result`，所以 A、B、C、D 都正确。"
+    },
+    {
+      "questionId": "q4",
+      "kind": "TRUE_FALSE",
+      "text": "函数 `int add_one(int value) { value = value + 1; return value; }` 被 `result = add_one(number)` 调用。若调用前 `number` 为 `5`，则调用后 `result` 为 `6`，而 `number` 仍为 `5`。",
+      "options": [
+        { "id": "T", "text": "正确" },
+        { "id": "F", "text": "错误" }
+      ],
+      "points": 10,
+      "correct": ["T"],
+      "explanation": "整数参数按值传递，`value` 最初得到 `number` 的数值。函数修改自己的参数并返回 `6`，不会把调用者的 `number` 改掉，所以题述正确。"
+    },
+    {
+      "questionId": "q5",
+      "kind": "SINGLE_CHOICE",
+      "text": "把 `is_pass` 的完整定义放在 `main` 后面时，在 `main` 前写 `int is_pass(int score);` 的主要作用是什么？",
+      "options": [
+        { "id": "A", "text": "立即执行一次 `is_pass`" },
+        { "id": "B", "text": "提前说明函数名、返回值类型和参数类型，使调用处知道函数接口" },
+        { "id": "C", "text": "为 `main` 声明一个名为 `score` 的局部变量" },
+        { "id": "D", "text": "代替后面的完整函数定义" }
+      ],
+      "points": 10,
+      "correct": ["B"],
+      "explanation": "这是函数声明，提供调用所需的接口信息，末尾有分号且没有函数体。它既不执行函数，也不能代替后面的定义，因此 B 正确。"
+    },
+    {
+      "questionId": "q6",
+      "kind": "MULTIPLE_CHOICE",
+      "text": "关于本单元学习的参数和局部变量作用域，下列说法哪些正确？",
+      "options": [
+        { "id": "A", "text": "函数参数可以在该函数的函数体内使用" },
+        { "id": "B", "text": "一个函数的局部变量不能直接在另一个函数中使用" },
+        { "id": "C", "text": "在 `if` 代码块内声明的变量可以在该代码块内使用" },
+        { "id": "D", "text": "只要两个局部变量同名，它们就一定是不同函数共享的同一个变量" }
+      ],
+      "points": 10,
+      "correct": ["A", "B", "C"],
+      "explanation": "参数属于对应函数，局部变量受所在函数或代码块限制，所以 A、B、C 正确。不同函数中的同名局部变量仍是不同变量，不会仅因同名而共享，D 错误。"
+    },
+    {
+      "questionId": "q7",
+      "kind": "SINGLE_CHOICE",
+      "text": "按 `is_prime` 的约定：素数返回 `1`，非素数返回 `0`。依次调用 `is_prime(0)`、`is_prime(1)`、`is_prime(2)`、`is_prime(9)`，返回值序列是什么？",
+      "options": [
+        { "id": "A", "text": "`0 0 1 0`" },
+        { "id": "B", "text": "`0 1 1 0`" },
+        { "id": "C", "text": "`1 1 1 0`" },
+        { "id": "D", "text": "`0 0 1 1`" }
+      ],
+      "points": 10,
+      "correct": ["A"],
+      "explanation": "`0` 和 `1` 都不是素数，`2` 是素数，`9` 能被 `3` 整除所以不是素数。返回值依次为 `0`、`0`、`1`、`0`，A 正确。"
+    },
+    {
+      "questionId": "q8",
+      "kind": "TRUE_FALSE",
+      "text": "执行有返回值函数中的 `return` 会结束本次函数调用并交回结果，调用者随后可以从调用处继续执行。",
+      "options": [
+        { "id": "T", "text": "正确" },
+        { "id": "F", "text": "错误" }
+      ],
+      "points": 10,
+      "correct": ["T"],
+      "explanation": "`return` 同时结束当前调用并提供返回值。程序回到调用者，在接收结果或完成调用表达式后继续后续语句，因此题述正确。"
+    },
+    {
+      "questionId": "q9",
+      "kind": "SINGLE_CHOICE",
+      "text": "若 `rectangle_perimeter(3.0, 4.0)` 返回 `2.0 * (length + width)`，`rectangle_area(3.0, 4.0)` 返回 `length * width`，两次调用分别得到什么？",
+      "options": [
+        { "id": "A", "text": "周长 `7.0`，面积 `12.0`" },
+        { "id": "B", "text": "周长 `14.0`，面积 `12.0`" },
+        { "id": "C", "text": "周长 `14.0`，面积 `7.0`" },
+        { "id": "D", "text": "周长 `12.0`，面积 `14.0`" }
+      ],
+      "points": 10,
+      "correct": ["B"],
+      "explanation": "周长为 `2.0 * (3.0 + 4.0) = 14.0`，面积为 `3.0 * 4.0 = 12.0`，因此 B 正确。括号保证先算长宽之和。"
+    },
+    {
+      "questionId": "q10",
+      "kind": "MULTIPLE_CHOICE",
+      "text": "下列声明与定义的配对中，哪些保持了一致的函数接口？",
+      "options": [
+        { "id": "A", "text": "声明 `double area(double length, double width);`，定义头部 `double area(double length, double width)`" },
+        { "id": "B", "text": "声明 `int is_prime(int n);`，定义头部 `int is_prime(int value)`" },
+        { "id": "C", "text": "声明 `int max_of_three(int a, int b, int c);`，定义头部 `int max_of_three(int a, int b)`" },
+        { "id": "D", "text": "声明 `double area(double length, double width);`，定义头部 `int area(int length, int width)`" }
+      ],
+      "points": 10,
+      "correct": ["A", "B"],
+      "explanation": "A 的返回类型、函数名和参数类型完全一致。B 只改变了参数名，参数类型与个数不变，接口仍一致。C 少了参数，D 改变了返回值和参数类型，所以 C、D 不一致。"
+    }
+  ]
+}

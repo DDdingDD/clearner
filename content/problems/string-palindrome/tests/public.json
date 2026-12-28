@@ -1,0 +1,4 @@
+[
+  { "number": 1, "input": "level\n", "expectedStdout": "YES\n" },
+  { "number": 2, "input": "clearner\n", "expectedStdout": "NO\n" }
+]

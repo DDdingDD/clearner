@@ -1,0 +1,8 @@
+{
+  "unitId": "one-dimensional-arrays",
+  "title": "一维数组",
+  "summary": "用一维数组保存一组同类型数据，按下标遍历并完成求和、最值与统计。",
+  "lessons": ["array-basics", "array-statistics"],
+  "comprehensiveProblems": ["array-score-summary"],
+  "quizId": "arrays-quiz"
+}

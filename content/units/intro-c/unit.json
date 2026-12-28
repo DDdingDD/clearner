@@ -1,8 +1,8 @@
 {
   "unitId": "intro-c",
-  "title": "C 入门：变量、输入输出与分支",
-  "summary": "学会用变量存数据、用 printf/scanf 输入输出、做算术运算与分支判断，并读懂常见编译错误。",
-  "lessons": ["variables-output", "input-arithmetic", "branching"],
-  "comprehensiveProblems": ["arithmetic-expression", "bmi-report", "mini-calculator"],
+  "title": "第一个 C 程序",
+  "summary": "认识 C 程序的基本骨架，写出第一段输出，并经历从源代码到编译、运行和排错的完整过程。",
+  "lessons": ["first-program", "compile-and-run"],
+  "comprehensiveProblems": ["first-program-summary"],
   "quizId": "intro-c-quiz"
 }

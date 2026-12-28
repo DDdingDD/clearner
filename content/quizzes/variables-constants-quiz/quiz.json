@@ -1,0 +1,146 @@
+{
+  "quizId": "variables-constants-quiz",
+  "unitId": "variables-constants",
+  "title": "变量与常量单元测验",
+  "instructions": "共 10 题，满分 100 分，60 分及格。单选题只有一个正确答案；多选题至少两个正确答案，漏选或多选均不得分；判断题选「正确」或「错误」。提交后可查看每题的答案与解析。",
+  "totalScore": 100,
+  "passingScore": 60,
+  "questions": [
+    {
+      "questionId": "q1",
+      "kind": "SINGLE_CHOICE",
+      "text": "要保存带小数的身高 `1.75`，下列哪种变量声明最合适？",
+      "options": [
+        { "id": "A", "text": "`int height = 1.75;`" },
+        { "id": "B", "text": "`double height = 1.75;`" },
+        { "id": "C", "text": "`char height = 1.75;`" },
+        { "id": "D", "text": "`const height = 1.75;`" }
+      ],
+      "points": 10,
+      "correct": ["B"],
+      "explanation": "`double` 用于保存实数，可以直接保存 `1.75`。`int` 是整数类型，`char` 用于单个字符，都不合适；`const` 是修饰符，不能代替类型名，D 缺少变量类型。"
+    },
+    {
+      "questionId": "q2",
+      "kind": "SINGLE_CHOICE",
+      "text": "已知 `double height = 1.5;`，哪条语句会输出 `1.50` 并换行？",
+      "options": [
+        { "id": "A", "text": "`printf(\"%d\\n\", height);`" },
+        { "id": "B", "text": "`printf(\"%c\\n\", height);`" },
+        { "id": "C", "text": "`printf(\"%.2f\\n\", height);`" },
+        { "id": "D", "text": "`printf(\"height\\n\");`" }
+      ],
+      "points": 10,
+      "correct": ["C"],
+      "explanation": "`double` 用 `%f` 系列格式输出，`%.2f` 指定两位小数，因此 `1.5` 显示为 `1.50`。`%d` 和 `%c` 与 `double` 不匹配，D 只显示变量名文字，不会读取变量值。"
+    },
+    {
+      "questionId": "q3",
+      "kind": "MULTIPLE_CHOICE",
+      "text": "下列哪些声明与初始化写法正确？",
+      "options": [
+        { "id": "A", "text": "`int age = 18;`" },
+        { "id": "B", "text": "`double height = 1.75;`" },
+        { "id": "C", "text": "`char grade = \"A\";`" },
+        { "id": "D", "text": "`const int FULL_SCORE = 100;`" }
+      ],
+      "points": 10,
+      "correct": ["A", "B", "D"],
+      "explanation": "A、B 分别用匹配的整数与实数初始化变量，D 正确声明并初始化一个整型常量。C 的 `\"A\"` 是字符串而不是字符字面量，`char` 应初始化为 `'A'`。"
+    },
+    {
+      "questionId": "q4",
+      "kind": "SINGLE_CHOICE",
+      "text": "执行 `int n = 4; n = n + 3;` 后，`n` 的值是多少？",
+      "options": [
+        { "id": "A", "text": "`4`" },
+        { "id": "B", "text": "`3`" },
+        { "id": "C", "text": "`7`" },
+        { "id": "D", "text": "`12`" }
+      ],
+      "points": 10,
+      "correct": ["C"],
+      "explanation": "赋值先计算右边：读取当前的 `n` 得到 `4`，加 `3` 得到 `7`，再把 `7` 写回 `n`。这里的 `=` 是赋值，不是在判断等式是否成立。"
+    },
+    {
+      "questionId": "q5",
+      "kind": "SINGLE_CHOICE",
+      "text": "要把字符 `A` 保存到 `char grade` 中，正确写法是什么？",
+      "options": [
+        { "id": "A", "text": "`char grade = 'A';`" },
+        { "id": "B", "text": "`char grade = \"A\";`" },
+        { "id": "C", "text": "`char grade = A;`" },
+        { "id": "D", "text": "`char grade = 65.0;`" }
+      ],
+      "points": 10,
+      "correct": ["A"],
+      "explanation": "字符字面量使用单引号，所以 `'A'` 符合要求。双引号表示字符串，未加引号的 `A` 会被当成标识符，`65.0` 是实数字面量，都不是这里所练习的字符写法。"
+    },
+    {
+      "questionId": "q6",
+      "kind": "TRUE_FALSE",
+      "text": "`const int FULL_SCORE = 100;` 初始化之后，还可以执行 `FULL_SCORE = 90;` 来修改它。",
+      "options": [
+        { "id": "T", "text": "正确" },
+        { "id": "F", "text": "错误" }
+      ],
+      "points": 10,
+      "correct": ["F"],
+      "explanation": "`const` 要求变量初始化后不能再次赋值，修改语句会导致编译错误。如果某个值确实需要更新，就不应把它声明为 `const`。"
+    },
+    {
+      "questionId": "q7",
+      "kind": "MULTIPLE_CHOICE",
+      "text": "关于变量与赋值，下列哪些说法正确？",
+      "options": [
+        { "id": "A", "text": "声明变量时需要指定类型" },
+        { "id": "B", "text": "声明时给出初值称为初始化" },
+        { "id": "C", "text": "普通变量再次赋值后，旧值会被新值覆盖" },
+        { "id": "D", "text": "同一个 `main` 函数体中可以重复定义两个完全同名的变量" }
+      ],
+      "points": 10,
+      "correct": ["A", "B", "C"],
+      "explanation": "类型是变量声明的重要部分，声明时给初值叫初始化，后续赋值会替换普通变量中的旧值。同一函数体中重复定义同名变量会发生定义冲突，因此 D 错误。"
+    },
+    {
+      "questionId": "q8",
+      "kind": "SINGLE_CHOICE",
+      "text": "执行 `printf(\"%c%d\\n\", 'A', 7);` 后输出什么？",
+      "options": [
+        { "id": "A", "text": "`A7` 后换行" },
+        { "id": "B", "text": "`7A` 后换行" },
+        { "id": "C", "text": "`%c%d` 后换行" },
+        { "id": "D", "text": "`A 7` 后换行，中间自动添加空格" }
+      ],
+      "points": 10,
+      "correct": ["A"],
+      "explanation": "`%c` 对应 `'A'`，`%d` 对应 `7`，二者按顺序替换且格式串中没有额外空格，所以输出 `A7` 后换行。占位符不会原样显示，参数顺序也不会自动交换。"
+    },
+    {
+      "questionId": "q9",
+      "kind": "SINGLE_CHOICE",
+      "text": "已有 `int age = 18;`，要把明年的年龄保存到 `nextAge`，哪种写法最符合用已有数据计算的要求？",
+      "options": [
+        { "id": "A", "text": "`int nextAge = 19;`" },
+        { "id": "B", "text": "`int nextAge = age + 1;`" },
+        { "id": "C", "text": "`int nextAge = age;`" },
+        { "id": "D", "text": "`int nextAge = age - 1;`" }
+      ],
+      "points": 10,
+      "correct": ["B"],
+      "explanation": "`age + 1` 从今年年龄计算明年年龄，年龄初值改变时表达式也会得到相应结果。A 重复写死了答案，C 仍是今年年龄，D 算的是去年年龄。"
+    },
+    {
+      "questionId": "q10",
+      "kind": "TRUE_FALSE",
+      "text": "已有 `double total;` 和 `int quantity;`，输出时可以用 `%d` 对应 `total`，再用 `%d` 对应 `quantity`，因为二者都是数值。",
+      "options": [
+        { "id": "T", "text": "正确" },
+        { "id": "F", "text": "错误" }
+      ],
+      "points": 10,
+      "correct": ["F"],
+      "explanation": "占位符需要与参数类型匹配，而不是只看它们是否都是数值。`total` 是 `double`，应使用 `%f` 或带精度的形式如 `%.2f`；`quantity` 是 `int`，才使用 `%d`。"
+    }
+  ]
+}

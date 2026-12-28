@@ -127,7 +127,7 @@ fn repository_content_passes_coverage_when_regression_skipped() {
         results.regression,
         content_lint::regression::Outcome::default()
     );
-    assert_eq!(results.content_version.as_deref(), Some("2026.12"));
+    assert_eq!(results.content_version.as_deref(), Some("2026.12.1"));
 
     let text = report::text(&results);
     assert!(text.contains("SKIP"));
@@ -149,9 +149,9 @@ fn repository_content_passes_full_regression_with_toolchain() {
     .expect("应得到报告");
     assert!(results.passed(), "{results:#?}");
     assert_eq!(check(&results, 9).status, Status::Passed);
-    assert_eq!(results.regression.templates, 6);
-    assert_eq!(results.regression.solutions, 6);
-    assert!(results.regression.examples >= 6, "{results:#?}");
+    assert_eq!(results.regression.templates, 36);
+    assert_eq!(results.regression.solutions, 36);
+    assert!(results.regression.examples >= 24, "{results:#?}");
 }
 
 #[test]
@@ -426,14 +426,28 @@ fn check9_with_broken_example_expectation() {
 // ---------------------------------------------------------------- ⑩ release
 
 #[test]
-fn release_profile_fails_on_absolute_counts() {
+fn release_profile_passes_on_absolute_counts() {
     let results = content_lint::run(&Options {
         profile: Profile::Release,
         ..options(repo_content_dir())
     })
     .expect("应得到报告");
-    assert!(!results.passed());
+    assert!(results.passed(), "{results:#?}");
     assert_eq!(results.checks.len(), 10);
+    let counts = check(&results, 10);
+    assert_eq!(counts.status, Status::Passed);
+    assert!(counts.issues.is_empty());
+    assert!(report::text(&results).contains("release profile"));
+}
+
+#[test]
+fn release_profile_fails_on_absolute_counts_for_minimal_fixture() {
+    let results = content_lint::run(&Options {
+        profile: Profile::Release,
+        ..options(fixture_dir())
+    })
+    .expect("应得到报告");
+    assert!(!results.passed());
     let counts = check(&results, 10);
     assert_eq!(counts.status, Status::Failed);
     assert_eq!(counts.issues.len(), 5);
@@ -443,7 +457,6 @@ fn release_profile_fails_on_absolute_counts() {
             .iter()
             .any(|issue| issue.message.contains("12 个大单元，实际为 1"))
     );
-    assert!(report::text(&results).contains("release profile"));
 }
 
 #[test]
@@ -452,11 +465,11 @@ fn release_counts_match_learning_path_ordering() {
     assert_eq!(
         release::counts(&pack),
         release::Counts {
-            units: 1,
-            lessons: 3,
-            lesson_problems: 3,
-            comprehensive_problems: 3,
-            quizzes: 1,
+            units: 12,
+            lessons: 24,
+            lesson_problems: 24,
+            comprehensive_problems: 12,
+            quizzes: 12,
         }
     );
     let minimal = content::ContentPack::load(&fixture_dir()).expect("夹具");

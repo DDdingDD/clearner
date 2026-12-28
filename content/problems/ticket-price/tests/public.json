@@ -1,0 +1,3 @@
+[
+  { "number": 1, "input": "", "expectedStdout": "Unit price: 12.50 yuan\nQuantity: 3\nTotal: 37.50 yuan\n" }
+]

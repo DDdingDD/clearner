@@ -1,0 +1,5 @@
+[
+  "在 swap 中声明 int temporary，并先保存 *first；否则第一次写入会丢失原值。",
+  "接下来执行 *first = *second，最后把 temporary 赋给 *second。",
+  "函数不需要 return 或 printf；main 已传入 &a、&b，解引用赋值会直接修改这两个变量。"
+]

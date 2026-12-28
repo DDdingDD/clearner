@@ -11,7 +11,7 @@
  * 可选环境变量：`CLEARNER_SMOKE_EXE` 指定被测 exe；`CLEARNER_SMOKE_EMBEDDED=1` 表示该 exe 已内嵌前端资产
  * （`cargo build --release --locked --features tauri/custom-protocol -p clearner-desktop`），此时不起 vite。
  *
- * 流程：起 vite(1420) → 起 tauri-driver(4444) → 新建会话 → 建档 → 练习列表（6 题）→ 点进「两数之和」
+ * 流程：起 vite(1420) → 起 tauri-driver(4444) → 新建会话 → 建档 → 练习列表（36 题）→ 点进「两数之和」
  *      → 编辑器挂载 → 键入 → 自动保存落盘 → 运行(WA) → 提交(WA) → 粘贴正确程序提交(AC)
  *      → 返回列表看到「已完成」→ 再进题 → 关闭握手(WM_CLOSE → 前端刷盘 → 自行退出)
  *      → 重开同一数据目录进列表且用户正确 → 进题内容一致 → 第二实例立即退出 → 再次关闭握手。
@@ -295,13 +295,13 @@ async function main() {
     await sendKeys(driver, nameInput, "冒烟测试");
     await click(driver, await find(driver, "button[type=submit]"));
 
-    // 5. 练习列表（阶段 1a）：建档后进列表，按学习路径顺序列出 6 题；点进「两数之和」。
+    // 5. 练习列表：建档后进列表，按学习路径顺序列出首版 36 题；点进「两数之和」。
     const PROBLEM = "sum-two-numbers";
     const listLink = await waitFor(() => find(driver, `[data-problem-id="${PROBLEM}"]`), 30_000, "练习列表未出现");
     const listed = await findAll(driver, "[data-problem-id]");
     const firstId = listed[0] ? await attrOf(driver, listed[0], "data-problem-id") : "";
-    check("练习列表列出 6 道练习", listed.length === 6, `${listed.length} 道`);
-    check("列表按学习路径顺序（首项 hello-again）", firstId === "hello-again", firstId);
+    check("练习列表列出 36 道练习", listed.length === 36, `${listed.length} 道`);
+    check("列表按学习路径顺序（首项 hello-clearner）", firstId === "hello-clearner", firstId);
     await click(driver, listLink);
 
     // 6. 工作区：编辑器挂载（冷启动终点）。

@@ -1,0 +1,3 @@
+[
+  { "number": 1, "input": "", "expectedStdout": "ID: 2026001\nInitial: L\nAge: 18\nHeight: 1.68 m\n" }
+]

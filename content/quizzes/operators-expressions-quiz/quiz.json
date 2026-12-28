@@ -1,0 +1,146 @@
+{
+  "quizId": "operators-expressions-quiz",
+  "unitId": "operators-expressions",
+  "title": "运算符与表达式单元测验",
+  "instructions": "共 10 题，满分 100 分，60 分及格。单选题只有一个正确答案；多选题至少两个正确答案，漏选或多选均不得分；判断题选「正确」或「错误」。提交后可查看每题的答案与解析。",
+  "totalScore": 100,
+  "passingScore": 60,
+  "questions": [
+    {
+      "questionId": "q1",
+      "kind": "SINGLE_CHOICE",
+      "text": "执行 `printf(\"%d %d\\n\", 17 / 5, 17 % 5);`，输出是什么？",
+      "options": [
+        { "id": "A", "text": "`3 2`" },
+        { "id": "B", "text": "`3.4 2`" },
+        { "id": "C", "text": "`2 3`" },
+        { "id": "D", "text": "`4 0`" }
+      ],
+      "points": 10,
+      "correct": ["A"],
+      "explanation": "`17 / 5` 的两个操作数都是整数，整数商为 `3`；`17 % 5` 求余数，得到 `2`，所以输出 `3 2`。整数除法不会输出 `3.4`，两个运算符的位置也不能交换。"
+    },
+    {
+      "questionId": "q2",
+      "kind": "SINGLE_CHOICE",
+      "text": "表达式 `-7 / 2` 与 `-7 % 2` 的值依次是什么？",
+      "options": [
+        { "id": "A", "text": "`-4` 和 `1`" },
+        { "id": "B", "text": "`-3` 和 `1`" },
+        { "id": "C", "text": "`-3` 和 `-1`" },
+        { "id": "D", "text": "`-4` 和 `-1`" }
+      ],
+      "points": 10,
+      "correct": ["C"],
+      "explanation": "C17 的整数除法向零取整，`-7 / 2` 得到 `-3`，不是向下取整的 `-4`。又因为 `(-3) * 2 + (-1) = -7`，余数为 `-1`；余数非零时与被除数同号，因此选 C。"
+    },
+    {
+      "questionId": "q3",
+      "kind": "MULTIPLE_CHOICE",
+      "text": "下列哪些表达式的值是 `double` 类型的 `3.5`？",
+      "options": [
+        { "id": "A", "text": "`7 / 2.0`" },
+        { "id": "B", "text": "`(double)7 / 2`" },
+        { "id": "C", "text": "`(double)(7 / 2)`" },
+        { "id": "D", "text": "`7 / 2`" }
+      ],
+      "points": 10,
+      "correct": ["A", "B"],
+      "explanation": "A 的 `2.0` 和 B 的 `(double)7` 都让除法在计算前就有了 `double` 操作数，因此结果都是 `3.5`。C 先算整数除法 `7 / 2` 得到 `3`，再转换成 `double`，结果是 `3.0`；D 则仍是 `int` 类型的 `3`。"
+    },
+    {
+      "questionId": "q4",
+      "kind": "SINGLE_CHOICE",
+      "text": "`int result = 2 + 3 * 4;` 执行后，`result` 的值是多少？",
+      "options": [
+        { "id": "A", "text": "`20`" },
+        { "id": "B", "text": "`14`" },
+        { "id": "C", "text": "`24`" },
+        { "id": "D", "text": "`10`" }
+      ],
+      "points": 10,
+      "correct": ["B"],
+      "explanation": "乘法优先级高于加法，所以先算 `3 * 4 = 12`，再算 `2 + 12 = 14`。如果写成 `(2 + 3) * 4` 才会得到 `20`；其它结果不符合该表达式的优先级规则。"
+    },
+    {
+      "questionId": "q5",
+      "kind": "SINGLE_CHOICE",
+      "text": "表达式 `20 / 5 * 2` 的值是多少？",
+      "options": [
+        { "id": "A", "text": "`2`" },
+        { "id": "B", "text": "`4`" },
+        { "id": "C", "text": "`8`" },
+        { "id": "D", "text": "`10`" }
+      ],
+      "points": 10,
+      "correct": ["C"],
+      "explanation": "`/` 与 `*` 优先级相同，按从左向右的顺序计算：先算 `20 / 5 = 4`，再算 `4 * 2 = 8`。只有写成 `20 / (5 * 2)` 才会得到 `2`。"
+    },
+    {
+      "questionId": "q6",
+      "kind": "MULTIPLE_CHOICE",
+      "text": "已知 `int a = 12, b = 5;`，下列说法哪些正确？",
+      "options": [
+        { "id": "A", "text": "`a / b` 的值是 `2`" },
+        { "id": "B", "text": "`a % b` 的值是 `2`" },
+        { "id": "C", "text": "执行 `double x = a / b;` 后，`x` 是 `2.5`" },
+        { "id": "D", "text": "`(double)a / b` 的值是 `2.4`" }
+      ],
+      "points": 10,
+      "correct": ["A", "B", "D"],
+      "explanation": "`12 / 5` 的整数商和 `12 % 5` 的余数都为 `2`，所以 A、B 正确。C 中右边先完成整数除法，再把 `2` 赋给 `x`，实际得到 `2.0`；D 在除法前转换了 `a`，按 `double` 计算得到 `2.4`，也正确。"
+    },
+    {
+      "questionId": "q7",
+      "kind": "TRUE_FALSE",
+      "text": "取余运算符 `%` 的两个操作数都必须是整数类型，不能对两个 `double` 值使用 `%`。",
+      "options": [
+        { "id": "T", "text": "正确" },
+        { "id": "F", "text": "错误" }
+      ],
+      "points": 10,
+      "correct": ["T"],
+      "explanation": "`%` 是整数取余运算符，两个操作数都必须是整数类型。像 `7.5 % 2.0` 这样的表达式不能通过编译；`/` 则可以用于整数或实数，结果规则由操作数类型决定。"
+    },
+    {
+      "questionId": "q8",
+      "kind": "TRUE_FALSE",
+      "text": "表达式 `(double)(7 / 2)` 的值是 `3.5`。",
+      "options": [
+        { "id": "T", "text": "正确" },
+        { "id": "F", "text": "错误" }
+      ],
+      "points": 10,
+      "correct": ["F"],
+      "explanation": "内层括号中的 `7 / 2` 先按整数除法算出 `3`，随后才转换成 `double`，所以值是 `3.0`。要得到 `3.5`，应在除法前转换，例如 `(double)7 / 2`，或直接写 `7 / 2.0`。"
+    },
+    {
+      "questionId": "q9",
+      "kind": "SINGLE_CHOICE",
+      "text": "三个 `int` 变量 `first`、`second`、`third` 保存成绩。下列哪条赋值语句能让 `double average` 得到三科的数学平均分，而不在除法中提前丢弃小数部分？",
+      "options": [
+        { "id": "A", "text": "`average = (first + second + third) / 3.0;`" },
+        { "id": "B", "text": "`average = (first + second + third) / 3;`" },
+        { "id": "C", "text": "`average = (double)((first + second + third) / 3);`" },
+        { "id": "D", "text": "`average = first + second + third / 3.0;`" }
+      ],
+      "points": 10,
+      "correct": ["A"],
+      "explanation": "A 先用括号求和，再除以 `double` 类型的 `3.0`，平均分的小数部分会保留。B 和 C 都先进行整数除法，C 的事后转换无法找回小数；D 缺少求和括号，只会把第三科除以 `3.0`，再与前两科相加。"
+    },
+    {
+      "questionId": "q10",
+      "kind": "SINGLE_CHOICE",
+      "text": "下面的程序输出什么？\n\n```c\n#include <stdio.h>\n\nint main(void) {\n    int a = 20;\n    int b = 6;\n    int c = 3;\n\n    printf(\"%d %d %.2f\\n\", a + b * c, a % b, (double)a / c);\n    return 0;\n}\n```",
+      "options": [
+        { "id": "A", "text": "`38 2 6.67`" },
+        { "id": "B", "text": "`26 2 6.00`" },
+        { "id": "C", "text": "`38 0 6.67`" },
+        { "id": "D", "text": "`38 2 6.00`" }
+      ],
+      "points": 10,
+      "correct": ["A"],
+      "explanation": "第一个表达式先算 `b * c = 18`，再加 `a`，得到 `38`；`20 % 6` 的余数是 `2`；第三个表达式在除法前把 `a` 转为 `double`，得到 `6.666...`，`%.2f` 输出 `6.67`。因此完整输出为 `38 2 6.67`。"
+    }
+  ]
+}

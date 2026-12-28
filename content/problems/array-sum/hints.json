@@ -1,0 +1,5 @@
+[
+  "数组声明为 int values[100]，另备 int n、i 和初始为 0 的 sum。第一个输入先存入 n。",
+  "用 for (i = 0; i < n; i++) 执行 scanf(\"%d\", &values[i])，输入会依次进入下标 0 到 n - 1。",
+  "再用同样的下标范围遍历，每轮执行 sum += values[i]，最后输出 sum。不要写成 i <= n 或 sum += i。"
+]

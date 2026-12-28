@@ -1,0 +1,8 @@
+{
+  "unitId": "branch-control",
+  "title": "分支",
+  "summary": "用关系与逻辑表达式描述条件，使用 if/else 和 switch 让程序按不同情况执行。",
+  "lessons": ["branching", "switch-branch"],
+  "comprehensiveProblems": ["bmi-report"],
+  "quizId": "branch-control-quiz"
+}

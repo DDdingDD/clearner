@@ -1,0 +1,8 @@
+{
+  "unitId": "functions",
+  "title": "函数",
+  "summary": "把计算步骤封装成函数，理解声明、参数、返回值以及局部变量的作用范围。",
+  "lessons": ["function-definition", "function-scope"],
+  "comprehensiveProblems": ["prime-count-with-function"],
+  "quizId": "functions-quiz"
+}

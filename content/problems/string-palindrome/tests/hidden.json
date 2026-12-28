@@ -1,0 +1,10 @@
+[
+  { "number": 1, "input": "a\n", "expectedStdout": "YES\n" },
+  { "number": 2, "input": "aa\n", "expectedStdout": "YES\n" },
+  { "number": 3, "input": "ab\n", "expectedStdout": "NO\n" },
+  { "number": 4, "input": "abba\n", "expectedStdout": "YES\n" },
+  { "number": 5, "input": "racecar\n", "expectedStdout": "YES\n" },
+  { "number": 6, "input": "abcde\n", "expectedStdout": "NO\n" },
+  { "number": 7, "input": "abcdba\n", "expectedStdout": "NO\n" },
+  { "number": 8, "input": "abcdefghijklmnopqrstuvwxyyxwvutsrqponmlkjihgfedcba\n", "expectedStdout": "YES\n" }
+]

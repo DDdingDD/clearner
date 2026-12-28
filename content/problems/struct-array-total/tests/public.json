@@ -1,0 +1,4 @@
+[
+  { "number": 1, "input": "3\nAmy 80\nBob 95\nCarol 70\n", "expectedStdout": "245\n" },
+  { "number": 2, "input": "4\nZero 0\nOne 1\nTwo 2\nThree 3\n", "expectedStdout": "6\n" }
+]

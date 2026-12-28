@@ -1,0 +1,7 @@
+[
+  { "number": 1, "input": "", "expectedStdout": "Learn syntax.\nBuild the program.\nRun and check.\n" },
+  { "number": 2, "input": "", "expectedStdout": "Learn syntax.\nBuild the program.\nRun and check.\n" },
+  { "number": 3, "input": "", "expectedStdout": "Learn syntax.\nBuild the program.\nRun and check.\n" },
+  { "number": 4, "input": "", "expectedStdout": "Learn syntax.\nBuild the program.\nRun and check.\n" },
+  { "number": 5, "input": "", "expectedStdout": "Learn syntax.\nBuild the program.\nRun and check.\n" }
+]

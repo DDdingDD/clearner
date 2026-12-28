@@ -1,0 +1,5 @@
+[
+  "sort_two 的两个参数已是指向整数的指针，先用 *first 和 *second 取得要比较的值。",
+  "仅当 *first > *second 时需要整理顺序，< 或 == 都不必进入交换分支。",
+  "在满足条件的 if 内调用 swap(first, second)；这两个名字本身就是 swap 所需的地址。"
+]

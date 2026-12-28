@@ -1,0 +1,8 @@
+[
+  { "number": 1, "input": "1\nSolo 37\n", "expectedStdout": "37\n" },
+  { "number": 2, "input": "4\nA 0\nB 0\nC 0\nD 0\n", "expectedStdout": "0\n" },
+  { "number": 3, "input": "4\nA 100\nB 100\nC 100\nD 100\n", "expectedStdout": "400\n" },
+  { "number": 4, "input": "5\nSam 10\nSam 20\nAlex 40\nSam 30\nSam 50\n", "expectedStdout": "150\n" },
+  { "number": 5, "input": "6\nP 100\nQ 0\nR 59\nS 60\nT 1\nU 99\n", "expectedStdout": "319\n" },
+  { "number": 6, "input": "100\nS1 1\nS2 2\nS3 3\nS4 4\nS5 5\nS6 6\nS7 7\nS8 8\nS9 9\nS10 10\nS11 11\nS12 12\nS13 13\nS14 14\nS15 15\nS16 16\nS17 17\nS18 18\nS19 19\nS20 20\nS21 21\nS22 22\nS23 23\nS24 24\nS25 25\nS26 26\nS27 27\nS28 28\nS29 29\nS30 30\nS31 31\nS32 32\nS33 33\nS34 34\nS35 35\nS36 36\nS37 37\nS38 38\nS39 39\nS40 40\nS41 41\nS42 42\nS43 43\nS44 44\nS45 45\nS46 46\nS47 47\nS48 48\nS49 49\nS50 50\nS51 51\nS52 52\nS53 53\nS54 54\nS55 55\nS56 56\nS57 57\nS58 58\nS59 59\nS60 60\nS61 61\nS62 62\nS63 63\nS64 64\nS65 65\nS66 66\nS67 67\nS68 68\nS69 69\nS70 70\nS71 71\nS72 72\nS73 73\nS74 74\nS75 75\nS76 76\nS77 77\nS78 78\nS79 79\nS80 80\nS81 81\nS82 82\nS83 83\nS84 84\nS85 85\nS86 86\nS87 87\nS88 88\nS89 89\nS90 90\nS91 91\nS92 92\nS93 93\nS94 94\nS95 95\nS96 96\nS97 97\nS98 98\nS99 99\nS100 100\n", "expectedStdout": "5050\n" }
+]
