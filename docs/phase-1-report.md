@@ -1,6 +1,6 @@
 # 阶段 1 六题学习与测验垂直切片 — 实施报告
 
-> 状态：**1(a) 已完成**（2026-12-28，未提交，分支 `fix/phase0-judge-review`）。1(b) 学习路径 + 教程阅读 + 设置、1(c) 测验 + 用户切换 + Playwright E2E 尚未开始；未完成的章节标「待 1b / 待 1c」，本报告随子阶段递增。结构沿用 `phase-0b-report.md`。
+> 状态：**1(a) 已完成**（2026-12-28，基线提交 `188df20`，分支 `fix/phase0-judge-review`；本次内容审核修正未提交）。1(b) 学习路径 + 教程阅读 + 设置、1(c) 测验 + 用户切换 + Playwright E2E 尚未开始；未完成的章节标「待 1b / 待 1c」，本报告随子阶段递增。结构沿用 `phase-0b-report.md`。
 
 ## 1. 范围与产出
 
@@ -16,7 +16,7 @@
 
 | 层 | 产出 | 规模 |
 |---|---|---|
-| 内容包 `content/` | 大单元 `intro-c`「C 入门：变量、输入输出与分支」；小单元 `variables-output` / `input-arithmetic` / `branching`；教程 `printf-and-variables`（8 min，2 个可运行示例）/ `scanf-and-arithmetic`（8 min，5 个）/ `branches`（10 min，5 个）；练习 `hello-again`、`sum-two-numbers`、`pass-or-fail`（LESSON）+ `arithmetic-expression`、`bmi-report`、`mini-calculator`（UNIT_COMPREHENSIVE）；测验 `intro-c-quiz`（单选 5 / 多选 3 / 判断 2，10 题 × 10 分，通过 60） | 60 文件；Markdown 1229 行；C 源 212 行；`contentVersion = 2026.12` |
+| 内容包 `content/` | 大单元 `intro-c`「C 入门：变量、输入输出与分支」；小单元 `variables-output` / `input-arithmetic` / `branching`；教程 `printf-and-variables`（8 min，2 个可运行示例）/ `scanf-and-arithmetic`（8 min，5 个）/ `branches`（10 min，5 个）；练习 `hello-again`、`sum-two-numbers`、`pass-or-fail`（LESSON）+ `arithmetic-expression`、`bmi-report`、`mini-calculator`（UNIT_COMPREHENSIVE）；测验 `intro-c-quiz`（单选 5 / 多选 3 / 判断 2，10 题 × 10 分，通过 60） | 60 文件；Markdown 1231 行；C 源 212 行；`contentVersion = 2026.12` |
 | `schemas/` | `manifest` / `unit` / `lesson` / `tutorial` / `problem`（含 `$defs.hints`、`$defs.caseSet`）/ `quiz` 六个 JSON Schema 2020-12，`additionalProperties: false` | 只给 `content-lint` |
 | `crates/content` | `ContentPack` 只读索引 + 按需读盘；ID 语法与 Windows 保留名；`{#anchor}` 标题解析（跳过围栏）；`c runnable` 示例提取；语义校验（ID / 关联 / 归属 / 锚点 / 用例 / 测验 / 编码）一次报告全部问题；`ContentError → OperationError`（`CONTENT_NOT_FOUND` / `CONTENT_CORRUPT`） | 2112 行含测试；零内部依赖（只依赖 `judge-core` 的 `OperationError`） |
 | `tools/content-lint` | `--profile coverage`（架构 §13.2 ①–⑨）与 `release`（⑩ 绝对数量 12/24/24/12/12）；`--skip regression`；`--json`；退出码 0 通过 / 1 内容问题 / 2 操作错误或工具链不可用 | 2095 行含测试 |
@@ -77,7 +77,7 @@
 | TBD | 状态 | 说明 |
 |---|---|---|
 | TBD-05 产品名 / 视觉 / 排版 | **待用户确认** | 产品名仍 Clearner；视觉 = antd 6 默认主题 + 手写卡片（`--bg / --panel / --border / --accent` 等少量 token）；题面排版：`## 公开样例` + 成对围栏、`### 样例 N`。请在审核内容时一并给意见 |
-| TBD-06a 内容负责人 / 审核 | **部分关闭：负责人 = 用户审核，起草 = Claude** | 1a 已起草 6 题、3 教程、1 测验并通过 lint；**尚未经人工审核**。需特别看：`hello-again` 无输入，5 条隐藏用例只能完全相同（规则 5–8 条的下限就是为此）；`bmi-report` 的浮点输出格式说明是否够明确 |
+| TBD-06a 内容负责人 / 审核 | **待用户终审（Claude 已复核修正）** | 2026-12-28 Claude 复核目录、元数据、3 教程、6 题和 1 测验，修正教程失效引用 / 术语 / 知识衔接、两组标题、`hello-again` 空格说明、`mini-calculator` 非除零分支覆盖及 q2 解析；content 15/15、content-lint 21/21、coverage ①–⑨ PASS（6/6/12）。`hello-again` 的 5 条相同隐藏用例是无输入题在现有数量规则下的必要冗余，`bmi-report` 的未舍入分类与两位小数输出说明可保留；最终内容验收仍待用户 |
 | TBD-20 首屏体积与冷启动 | **部分关闭（1a 数据）** | 见 §5.1：首屏 = 入口 613 kB / 200 kB gzip + 列表分包 92 kB / 31 kB；工作区分包 686 kB / 219 kB（CodeMirror + Markdown 只在这里）。首屏比 0(b) 单包 747 kB / 241 kB 小；1b 加学习路径、1c 加测验后再复测 |
 | TBD-21 IME 200 字 | 仍开放（人工） | 建议在审核内容时顺手做 |
 | TBD-03 / TBD-05 等 0(b) 人工项 | 仍开放 | 见 `phase-0b-report.md` §8 |
@@ -125,6 +125,8 @@
 | `--profile release` | ≈ 同上 | ⑩ FAIL ×5（阶段 1 预期），退出码 1 |
 | `--content <无 manifest 的目录>` | — | 退出码 2「内容目录没有 manifest.json」 |
 | `--toolchain C:/Windows` | — | 退出码 2「工具链不可用：指定的目录不是 ucrt64 工具链（缺 bin/gcc.exe）」 |
+
+2026-12-28 内容审核修正后复验：`cargo test --locked -p content --test content` 15/15、`cargo test --locked -p content-lint --test lint` 21/21、`cargo run --locked -p content-lint -- --profile coverage` ①–⑨ PASS（6 模板 + 6 解答 + 12 示例），三条命令退出码均为 0，未跳过真实 GCC 回归。
 
 ### 5.5 冒烟清单（`frontend/scripts/smoke.mjs`，36 项）
 
@@ -180,7 +182,7 @@ tauri-driver 2.2.0 + msedgedriver 159 + `webdriver` 9.32.0；数据目录 `targe
 
 | 项 | 说明 | 何时 |
 |---|---|---|
-| 内容人工审核（TBD-06a） | 6 题 / 3 教程 / 1 测验未经人工审核；重点 `hello-again` 隐藏用例、`bmi-report` 输出格式说明、教程示例难度梯度 | 本机人工 |
+| 内容最终验收（TBD-06a） | Claude 已复核并修正 6 题 / 3 教程 / 1 测验，三项内容验证通过；待用户最终确认教程难度梯度、`hello-again` 隐藏用例冗余和 `bmi-report` 输出格式说明 | 本机人工 |
 | TBD-05 视觉确认 | antd 默认主题 + 手写卡片；题面「公开样例」排版 | 本机人工 |
 | 人工走一遍 1a 流程 | 建档 → 列表筛选 → 进题 → 提示逐级 → 查看解答（二次确认）→ 重置（二次确认）→ 旧页面再保存提示重载 | 本机人工 |
 | 0(b) 遗留人工项 | IME 200 字（TBD-21）、保存失败中止关闭、8 s 超时、kill 瞬间、冷启动 ×5、超限路径 | 本机人工 |
