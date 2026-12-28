@@ -1,19 +1,22 @@
 //! 启动编排（架构 §9.2 启动流程、§11.4 工具链自检；INS-003）。
 //!
 //! [`bootstrap`] 只做首屏前必须完成的事：打开存储 → 启动期清扫 → 组装服务。
-//! 工具链定位由 [`check_toolchain`] 单独提供，桌面层在后台执行并推送 `toolchain-status`
-//! 事件，不阻塞首屏。
+//! 内容包由调用方先经 [`crate::content_source::load_default_content`] 定位并加载：内容损坏时
+//! 不组装服务（`CONTENT_CORRUPT`），不会带着半套内容启动。工具链定位由 [`check_toolchain`]
+//! 单独提供，桌面层在后台执行并推送 `toolchain-status` 事件，不阻塞首屏。
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
+use content::ContentPack;
 use judge_core::OperationError;
 use serde::Serialize;
 use storage::{OpenOptions, RecoveryReport, Storage};
 
-use crate::builtin_problem::{BuiltinProblems, CONTENT_VERSION};
 use crate::code::CodeService;
+use crate::content_source::ContentTemplates;
 use crate::judge::{JudgeManager, Spawner, ToolchainState, ToolchainStatus};
+use crate::problems::ProblemService;
 use crate::shutdown::ShutdownGate;
 use crate::toolchain;
 use crate::user::{UserService, UserSummary};
@@ -24,9 +27,11 @@ pub struct AppServices {
     /// 本进程会话 ID：前端每个请求都要原样带回（架构 §7.3）。
     pub session_id: String,
     pub storage: Arc<Storage>,
-    pub problems: Arc<BuiltinProblems>,
+    /// 只读内容包：题目、教程、测验的唯一来源（架构 §13）。
+    pub content: Arc<ContentPack>,
     pub users: Arc<UserService>,
     pub code: Arc<CodeService>,
+    pub problems: Arc<ProblemService>,
     pub judges: Arc<JudgeManager>,
     pub gate: Arc<ShutdownGate>,
     pub startup: StartupReport,
@@ -54,31 +59,39 @@ pub struct BootContext {
     pub data_dir: String,
     pub app_version: String,
     pub content_version: String,
-    pub problem_ids: Vec<String>,
     pub toolchain: ToolchainStatus,
     pub last_shutdown_clean: Option<bool>,
     pub startup_warnings: Vec<String>,
 }
 
 /// 打开数据目录并组装全部服务。
-pub async fn bootstrap(root: PathBuf, spawner: Spawner) -> Result<AppServices, OperationError> {
+pub async fn bootstrap(
+    root: PathBuf,
+    content: Arc<ContentPack>,
+    spawner: Spawner,
+) -> Result<AppServices, OperationError> {
     let storage = Arc::new(Storage::open(&OpenOptions { root: root.clone() }).await?);
-    let problems = Arc::new(BuiltinProblems::new());
-    let startup = startup_sweep(&storage, &problems).await?;
+    let startup = startup_sweep(&storage, content.as_ref()).await?;
     let session_id = uuid::Uuid::new_v4().simple().to_string();
     let gate = ShutdownGate::new();
     let users = Arc::new(UserService::new(storage.clone()));
     let code = Arc::new(CodeService::new(
         storage.clone(),
         users.clone(),
-        problems.clone(),
+        content.clone(),
         session_id.clone(),
         gate.clone(),
+    ));
+    let problems = Arc::new(ProblemService::new(
+        storage.clone(),
+        users.clone(),
+        content.clone(),
+        session_id.clone(),
     ));
     let judges = Arc::new(JudgeManager::new(
         storage.clone(),
         code.clone(),
-        problems.clone(),
+        content.clone(),
         gate.clone(),
         spawner,
     ));
@@ -86,9 +99,10 @@ pub async fn bootstrap(root: PathBuf, spawner: Spawner) -> Result<AppServices, O
         root,
         session_id,
         storage,
-        problems,
+        content,
         users,
         code,
+        problems,
         judges,
         gate,
         startup,
@@ -98,7 +112,7 @@ pub async fn bootstrap(root: PathBuf, spawner: Spawner) -> Result<AppServices, O
 /// 启动期清扫（§9.2）：读关闭标记 → 消费 `pending_cleanup` → 清空 `tmp/*` → 三条崩溃规则修复代码目录。
 async fn startup_sweep(
     storage: &Storage,
-    problems: &BuiltinProblems,
+    content: &ContentPack,
 ) -> Result<StartupReport, OperationError> {
     let last_shutdown_clean = storage.take_shutdown_marker().await?;
     let tmp_root = storage.root().join("tmp");
@@ -121,7 +135,9 @@ async fn startup_sweep(
         }
     }
     let tmp_dirs_removed = storage.sweep_tmp_dirs().await?.len();
-    let recovery = storage.recover_code_dirs(problems).await?;
+    let recovery = storage
+        .recover_code_dirs(&ContentTemplates(content))
+        .await?;
     Ok(StartupReport {
         last_shutdown_clean,
         pending_cleanup_handled: count(pending.len()),
@@ -168,8 +184,7 @@ pub async fn boot_context(
         user,
         data_dir: services.root.to_string_lossy().to_string(),
         app_version: app_version.to_string(),
-        content_version: CONTENT_VERSION.to_string(),
-        problem_ids: services.problems.ids(),
+        content_version: services.content.content_version().to_string(),
         toolchain: services.judges.toolchain_status(),
         last_shutdown_clean: services.startup.last_shutdown_clean,
         startup_warnings: services.startup.warnings.clone(),

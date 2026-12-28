@@ -49,6 +49,11 @@ interface SaveStoreState {
   /** problemId → 快照；变更时替换对象以触发订阅。 */
   snapshots: Record<string, SaveSnapshot>;
   configure(deps: SaveDeps): void;
+  /**
+   * 页面级刷盘钩子（编辑器的去抖 → 入队）：`flushAll` 先逐个调用，再等待队列清空。
+   * 返回取消注册函数；关闭握手与路由离开都依赖它把尚在去抖中的文本送进队列。
+   */
+  registerFlushHook(hook: () => void): () => void;
   bind(problemId: string, userContext: UserContext, generation: number, revision: number): void;
   /** 由 `AutosaveController.onSave` 调用；永不抛出，失败记在快照里。 */
   enqueue(problemId: string, source: string): void;
@@ -67,6 +72,7 @@ const STALE_CODES = new Set(["STALE_REVISION", "STALE_GENERATION"]);
 export const useSaveStore = create<SaveStoreState>()((set, get) => {
   let deps: SaveDeps | null = null;
   const entries = new Map<string, Entry>();
+  const flushHooks = new Set<() => void>();
 
   const publish = (problemId: string, patch: Partial<SaveSnapshot>) => {
     set((state) => {
@@ -141,6 +147,13 @@ export const useSaveStore = create<SaveStoreState>()((set, get) => {
       deps = next;
     },
 
+    registerFlushHook: (hook) => {
+      flushHooks.add(hook);
+      return () => {
+        flushHooks.delete(hook);
+      };
+    },
+
     bind: (problemId, userContext, generation, revision) => {
       const existing = entries.get(problemId);
       if (existing?.chain) {
@@ -184,6 +197,10 @@ export const useSaveStore = create<SaveStoreState>()((set, get) => {
     flush: flushEntry,
 
     flushAll: async () => {
+      // 先让各页面把去抖中的文本入队，再等待队列；顺序不能反，否则会漏掉最后的修改。
+      for (const hook of flushHooks) {
+        hook();
+      }
       let firstError: IpcError | null = null;
       for (const problemId of entries.keys()) {
         try {

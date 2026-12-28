@@ -1,0 +1,3 @@
+[
+  { "number": 1, "input": "1 2\n", "expectedStdout": "3\n" }
+]

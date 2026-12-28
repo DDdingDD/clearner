@@ -1,14 +1,20 @@
 //! 桌面层序列化契约：守护前端 `gateways/types.ts` 这份手写镜像。
 //!
 //! 这些测试固定的是 IPC 线上实际出现的 JSON 形状（camelCase、`type` 判别名、
-//! 隐藏用例不含 I/O），改 `protocol.rs` / `dto.rs` 而不同步 TS 类型会在这里先失败。
+//! 隐藏用例不含 I/O），改 `protocol.rs` / `dto.rs` / application DTO 而不同步 TS 类型会在这里先失败。
 
+use application::{
+    BootContext, CodeRow, CodeSnapshot, CompletionFilter, JudgeResult, ProblemDetail,
+    ProblemFilter, ProblemListItem, ResetCodeResult, Solution, ToolchainState, ToolchainStatus,
+};
 use clearner_desktop::dto::{CloseRequestedPayload, StartupMetrics};
+use content::{CaseSpec, Difficulty, ProblemType};
 use judge_core::protocol::{
     CaseResult, CaseStatus, JudgeEvent, JudgeMode, JudgeReport, JudgeStage, TaskStatus, TestCase,
 };
 use judge_core::{OperationError, OperationErrorCode, SystemErrorCode};
 use serde_json::{Value, json};
+use storage::SubmissionSummary;
 
 fn report() -> JudgeReport {
     JudgeReport {
@@ -197,4 +203,281 @@ fn user_context_and_operation_error_are_camel_case() {
         .with_detail(json!({ "expectedRevision": 3, "actualRevision": 2 }));
     let json = serde_json::to_value(&err).expect("序列化");
     assert_eq!(json["detail"]["expectedRevision"], 3);
+}
+
+// ------------------------------------------------------------ 阶段 1a：练习查询 / 重置 / 判题结果
+
+fn summary() -> SubmissionSummary {
+    SubmissionSummary {
+        task_id: "judge-abc".to_string(),
+        problem_id: "sum-two-numbers".to_string(),
+        content_version: "2026.12".to_string(),
+        mode: JudgeMode::Submit,
+        status: TaskStatus::Ac,
+        failed_case_number: None,
+        limit_event_at_ms: None,
+        duration_ms: 1000,
+        created_at: "2026-12-28T00:00:01Z".to_string(),
+    }
+}
+
+#[test]
+fn code_snapshot_is_the_code_triple_without_problem_summary() {
+    let json = serde_json::to_value(CodeSnapshot {
+        problem_id: "sum-two-numbers".to_string(),
+        source: "int main(void) { return 0; }\n".to_string(),
+        generation: 0,
+        revision: 0,
+    })
+    .expect("序列化");
+    assert_eq!(
+        json,
+        json!({
+            "problemId": "sum-two-numbers",
+            "source": "int main(void) { return 0; }\n",
+            "generation": 0,
+            "revision": 0,
+        })
+    );
+    // 题面不再内嵌 `ProblemSummary`：由 `get_problem` 单独取（架构 §7.4）。
+    assert!(json.get("problem").is_none());
+}
+
+#[test]
+fn boot_context_no_longer_carries_problem_ids() {
+    let context = BootContext {
+        session_id: "s1".to_string(),
+        user: None,
+        needs_profile: true,
+        data_dir: r"C:\data".to_string(),
+        app_version: "0.1.0".to_string(),
+        content_version: "2026.12".to_string(),
+        toolchain: ToolchainStatus {
+            state: ToolchainState::Checking,
+            summary: "正在检查工具链".to_string(),
+            dir: None,
+        },
+        last_shutdown_clean: None,
+        startup_warnings: Vec::new(),
+    };
+    let json = serde_json::to_value(&context).expect("序列化");
+    assert!(
+        json.get("problemIds").is_none(),
+        "练习列表改由 list_problems 给出"
+    );
+    assert_eq!(json["toolchain"]["state"], "checking");
+    assert_eq!(json["toolchain"]["dir"], Value::Null);
+    assert_eq!(json["lastShutdownClean"], Value::Null);
+    assert_eq!(json["contentVersion"], "2026.12");
+    assert_eq!(json["needsProfile"], true);
+}
+
+#[test]
+fn problem_filter_accepts_flat_camel_case_keys() {
+    let filter: ProblemFilter = serde_json::from_value(json!({
+        "unitId": "intro-c",
+        "lessonId": null,
+        "problemType": "LESSON",
+        "difficulty": "INTRO",
+        "status": "NOT_COMPLETED",
+    }))
+    .expect("反序列化");
+    assert_eq!(filter.unit_id.as_deref(), Some("intro-c"));
+    assert_eq!(filter.lesson_id, None);
+    assert_eq!(filter.problem_type, Some(ProblemType::Lesson));
+    assert_eq!(filter.difficulty, Some(Difficulty::Intro));
+    assert_eq!(filter.status, Some(CompletionFilter::NotCompleted));
+
+    let empty: ProblemFilter = serde_json::from_value(json!({})).expect("全部可选");
+    assert_eq!(empty, ProblemFilter::default());
+}
+
+#[test]
+fn problem_list_item_is_camel_case_with_screaming_enums() {
+    let item = ProblemListItem {
+        problem_id: "sum-two-numbers".to_string(),
+        title: "两数之和".to_string(),
+        unit_id: "intro-c".to_string(),
+        lesson_id: Some("input-arithmetic".to_string()),
+        problem_type: ProblemType::Lesson,
+        difficulty: Difficulty::Intro,
+        completed: true,
+        content_updated: true,
+        content_version: "2026.12".to_string(),
+    };
+    assert_eq!(
+        serde_json::to_value(&item).expect("序列化"),
+        json!({
+            "problemId": "sum-two-numbers",
+            "title": "两数之和",
+            "unitId": "intro-c",
+            "lessonId": "input-arithmetic",
+            "problemType": "LESSON",
+            "difficulty": "INTRO",
+            "completed": true,
+            "contentUpdated": true,
+            "contentVersion": "2026.12",
+        })
+    );
+
+    let comprehensive = ProblemListItem {
+        lesson_id: None,
+        problem_type: ProblemType::UnitComprehensive,
+        ..item
+    };
+    let json = serde_json::to_value(comprehensive).expect("序列化");
+    assert_eq!(json["lessonId"], Value::Null);
+    assert_eq!(json["problemType"], "UNIT_COMPREHENSIVE");
+}
+
+#[test]
+fn problem_detail_carries_public_cases_but_no_hidden_cases_or_solution() {
+    let detail = ProblemDetail {
+        problem_id: "sum-two-numbers".to_string(),
+        title: "两数之和".to_string(),
+        unit_id: "intro-c".to_string(),
+        lesson_id: Some("input-arithmetic".to_string()),
+        problem_type: ProblemType::Lesson,
+        difficulty: Difficulty::Intro,
+        statement: "读入两个整数……".to_string(),
+        template: "/* TODO */\n".to_string(),
+        hints: vec!["先用 scanf 读入".to_string()],
+        public_cases: vec![CaseSpec {
+            number: 1,
+            input: "1 2\n".to_string(),
+            expected_stdout: "3\n".to_string(),
+        }],
+        case_timeout_ms: 2000,
+        memory_limit_mib: 256,
+        content_version: "2026.12".to_string(),
+        completed: false,
+        content_updated: false,
+    };
+    let json = serde_json::to_value(&detail).expect("序列化");
+    assert_eq!(
+        json,
+        json!({
+            "problemId": "sum-two-numbers",
+            "title": "两数之和",
+            "unitId": "intro-c",
+            "lessonId": "input-arithmetic",
+            "problemType": "LESSON",
+            "difficulty": "INTRO",
+            "statement": "读入两个整数……",
+            "template": "/* TODO */\n",
+            "hints": ["先用 scanf 读入"],
+            "publicCases": [{ "number": 1, "input": "1 2\n", "expectedStdout": "3\n" }],
+            "caseTimeoutMs": 2000,
+            "memoryLimitMiB": 256,
+            "contentVersion": "2026.12",
+            "completed": false,
+            "contentUpdated": false,
+        })
+    );
+    // 隐藏用例、参考解答与解析只能经 get_solution 单独取（PRB-003、RST-008）。
+    for key in ["hiddenCases", "solution", "explanation", "tests"] {
+        assert!(json.get(key).is_none(), "ProblemDetail 不得包含 {key}");
+    }
+}
+
+#[test]
+fn solution_and_reset_result_are_camel_case() {
+    let solution = Solution {
+        problem_id: "sum-two-numbers".to_string(),
+        solution: "int main(void) { return 0; }\n".to_string(),
+        explanation: "scanf 的格式串……".to_string(),
+        content_version: "2026.12".to_string(),
+    };
+    assert_eq!(
+        serde_json::to_value(&solution).expect("序列化"),
+        json!({
+            "problemId": "sum-two-numbers",
+            "solution": "int main(void) { return 0; }\n",
+            "explanation": "scanf 的格式串……",
+            "contentVersion": "2026.12",
+        })
+    );
+
+    let reset = ResetCodeResult {
+        row: CodeRow {
+            problem_id: "sum-two-numbers".to_string(),
+            generation: 2,
+            revision: 1,
+            code_path: r"C:\data\users\u1\sum-two-numbers\main.c".to_string(),
+            content_version: "2026.12".to_string(),
+            updated_at: "2026-12-28T00:00:00Z".to_string(),
+        },
+        template: "/* TODO */\n".to_string(),
+    };
+    let json = serde_json::to_value(&reset).expect("序列化");
+    assert_eq!(json["row"]["generation"], 2);
+    assert_eq!(json["row"]["revision"], 1);
+    assert_eq!(
+        json["row"]["codePath"],
+        r"C:\data\users\u1\sum-two-numbers\main.c"
+    );
+    assert_eq!(json["template"], "/* TODO */\n");
+}
+
+#[test]
+fn submission_summary_is_camel_case_without_any_case_io() {
+    let json = serde_json::to_value(summary()).expect("序列化");
+    assert_eq!(
+        json,
+        json!({
+            "taskId": "judge-abc",
+            "problemId": "sum-two-numbers",
+            "contentVersion": "2026.12",
+            "mode": "SUBMIT",
+            "status": "AC",
+            "failedCaseNumber": null,
+            "limitEventAtMs": null,
+            "durationMs": 1000,
+            "createdAt": "2026-12-28T00:00:01Z",
+        })
+    );
+    // 摘要是任务级的（SRS 12.2）：没有用例结果、用例 I/O，也没有编译诊断。
+    for key in [
+        "caseResults",
+        "input",
+        "expected",
+        "stdout",
+        "stderr",
+        "firstDiff",
+        "compileDiagnostics",
+        "persisted",
+    ] {
+        assert!(json.get(key).is_none(), "摘要不得包含 {key}");
+    }
+}
+
+#[test]
+fn judge_result_is_full_summary_only_or_null() {
+    let full = JudgeResult {
+        task_id: "judge-abc".to_string(),
+        problem_id: "sum-two-numbers".to_string(),
+        report: Some(report()),
+        summary: Some(summary()),
+    };
+    let json = serde_json::to_value(&full).expect("序列化");
+    assert_eq!(json["taskId"], "judge-abc");
+    assert_eq!(json["problemId"], "sum-two-numbers");
+    assert_eq!(json["report"]["status"], "AC");
+    assert_eq!(json["report"]["persisted"], false);
+    assert_eq!(json["summary"]["status"], "AC");
+
+    // 较早任务只剩摘要（内存里的最近报告已被更新任务替换）。
+    let older = JudgeResult {
+        report: None,
+        ..full
+    };
+    let json = serde_json::to_value(&older).expect("序列化");
+    assert_eq!(json["report"], Value::Null);
+    assert!(json["summary"].is_object());
+
+    // 不存在或非本人：命令返回 `None` → 线上是 `null`，不是错误码。
+    assert_eq!(
+        serde_json::to_value(Option::<JudgeResult>::None).expect("序列化"),
+        Value::Null
+    );
 }

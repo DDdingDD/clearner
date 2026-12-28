@@ -6,6 +6,8 @@ use judge_core::{OperationError, OperationErrorCode};
 use serde::Serialize;
 use storage::{Storage, UserRow};
 
+use crate::code::UserContext;
+
 /// 显示名称长度上限（按字符计）。
 pub const DISPLAY_NAME_MAX_CHARS: usize = 32;
 
@@ -72,5 +74,26 @@ impl UserService {
     /// 校验 `userId` 存在；不存在视为会话失效（档案被删除等）。
     pub async fn exists(&self, user_id: &str) -> Result<bool, OperationError> {
         Ok(self.storage.get_user(user_id).await?.is_some())
+    }
+
+    /// 请求身份校验（架构 §7.3）：`sessionId` 必须是本进程的，`userId` 必须是真实档案。
+    /// 所有带 `userContext` 的服务共用这一处实现；两种失效都归 `SESSION_EXPIRED`。
+    pub async fn check_session(
+        &self,
+        ctx: &UserContext,
+        session_id: &str,
+    ) -> Result<(), OperationError> {
+        if ctx.session_id != session_id {
+            return Err(OperationError::from_code(
+                OperationErrorCode::SessionExpired,
+            ));
+        }
+        if !self.exists(&ctx.user_id).await? {
+            return Err(
+                OperationError::from_code(OperationErrorCode::SessionExpired)
+                    .with_detail(serde_json::json!({ "reason": "user-not-found" })),
+            );
+        }
+        Ok(())
     }
 }

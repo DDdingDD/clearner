@@ -1,0 +1,9 @@
+[
+  { "number": 1, "input": "60\n", "expectedStdout": "及格\n" },
+  { "number": 2, "input": "59\n", "expectedStdout": "不及格\n" },
+  { "number": 3, "input": "0\n", "expectedStdout": "不及格\n" },
+  { "number": 4, "input": "100\n", "expectedStdout": "及格\n" },
+  { "number": 5, "input": "1\n", "expectedStdout": "不及格\n" },
+  { "number": 6, "input": "99\n", "expectedStdout": "及格\n" },
+  { "number": 7, "input": "61\n", "expectedStdout": "及格\n" }
+]

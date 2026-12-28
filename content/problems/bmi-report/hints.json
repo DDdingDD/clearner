@@ -1,0 +1,5 @@
+[
+  "两个输入都是带小数的实数，用 double 保存；BMI 等于体重除以「身高乘身高」。",
+  "除法的括号别省：weight / (height * height) 与 weight / height * height 的结果并不相同。",
+  "先用 printf(\"%.2f\\n\", bmi) 输出第 1 行，再用 if (bmi < 18.5) ... else if (bmi < 25.0) ... else if (bmi < 30.0) ... else ... 输出分类。"
+]

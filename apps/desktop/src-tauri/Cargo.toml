@@ -19,6 +19,8 @@ tauri-build.workspace = true
 
 [dependencies]
 application.workspace = true
+# 只为命令参数类型（`ProblemType` / `Difficulty`）；内容包本身由 application 加载。
+content.workspace = true
 judge-core.workspace = true
 serde.workspace = true
 serde_json.workspace = true
@@ -30,6 +32,10 @@ tracing.workspace = true
 tracing-appender.workspace = true
 tracing-subscriber.workspace = true
 uuid.workspace = true
+
+[dev-dependencies]
+# 只为 DTO 测试构造 `SubmissionSummary`；桌面运行期不直接依赖存储层（架构 §6 分层）。
+storage.workspace = true
 
 [lints]
 workspace = true

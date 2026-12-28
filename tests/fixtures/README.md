@@ -98,3 +98,33 @@ cargo test -p judge-cli --test matrix                    # 同一矩阵，作为
 
 没有工具链（`.toolchain/ucrt64` 不存在且未设 `CLEARNER_TOOLCHAIN_DIR`）时 `matrix` 测试跳过；
 `selftest` 则直接报操作错误。
+
+## 内容包夹具（`content/valid-minimal`）
+
+阶段 1 起另有一类夹具：**最小合法内容包**，供 `crates/content` 与 `tools/content-lint` 的测试共用。
+它不是判题夹具，没有 `fixture.json`；结构约定见 `schemas/` 与架构 §13.1。
+
+```text
+tests/fixtures/content/valid-minimal/
+├─ manifest.json                     contentVersion = test.1，1 个大单元 u1
+├─ units/u1/unit.json                lessons = [l1]，comprehensiveProblems = [p2]，quizId = q1
+├─ lessons/l1/lesson.json            tutorialId = t1，problems = [p1]
+├─ tutorials/t1/{meta.json,index.md} 4 个锚点；3 个 ```c runnable 示例（有/无 input、有/无 expected）+ 1 个普通 ```c 块
+├─ problems/p1/                       LESSON 练习「两数之和」：题面 1 组样例、模板含 TODO、公开 1 / 隐藏 5
+├─ problems/p2/                       UNIT_COMPREHENSIVE「及格与否」：lessonId = null，题面 2 组样例、公开 2 / 隐藏 5
+└─ quizzes/q1/quiz.json               10 题 × 10 分 = 100，通过 60；单选 / 多选 / 判断混合
+```
+
+用法约定：
+
+- **非法内容包不单独入库。** 需要一个「坏包」时，把 `valid-minimal` 复制到临时目录后只改一处
+  （`crates/content/tests/content.rs` 的 `copy_fixture()`、`tools/content-lint/tests/lint.rs` 的 `copy_fixture()`），
+  期望紧跟变形方式写在一起。新增坏包场景时沿用这个模式，不要复制整棵目录改名。
+- `valid-minimal` 里的每个 JSON 都必须通过 `schemas/` 对应 Schema（`content-lint` 测试的正向断言）。
+- 仓库根目录的 `content/`（真实内容包）另由 `loads_repository_content_pack`、`repository_content_passes_*` 直接加载：
+  内容改动后这些测试与 `content-lint` 必须一起过。
+
+## Schema 反向夹具（`schema-negative/`）
+
+`content-lint` 的 ① 用 `schemas/*.json` 校验内容包；`schema-negative/` 里放的是**必须被拒绝**的文档。
+目录约定与命名规则见 `schema-negative/README.md`。

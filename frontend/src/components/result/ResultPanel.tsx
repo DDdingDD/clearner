@@ -18,6 +18,8 @@ import { caseStatusName, formatBytes, formatDuration, taskStatusName } from "../
 import { isJudgeRunning, useJudgeStore } from "../../stores/judgeStore";
 
 interface ResultPanelProps {
+  /** 当前页面的题目：只展示属于本题的报告，其它题的任务不算本页结果。 */
+  problemId: string;
   toolchainState: ToolchainState;
   toolchainSummary: string;
   onJudge: (mode: JudgeMode) => void;
@@ -109,16 +111,20 @@ function DiagnosticItem({ diagnostic, onJumpTo }: { diagnostic: CompileDiagnosti
   );
 }
 
-export function ResultPanel({ toolchainState, toolchainSummary, onJudge, onCancel, onJumpTo, notice }: ResultPanelProps) {
+export function ResultPanel({ problemId, toolchainState, toolchainSummary, onJudge, onCancel, onJumpTo, notice }: ResultPanelProps) {
   const starting = useJudgeStore((state) => state.starting);
   const taskId = useJudgeStore((state) => state.taskId);
+  const taskProblemId = useJudgeStore((state) => state.problemId);
   const phase = useJudgeStore((state) => state.phase);
   const events = useJudgeStore((state) => state.events);
-  const lastReport = useJudgeStore((state) => state.lastReport);
+  const restoredReport = useJudgeStore((state) => state.lastReport);
   const error = useJudgeStore((state) => state.error);
-  const running = isJudgeRunning({ taskId, phase });
+  // 运行中任务或上次报告属于别的题：不在本页展示（多题路由后 judgeStore 是全局的）。
+  const foreign = taskId !== null && taskProblemId !== null && taskProblemId !== problemId;
+  const lastReport = restoredReport?.problemId === problemId ? restoredReport : null;
+  const running = !foreign && isJudgeRunning({ taskId, phase });
   const ready = toolchainState === "ready";
-  const cases = lastReport?.caseResults ?? events.flatMap((event) => (event.type === "CaseFinished" ? [event.caseResult] : []));
+  const cases = lastReport?.caseResults ?? (foreign ? [] : events.flatMap((event) => (event.type === "CaseFinished" ? [event.caseResult] : [])));
 
   const stageLabel = !running
     ? null

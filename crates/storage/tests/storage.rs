@@ -1,9 +1,12 @@
-//! storage 集成测试：真实 `SQLite` 文件 + 临时目录，覆盖迁移、`PRAGMA`、原子保存与三条崩溃规则。
+//! storage 集成测试：真实 `SQLite` 文件 + 临时目录，覆盖迁移、`PRAGMA`、原子保存、三条崩溃规则、
+//! 判题摘要与模板恢复。
 
 use std::path::{Path, PathBuf};
 
+use judge_core::{JudgeMode, TaskStatus};
 use storage::{
-    CODE_FILE_NAME, OpenOptions, ProblemTemplates, RecoveryReport, Storage, StorageError,
+    CODE_FILE_NAME, Completion, NewSubmission, OpenOptions, ProblemTemplates, RecoveryReport,
+    SUBMISSIONS_KEEP, Storage, StorageError,
 };
 
 /// 两个内置题的模板源，用于恢复流程。
@@ -55,13 +58,13 @@ async fn open_applies_migrations_and_pragmas() {
     assert!(dir.path().join("clearner.db").is_file());
     assert_eq!(storage.journal_mode().await.expect("journal_mode"), "wal");
     assert!(storage.foreign_keys_enabled().await.expect("foreign_keys"));
-    assert_eq!(storage.applied_migration_count().await.expect("迁移数"), 1);
+    assert_eq!(storage.applied_migration_count().await.expect("迁移数"), 2);
 
     // 重开不应重复迁移，也不应丢数据。
     let user_id = create_user(&storage).await;
     drop(storage);
     let reopened = open(dir.path()).await;
-    assert_eq!(reopened.applied_migration_count().await.expect("迁移数"), 1);
+    assert_eq!(reopened.applied_migration_count().await.expect("迁移数"), 2);
     assert_eq!(
         reopened
             .get_user(&user_id)
@@ -449,6 +452,9 @@ async fn foreign_key_cascades_on_user_delete() {
         .save_code(&user_id, "hello-sum", "x\n", 1, 1, "2026.12")
         .await
         .expect("保存");
+    record(&storage, &user_id, "judge-1", TaskStatus::Ac, None)
+        .await
+        .expect("摘要");
     sqlx::query("DELETE FROM users WHERE user_id = ?")
         .bind(&user_id)
         .execute(storage.pool())
@@ -462,4 +468,375 @@ async fn foreign_key_cascades_on_user_delete() {
             .is_none()
     );
     assert_eq!(storage.list_progress_rows().await.expect("列表").len(), 0);
+    assert!(
+        storage
+            .get_submission(&user_id, "judge-1")
+            .await
+            .expect("查摘要")
+            .is_none(),
+        "摘要随用户级联删除"
+    );
+}
+
+// ---------------------------------------------------------------- 摘要与完成事实
+
+/// 写一条摘要的测试辅助：固定 RUN 模式、无失败用例。
+async fn record(
+    storage: &Storage,
+    user_id: &str,
+    task_id: &str,
+    status: TaskStatus,
+    completion: Option<&Completion>,
+) -> Result<storage::SubmissionSummary, StorageError> {
+    storage
+        .record_submission(
+            user_id,
+            &NewSubmission {
+                task_id: task_id.to_string(),
+                problem_id: "hello-sum".to_string(),
+                content_version: "2026.12".to_string(),
+                mode: JudgeMode::Submit,
+                status,
+                failed_case_number: None,
+                limit_event_at_ms: None,
+                duration_ms: 42,
+            },
+            completion,
+        )
+        .await
+}
+
+#[tokio::test]
+async fn migration_0002_keeps_rows_created_under_0001() {
+    use std::borrow::Cow;
+
+    let dir = tempfile::tempdir().expect("临时目录");
+    // 只应用 0001 建库并写入一行旧数据，再用 Storage::open 触发 0002。
+    let options = sqlx::sqlite::SqliteConnectOptions::new()
+        .filename(dir.path().join("clearner.db"))
+        .create_if_missing(true)
+        .foreign_keys(true);
+    let pool = sqlx::sqlite::SqlitePoolOptions::new()
+        .connect_with(options)
+        .await
+        .expect("裸连接");
+    let mut migrator = sqlx::migrate!("./migrations");
+    let first_only: Vec<sqlx::migrate::Migration> = migrator
+        .migrations
+        .iter()
+        .filter(|migration| migration.version == 1)
+        .cloned()
+        .collect();
+    assert_eq!(first_only.len(), 1);
+    migrator.migrations = Cow::Owned(first_only);
+    migrator.run(&pool).await.expect("只应用 0001");
+    sqlx::query(
+        "INSERT INTO users (user_id, display_name, created_at, updated_at) VALUES ('u1', '旧用户', 't', 't')",
+    )
+    .execute(&pool)
+    .await
+    .expect("旧用户");
+    sqlx::query(
+        "INSERT INTO problem_progress \
+         (user_id, problem_id, code_path, generation, revision, content_version, updated_at) \
+         VALUES ('u1', 'hello-sum', 'x', 1, 5, '2026.11', 't')",
+    )
+    .execute(&pool)
+    .await
+    .expect("旧进度行");
+    pool.close().await;
+
+    let storage = open(dir.path()).await;
+    assert_eq!(storage.applied_migration_count().await.expect("迁移数"), 2);
+    let row = storage
+        .load_code_row("u1", "hello-sum")
+        .await
+        .expect("查行")
+        .expect("旧行仍在");
+    assert_eq!(
+        (row.generation, row.revision, row.content_version.as_str()),
+        (1, 5, "2026.11")
+    );
+    let progress = storage.list_progress_rows().await.expect("列表");
+    assert_eq!(progress.len(), 1);
+    assert_eq!(progress[0].completed_at, None, "旧行的完成事实为空");
+    assert_eq!(progress[0].last_task_id, None);
+}
+
+#[tokio::test]
+async fn submission_summary_round_trip_and_prune_to_keep_20() {
+    let dir = tempfile::tempdir().expect("临时目录");
+    let storage = open(dir.path()).await;
+    let user_id = create_user(&storage).await;
+    storage
+        .save_code(&user_id, "hello-sum", "x\n", 1, 1, "2026.12")
+        .await
+        .expect("保存");
+
+    // 第 21 条触发裁剪：只剩最近 20 条，最早的 judge-1 被删。
+    for index in 1..=(SUBMISSIONS_KEEP + 1) {
+        let status = if index % 2 == 0 {
+            TaskStatus::Ac
+        } else {
+            TaskStatus::Wa
+        };
+        record(&storage, &user_id, &format!("judge-{index}"), status, None)
+            .await
+            .expect("写摘要");
+    }
+    let listed = storage
+        .list_submissions(&user_id, "hello-sum")
+        .await
+        .expect("列表");
+    assert_eq!(usize::try_from(SUBMISSIONS_KEEP).ok(), Some(listed.len()));
+    assert_eq!(listed[0].task_id, "judge-21", "最新在前");
+    assert_eq!(listed[0].status, TaskStatus::Wa);
+    assert_eq!(listed[0].mode, JudgeMode::Submit);
+    assert_eq!(listed[0].duration_ms, 42);
+    assert!(
+        listed
+            .iter()
+            .all(|s| s.problem_id == "hello-sum" && s.content_version == "2026.12")
+    );
+    assert!(
+        storage
+            .get_submission(&user_id, "judge-1")
+            .await
+            .expect("查摘要")
+            .is_none(),
+        "最早一条已被裁剪"
+    );
+    assert!(
+        storage
+            .get_submission(&user_id, "judge-21")
+            .await
+            .expect("查摘要")
+            .is_some()
+    );
+
+    // 行的 last_task_id 跟随最后一次摘要。
+    let row = storage
+        .load_code_row(&user_id, "hello-sum")
+        .await
+        .expect("查行")
+        .expect("有行");
+    assert_eq!(row.revision, 1, "摘要不影响 revision");
+
+    // 同一 task_id 重放：幂等，不新增也不报错。
+    record(&storage, &user_id, "judge-21", TaskStatus::Wa, None)
+        .await
+        .expect("重放");
+    assert_eq!(
+        storage
+            .list_submissions(&user_id, "hello-sum")
+            .await
+            .expect("列表")
+            .len(),
+        usize::try_from(SUBMISSIONS_KEEP).expect("usize")
+    );
+
+    // 其他用户看不到。
+    let other = create_user(&storage).await;
+    assert!(
+        storage
+            .list_submissions(&other, "hello-sum")
+            .await
+            .expect("列表")
+            .is_empty()
+    );
+}
+
+#[tokio::test]
+async fn completion_is_written_once_per_content_version() {
+    let dir = tempfile::tempdir().expect("临时目录");
+    let storage = open(dir.path()).await;
+    let user_id = create_user(&storage).await;
+    storage
+        .save_code(&user_id, "hello-sum", "x\n", 1, 1, "2026.12")
+        .await
+        .expect("保存");
+
+    // 非 AC 不带完成事实。
+    record(
+        &storage,
+        &user_id,
+        "judge-run",
+        TaskStatus::PublicPassed,
+        None,
+    )
+    .await
+    .expect("RUN 摘要");
+    assert_eq!(progress(&storage, &user_id).await.completed_at, None);
+
+    let completion = Completion {
+        completed_at: "2026-12-28T10:00:00Z".to_string(),
+        content_version: "2026.12".to_string(),
+    };
+    record(
+        &storage,
+        &user_id,
+        "judge-ac",
+        TaskStatus::Ac,
+        Some(&completion),
+    )
+    .await
+    .expect("AC 摘要");
+    let row = progress(&storage, &user_id).await;
+    assert_eq!(row.completed_at.as_deref(), Some("2026-12-28T10:00:00Z"));
+    assert_eq!(row.completed_content_version.as_deref(), Some("2026.12"));
+    assert_eq!(row.last_task_id.as_deref(), Some("judge-ac"));
+
+    // 同版本重复 AC：completed_at 不刷新，只推进 last_task_id。
+    let again = Completion {
+        completed_at: "2026-12-29T10:00:00Z".to_string(),
+        content_version: "2026.12".to_string(),
+    };
+    record(
+        &storage,
+        &user_id,
+        "judge-ac-2",
+        TaskStatus::Ac,
+        Some(&again),
+    )
+    .await
+    .expect("再次 AC");
+    let row = progress(&storage, &user_id).await;
+    assert_eq!(row.completed_at.as_deref(), Some("2026-12-28T10:00:00Z"));
+    assert_eq!(row.last_task_id.as_deref(), Some("judge-ac-2"));
+
+    // 内容版本变化后再次 AC：完成事实指向新版本。
+    let upgraded = Completion {
+        completed_at: "2026-12-30T10:00:00Z".to_string(),
+        content_version: "2026.13".to_string(),
+    };
+    record(
+        &storage,
+        &user_id,
+        "judge-ac-3",
+        TaskStatus::Ac,
+        Some(&upgraded),
+    )
+    .await
+    .expect("新版本 AC");
+    let row = progress(&storage, &user_id).await;
+    assert_eq!(row.completed_at.as_deref(), Some("2026-12-30T10:00:00Z"));
+    assert_eq!(row.completed_content_version.as_deref(), Some("2026.13"));
+}
+
+async fn progress(storage: &Storage, user_id: &str) -> storage::ProgressRow {
+    storage
+        .list_progress_rows()
+        .await
+        .expect("列表")
+        .into_iter()
+        .find(|row| row.user_id == user_id && row.problem_id == "hello-sum")
+        .expect("进度行")
+}
+
+#[tokio::test]
+async fn reset_code_bumps_generation_and_restarts_revision() {
+    let dir = tempfile::tempdir().expect("临时目录");
+    let storage = open(dir.path()).await;
+    let user_id = create_user(&storage).await;
+    let template = "// template\nint main(void) { return 0; }\n";
+    let completion = Completion {
+        completed_at: "2026-12-28T10:00:00Z".to_string(),
+        content_version: "2026.12".to_string(),
+    };
+
+    // 从未保存过的题：重置等于落下模板行（generation=1、revision=1）。
+    let fresh = storage
+        .reset_code(&user_id, "hello-sum", template, 1, "2026.12")
+        .await
+        .expect("首次重置");
+    assert_eq!((fresh.generation, fresh.revision), (1, 1));
+    assert_eq!(
+        std::fs::read_to_string(storage.code_path(&user_id, "hello-sum")).expect("读 main.c"),
+        template
+    );
+
+    storage
+        .save_code(&user_id, "hello-sum", "mine\n", 1, 2, "2026.12")
+        .await
+        .expect("rev2");
+    record(
+        &storage,
+        &user_id,
+        "judge-ac",
+        TaskStatus::Ac,
+        Some(&completion),
+    )
+    .await
+    .expect("AC");
+
+    // 用错误的 generation 重置：拒绝，文件不变。
+    let stale = storage
+        .reset_code(&user_id, "hello-sum", template, 7, "2026.12")
+        .await
+        .expect_err("应拒绝");
+    assert!(
+        matches!(
+            stale,
+            StorageError::StaleGeneration {
+                current: 1,
+                requested: 7
+            }
+        ),
+        "得到 {stale:?}"
+    );
+    assert_eq!(
+        std::fs::read_to_string(storage.code_path(&user_id, "hello-sum")).expect("读 main.c"),
+        "mine\n"
+    );
+
+    let reset = storage
+        .reset_code(&user_id, "hello-sum", template, 1, "2026.12")
+        .await
+        .expect("重置");
+    assert_eq!((reset.generation, reset.revision), (2, 1));
+    assert_eq!(
+        std::fs::read_to_string(storage.code_path(&user_id, "hello-sum")).expect("读 main.c"),
+        template
+    );
+    assert_eq!(
+        list_dir(
+            storage
+                .code_path(&user_id, "hello-sum")
+                .parent()
+                .expect("父目录")
+        ),
+        vec![CODE_FILE_NAME.to_string()],
+        "不留临时文件"
+    );
+
+    // 完成事实不受重置影响（RST-008）。
+    let row = progress(&storage, &user_id).await;
+    assert_eq!(row.completed_at.as_deref(), Some("2026-12-28T10:00:00Z"));
+
+    // 重置前入队的旧 generation 保存：STALE_GENERATION，不覆盖模板。
+    let queued_before_reset = storage
+        .save_code(&user_id, "hello-sum", "old\n", 1, 3, "2026.12")
+        .await
+        .expect_err("旧保存应拒绝");
+    assert!(
+        matches!(
+            queued_before_reset,
+            StorageError::StaleGeneration {
+                current: 2,
+                requested: 1
+            }
+        ),
+        "得到 {queued_before_reset:?}"
+    );
+    assert_eq!(
+        std::fs::read_to_string(storage.code_path(&user_id, "hello-sum")).expect("读 main.c"),
+        template
+    );
+
+    // 新 generation 下从 revision 2 继续保存。
+    let after = storage
+        .save_code(&user_id, "hello-sum", "new\n", 2, 2, "2026.12")
+        .await
+        .expect("重置后保存");
+    assert_eq!((after.generation, after.revision), (2, 2));
 }

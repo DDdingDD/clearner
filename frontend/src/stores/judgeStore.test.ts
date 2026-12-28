@@ -31,7 +31,7 @@ function report(taskId: string): JudgeReport {
     protocolVersion: 1,
     taskId,
     userId: "u1",
-    problemId: "hello-sum",
+    problemId: "sum-two-numbers",
     contentVersion: "2026.12",
     mode: "RUN",
     status: "PUBLIC_PASSED",
@@ -56,7 +56,7 @@ function result(taskId: string): StartJudgeResult {
     taskId,
     mode: "RUN",
     code: {
-      problemId: "hello-sum",
+      problemId: "sum-two-numbers",
       generation: 1,
       revision: 1,
       codePath: "C:/data/main.c",
@@ -82,7 +82,7 @@ describe("judgeStore", () => {
     configure();
     const store = useJudgeStore.getState();
     await store.start(CTX, "RUN", {
-      problemId: "hello-sum",
+      problemId: "sum-two-numbers",
       source: "int main(){}",
       generation: 1,
       revision: 0,
@@ -125,7 +125,7 @@ describe("judgeStore", () => {
   it("终态以 JudgeFinished.finalReport 为准，之后视为未运行", async () => {
     configure();
     await useJudgeStore.getState().start(CTX, "RUN", {
-      problemId: "hello-sum",
+      problemId: "sum-two-numbers",
       source: "int main(){}",
       generation: 1,
       revision: 0,
@@ -153,7 +153,7 @@ describe("judgeStore", () => {
   it("start 失败（TASK_IN_PROGRESS）时记录错误并保留当前任务", async () => {
     configure();
     await useJudgeStore.getState().start(CTX, "RUN", {
-      problemId: "hello-sum",
+      problemId: "sum-two-numbers",
       source: "int main(){}",
       generation: 1,
       revision: 0,
@@ -170,7 +170,7 @@ describe("judgeStore", () => {
       }),
     );
     const outcome = await useJudgeStore.getState().start(CTX, "SUBMIT", {
-      problemId: "hello-sum",
+      problemId: "sum-two-numbers",
       source: "int main(){}",
       generation: 1,
       revision: 0,
@@ -189,7 +189,7 @@ describe("judgeStore", () => {
     expect(outcome).toBe("notRunning");
 
     await store.start(CTX, "RUN", {
-      problemId: "hello-sum",
+      problemId: "sum-two-numbers",
       source: "int main(){}",
       generation: 1,
       revision: 0,

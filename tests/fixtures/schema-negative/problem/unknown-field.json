@@ -1,0 +1,9 @@
+{
+  "problemId": "p1",
+  "title": "t",
+  "unitId": "u1",
+  "lessonId": "l1",
+  "problemType": "LESSON",
+  "difficulty": "INTRO",
+  "timeLimitMs": 1000
+}

@@ -1,0 +1,18 @@
+{
+  "quizId": "q1",
+  "unitId": "u1",
+  "title": "t",
+  "instructions": "i",
+  "totalScore": 10,
+  "passingScore": 6,
+  "questions": [
+    {
+      "questionId": "q01",
+      "kind": "TRUE_FALSE",
+      "text": "题干",
+      "options": [{ "id": "T", "text": "正确" }, { "id": "F", "text": "错误" }],
+      "points": 10,
+      "correct": ["T"]
+    }
+  ]
+}

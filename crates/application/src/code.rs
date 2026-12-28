@@ -1,17 +1,17 @@
-//! 代码保存与加载（架构 §7.3、§9.4、§12.3）。
+//! 代码保存、加载与重置（架构 §7.3、§9.4、§12.3）。
 //!
-//! 每个 `(userId, problemId)` 一把异步临界区：保存 / 判题前保存在临界区内做
+//! 每个 `(userId, problemId)` 一把异步临界区：保存 / 判题前保存 / 重置在临界区内做
 //! sessionId → generation → revision 校验并写盘，串行化同一题的所有写入。
 //! 陈旧写一律拒绝（`STALE_GENERATION` / `STALE_REVISION`），文件保持最后一次成功保存的内容。
 
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 
+use content::ContentPack;
 use judge_core::{OperationError, OperationErrorCode, ResourceLimits};
 use serde::{Deserialize, Serialize};
 use storage::{CodeRow, Storage};
 
-use crate::builtin_problem::{BuiltinProblems, CONTENT_VERSION, ProblemSummary};
 use crate::shutdown::ShutdownGate;
 use crate::user::UserService;
 
@@ -35,14 +35,22 @@ pub struct SaveCodeRequest {
     pub revision: i64,
 }
 
-/// `load_code` 的返回：题面 + 源码 + 版本三元组。
+/// `load_code` 的返回：源码 + 版本三元组。题面与用例走 `get_problem`（架构 §7.4）。
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct CodeSnapshot {
-    pub problem: ProblemSummary,
+    pub problem_id: String,
     pub source: String,
     pub generation: i64,
     pub revision: i64,
+}
+
+/// `reset_code` 的返回：推进后的行 + 模板全文，前端据此重新绑定编辑器（RST-007）。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ResetCodeResult {
+    pub row: CodeRow,
+    pub template: String,
 }
 
 type ProblemLock = Arc<tokio::sync::Mutex<()>>;
@@ -51,7 +59,7 @@ type ProblemLock = Arc<tokio::sync::Mutex<()>>;
 pub struct CodeService {
     storage: Arc<Storage>,
     users: Arc<UserService>,
-    problems: Arc<BuiltinProblems>,
+    content: Arc<ContentPack>,
     session_id: String,
     gate: Arc<ShutdownGate>,
     locks: Arc<Mutex<HashMap<(String, String), ProblemLock>>>,
@@ -61,14 +69,14 @@ impl CodeService {
     pub fn new(
         storage: Arc<Storage>,
         users: Arc<UserService>,
-        problems: Arc<BuiltinProblems>,
+        content: Arc<ContentPack>,
         session_id: String,
         gate: Arc<ShutdownGate>,
     ) -> Self {
         Self {
             storage,
             users,
-            problems,
+            content,
             session_id,
             gate,
             locks: Arc::new(Mutex::new(HashMap::new())),
@@ -81,17 +89,17 @@ impl CodeService {
 
     /// 只校验身份（判题管理器在进入单任务临界区之前调用）。
     pub async fn check_session(&self, ctx: &UserContext) -> Result<(), OperationError> {
-        self.check_context(ctx).await
+        self.users.check_session(ctx, &self.session_id).await
     }
 
-    /// 读题面与源码；没有行也没有文件时返回模板（generation=1、revision=0）。
+    /// 读源码；没有行也没有文件时返回模板（generation=1、revision=0）。
     pub async fn load(
         &self,
         ctx: &UserContext,
         problem_id: &str,
     ) -> Result<CodeSnapshot, OperationError> {
-        self.check_context(ctx).await?;
-        let Some(problem) = self.problems.get(problem_id) else {
+        self.check_session(ctx).await?;
+        let Some(problem) = self.content.problem(problem_id) else {
             return Err(content_not_found(problem_id));
         };
         let lock = self.lock_for(&ctx.user_id, problem_id);
@@ -107,7 +115,7 @@ impl CodeService {
             },
         };
         Ok(CodeSnapshot {
-            problem: problem.summary(),
+            problem_id: problem_id.to_string(),
             source,
             generation,
             revision,
@@ -121,8 +129,8 @@ impl CodeService {
         req: &SaveCodeRequest,
     ) -> Result<CodeRow, OperationError> {
         self.gate.check()?;
-        self.check_context(ctx).await?;
-        if self.problems.get(&req.problem_id).is_none() {
+        self.check_session(ctx).await?;
+        if self.content.problem(&req.problem_id).is_none() {
             return Err(content_not_found(&req.problem_id));
         }
         let limit = ResourceLimits::default().source_save_limit_bytes;
@@ -171,26 +179,42 @@ impl CodeService {
                 &req.source,
                 req.generation,
                 next_revision,
-                CONTENT_VERSION,
+                self.content.content_version(),
             )
             .await
             .map_err(Into::into)
     }
 
-    /// sessionId 与档案都得有效。
-    async fn check_context(&self, ctx: &UserContext) -> Result<(), OperationError> {
-        if ctx.session_id != self.session_id {
-            return Err(OperationError::from_code(
-                OperationErrorCode::SessionExpired,
-            ));
-        }
-        if !self.users.exists(&ctx.user_id).await? {
-            return Err(
-                OperationError::from_code(OperationErrorCode::SessionExpired)
-                    .with_detail(serde_json::json!({ "reason": "user-not-found" })),
-            );
-        }
-        Ok(())
+    /// 恢复模板（RST-007、SAV-005）：与保存共用临界区；只接受前端当前看到的 generation，
+    /// 成功后 generation + 1、revision 归 1，旧页面的保存 / 判题随即得到 `STALE_GENERATION`。
+    /// 不触碰完成状态。
+    pub async fn reset(
+        &self,
+        ctx: &UserContext,
+        problem_id: &str,
+        generation: i64,
+    ) -> Result<ResetCodeResult, OperationError> {
+        self.gate.check()?;
+        self.check_session(ctx).await?;
+        let Some(problem) = self.content.problem(problem_id) else {
+            return Err(content_not_found(problem_id));
+        };
+        let lock = self.lock_for(&ctx.user_id, problem_id);
+        let _guard = lock.lock().await;
+        let row = self
+            .storage
+            .reset_code(
+                &ctx.user_id,
+                problem_id,
+                &problem.template,
+                generation,
+                self.content.content_version(),
+            )
+            .await?;
+        Ok(ResetCodeResult {
+            row,
+            template: problem.template.clone(),
+        })
     }
 
     fn lock_for(&self, user_id: &str, problem_id: &str) -> ProblemLock {

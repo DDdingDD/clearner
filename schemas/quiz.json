@@ -1,0 +1,80 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://clearner.dev/schemas/quiz.json",
+  "title": "content/quizzes/<quizId>/quiz.json",
+  "description": "单元测验。字段与 content::models::QuizMeta / Question / QuizOption 逐条对齐。题数、分值、答案与选项的配对属于 content-lint coverage 与 content::validate，不写进 Schema。",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["quizId", "unitId", "title", "instructions", "totalScore", "passingScore", "questions"],
+  "properties": {
+    "quizId": { "$ref": "#/$defs/id" },
+    "unitId": { "$ref": "#/$defs/id" },
+    "title": { "$ref": "#/$defs/nonEmptyString" },
+    "instructions": { "$ref": "#/$defs/nonEmptyString" },
+    "totalScore": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "应等于各题分值之和。"
+    },
+    "passingScore": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "须满足 0 < passingScore ≤ totalScore。"
+    },
+    "questions": {
+      "type": "array",
+      "minItems": 1,
+      "items": { "$ref": "#/$defs/question" }
+    }
+  },
+  "$defs": {
+    "id": { "type": "string", "pattern": "^[a-z0-9][a-z0-9-]{0,63}$" },
+    "nonEmptyString": { "type": "string", "pattern": "[^\\s]" },
+    "question": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["questionId", "kind", "text", "options", "points", "correct", "explanation"],
+      "properties": {
+        "questionId": { "$ref": "#/$defs/id" },
+        "kind": {
+          "type": "string",
+          "enum": ["SINGLE_CHOICE", "MULTIPLE_CHOICE", "TRUE_FALSE"],
+          "description": "题型（SRS 8.6）。"
+        },
+        "text": {
+          "$ref": "#/$defs/nonEmptyString",
+          "description": "题干，Markdown 行内代码与围栏代码块。"
+        },
+        "options": {
+          "type": "array",
+          "minItems": 2,
+          "items": { "$ref": "#/$defs/option" }
+        },
+        "points": { "type": "integer", "minimum": 1 },
+        "correct": {
+          "type": "array",
+          "minItems": 1,
+          "items": { "type": "string", "minLength": 1 },
+          "description": "正确选项 ID；单选 / 判断恰好一个，多选至少两个。"
+        },
+        "explanation": {
+          "$ref": "#/$defs/nonEmptyString",
+          "description": "提交后才展示的解析（QUIZ-003）。"
+        }
+      }
+    },
+    "option": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "text"],
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[A-Z]$",
+          "description": "选项 ID：单选 / 多选用 A、B、C……，判断题固定 T / F。"
+        },
+        "text": { "$ref": "#/$defs/nonEmptyString" }
+      }
+    }
+  }
+}

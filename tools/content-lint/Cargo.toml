@@ -1,0 +1,32 @@
+[package]
+name = "content-lint"
+description = "内容包校验工具：coverage / release 两个 profile（架构 §13.2；SRS 14.2 / NFR-MNT-007）"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[lib]
+name = "content_lint"
+path = "src/lib.rs"
+
+[[bin]]
+name = "content-lint"
+path = "src/main.rs"
+
+[dependencies]
+anyhow.workspace = true
+clap.workspace = true
+content.workspace = true
+judge-core.workspace = true
+# 只复用 toolchain 定位 / JudgeService 构造与用例映射（架构 §6：不做第三份拷贝）。
+application.workspace = true
+jsonschema.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+tempfile.workspace = true
+tokio.workspace = true
+tokio-util.workspace = true
+
+[lints]
+workspace = true

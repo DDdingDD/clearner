@@ -1,0 +1,57 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://clearner.dev/schemas/problem.json",
+  "title": "content/problems/<problemId>/problem.json",
+  "description": "练习元数据。字段与 content::models::ProblemMeta 逐条对齐。同目录的 hints.json 与 tests/public.json、tests/hidden.json 不是独立文档类型，分别对应本文件的 $defs.hints 与 $defs.caseSet（content-lint 以 $defs 子模式校验它们）。",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["problemId", "title", "unitId", "lessonId", "problemType", "difficulty"],
+  "properties": {
+    "problemId": { "$ref": "#/$defs/id" },
+    "title": { "$ref": "#/$defs/nonEmptyString" },
+    "unitId": { "$ref": "#/$defs/id" },
+    "lessonId": {
+      "oneOf": [{ "$ref": "#/$defs/id" }, { "type": "null" }],
+      "description": "LESSON 练习所属小单元；UNIT_COMPREHENSIVE 必须为 null（类型与 lessonId 的配对由语义校验检查）。"
+    },
+    "problemType": {
+      "type": "string",
+      "enum": ["LESSON", "UNIT_COMPREHENSIVE"],
+      "description": "练习类型（SRS 8.5）。"
+    },
+    "difficulty": {
+      "type": "string",
+      "enum": ["INTRO", "BASIC"],
+      "description": "难度（SRS 8.1）。"
+    }
+  },
+  "$defs": {
+    "id": { "type": "string", "pattern": "^[a-z0-9][a-z0-9-]{0,63}$" },
+    "nonEmptyString": { "type": "string", "pattern": "[^\\s]" },
+    "case": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["number", "input", "expectedStdout"],
+      "properties": {
+        "number": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "从 1 连续编号（连续性由语义校验检查）。"
+        },
+        "input": { "type": "string", "description": "喂给 stdin 的原文，含换行。" },
+        "expectedStdout": { "type": "string", "description": "期望 stdout；比较前按 SRS 7.5 规范化。" }
+      }
+    },
+    "caseSet": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/case" },
+      "description": "tests/public.json 或 tests/hidden.json。公开 1–2、隐藏 5–8 的数量策略属于 content-lint coverage，不写进 Schema。"
+    },
+    "hints": {
+      "type": "array",
+      "minItems": 1,
+      "items": { "$ref": "#/$defs/nonEmptyString" },
+      "description": "hints.json：逐级展开的提示，至少一条。"
+    }
+  }
+}

@@ -6,7 +6,8 @@
 //! 模块一览：
 //! - [`sqlite`]：连接、`PRAGMA`（WAL / NORMAL / 外键 / `busy_timeout`）与 `sqlx::migrate!`；
 //! - [`users`] / [`settings`]：用户档案与应用级白名单设置；
-//! - [`code_files`]：`problem_progress` 行 + `users/<uid>/code/<pid>/main.c` 的原子保存（§12.3）；
+//! - [`code_files`]：`problem_progress` 行 + `users/<uid>/code/<pid>/main.c` 的原子保存与模板恢复（§12.3）；
+//! - [`submissions`]：任务级判题摘要（每题保留 20 条）与 SUBMIT + AC 完成事实；
 //! - [`recovery`]：启动期清扫 `tmp/`、消费 `pending_cleanup`、按三条崩溃规则修复代码目录；
 //! - [`error`]：`StorageError` 及其到 `OperationError` 的映射。
 
@@ -15,10 +16,12 @@ pub mod error;
 pub mod recovery;
 pub mod settings;
 pub mod sqlite;
+pub mod submissions;
 pub mod users;
 
 pub use code_files::{CODE_FILE_NAME, CodeRow, ProgressRow, StoredCode};
 pub use error::StorageError;
 pub use recovery::{PendingCleanupRow, ProblemTemplates, RecoveryReport, UNKNOWN_CONTENT_VERSION};
 pub use sqlite::{OpenOptions, Storage};
+pub use submissions::{Completion, NewSubmission, SUBMISSIONS_KEEP, SubmissionSummary};
 pub use users::UserRow;

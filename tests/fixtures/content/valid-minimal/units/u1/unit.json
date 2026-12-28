@@ -1,0 +1,8 @@
+{
+  "unitId": "u1",
+  "title": "夹具大单元",
+  "summary": "content-lint 与 content 集成测试共用的最小合法内容包。",
+  "lessons": ["l1"],
+  "comprehensiveProblems": ["p2"],
+  "quizId": "q1"
+}

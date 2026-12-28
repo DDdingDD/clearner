@@ -1,10 +1,15 @@
-//! 判题任务管理器（架构 §9.2 Task Manager、§8.2 判题链路）。
+//! 判题任务管理器（架构 §9.2 Task Manager、§8.2 判题链路、§12.2 摘要落库）。
 //!
 //! 全局单任务：`Idle → Active → Idle`。取消进入 `Cancelling` 并起 `CANCEL_GRACE` 看门狗；
 //! 超时则以 `SYSTEM_ERROR{CLEANUP_TIMEOUT}` 合成收尾、把任务目录登记到 `pending_cleanup`
 //! （§9.2 规则 12）。任务总墙钟 60 s 由 `JudgeService::run` 内部保证，这里不重复实现。
 //!
 //! 判题前保存走 [`CodeService::save`]：同一题的保存与判题共用 `(userId, problemId)` 临界区。
+//!
+//! 两个终态收口（[`JudgeManager::finish`] / [`JudgeManager::force_finish`]）都先把任务级摘要
+//! 写进 `submission_summaries`，再下发 `JudgeFinished`：`judge-core` 在 `run` 末尾自己发出的
+//! `JudgeFinished` 被 [`TapSink`] 扣下，收口时按真实落库结果置 `persisted` 后用原序号转发
+//! （架构 §8.3：`persisted=false` 时前端照常展示结果并提示「本次结果未能写入历史」）。
 
 use std::future::Future;
 use std::path::Path;
@@ -13,6 +18,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
+use content::ContentPack;
 use judge_core::protocol::{
     CaseResult, JudgeEvent, JudgeMode, JudgeReport, JudgeRequest, JudgeStage, PROTOCOL_VERSION,
     TaskStatus,
@@ -20,14 +26,17 @@ use judge_core::protocol::{
 use judge_core::service::{EventSink, JudgeService};
 use judge_core::{OperationError, OperationErrorCode, ResourceLimits, SystemErrorCode};
 use serde::{Deserialize, Serialize};
-use storage::{CodeRow, Storage};
+use storage::{CodeRow, Completion, NewSubmission, Storage, SubmissionSummary};
 use tokio_util::sync::CancellationToken;
 
-use crate::builtin_problem::{BuiltinProblems, CONTENT_VERSION, MEMORY_LIMIT_BYTES};
 use crate::clock::now_rfc3339;
 use crate::code::{CodeService, SaveCodeRequest, UserContext};
+use crate::content_source;
 use crate::shutdown::{CANCEL_GRACE, ShutdownGate, ShutdownReport};
 use crate::toolchain;
+
+/// 桌面端注入的内存上限（SRS 7.7：256 MiB）。
+pub const MEMORY_LIMIT_BYTES: u64 = 256 << 20;
 
 /// 判题任务的异步体；由 [`Spawner`] 派发。桌面层注入 `tauri::async_runtime::spawn`。
 pub type TaskFuture = Pin<Box<dyn Future<Output = ()> + Send>>;
@@ -74,8 +83,19 @@ pub struct ActiveTask {
 #[serde(rename_all = "camelCase")]
 pub struct CurrentJudge {
     pub task: Option<ActiveTask>,
-    /// 上一任务的报告（仅 `Idle` 时可见）；0(b) 只存内存，不落 `submission_summaries`。
+    /// 上一任务的报告（仅 `Idle` 时可见）；完整报告只在内存，摘要已在收口时落库。
     pub last_report: Option<JudgeReport>,
+}
+
+/// `get_judge_result` 的返回（架构 §8.1）：本进程内最近一次任务给完整报告，
+/// 较早任务只有持久化摘要；活动中的任务两者皆空（结果尚未产生）。
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct JudgeResult {
+    pub task_id: String,
+    pub problem_id: String,
+    pub report: Option<JudgeReport>,
+    pub summary: Option<SubmissionSummary>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
@@ -169,11 +189,13 @@ impl State {
     }
 }
 
-/// 拦截事件维护 `phase` 与 `last_sequence`，其余原样转发给上层 sink。
+/// 拦截事件维护 `phase` 与 `last_sequence`；`JudgeFinished` 扣下等收口转发，其余原样转发。
 struct TapSink {
     inner: Arc<dyn EventSink>,
     phase: Arc<Mutex<TaskPhase>>,
     last_sequence: Arc<AtomicU64>,
+    /// `judge-core` 发出的 `JudgeFinished`；由 `finish` 取走并以最终报告重新发出。
+    finished: Arc<Mutex<Option<JudgeEvent>>>,
 }
 
 impl EventSink for TapSink {
@@ -196,6 +218,15 @@ impl EventSink for TapSink {
             tracing::debug!(task_id = %task_id, ?stage, "判题阶段");
         }
         self.last_sequence.store(event.sequence(), Ordering::SeqCst);
+        if let JudgeEvent::JudgeFinished { final_report, .. } = event {
+            tracing::debug!(
+                task_id = %final_report.task_id,
+                status = ?final_report.status,
+                "JudgeFinished 已扣下，等待摘要落库后转发"
+            );
+            *self.finished.lock().expect("finished 锁被毒化") = Some(event.clone());
+            return;
+        }
         self.inner.emit(event);
     }
 }
@@ -203,7 +234,7 @@ impl EventSink for TapSink {
 pub struct JudgeManager {
     storage: Arc<Storage>,
     code: Arc<CodeService>,
-    problems: Arc<BuiltinProblems>,
+    content: Arc<ContentPack>,
     gate: Arc<ShutdownGate>,
     spawner: Spawner,
     toolchain: Mutex<ToolchainStatus>,
@@ -215,14 +246,14 @@ impl JudgeManager {
     pub fn new(
         storage: Arc<Storage>,
         code: Arc<CodeService>,
-        problems: Arc<BuiltinProblems>,
+        content: Arc<ContentPack>,
         gate: Arc<ShutdownGate>,
         spawner: Spawner,
     ) -> Self {
         Self {
             storage,
             code,
-            problems,
+            content,
             gate,
             spawner,
             toolchain: Mutex::new(ToolchainStatus {
@@ -293,7 +324,7 @@ impl JudgeManager {
             generation,
             revision,
         } = req;
-        let Some(problem) = self.problems.get(&problem_id) else {
+        let Some(problem) = self.content.problem(&problem_id) else {
             return Err(
                 OperationError::from_code(OperationErrorCode::ContentNotFound)
                     .with_detail(serde_json::json!({ "problemId": problem_id })),
@@ -349,10 +380,10 @@ impl JudgeManager {
                 task_id: task_id.clone(),
                 user_id: ctx.user_id.clone(),
                 problem_id: problem_id.clone(),
-                content_version: CONTENT_VERSION.to_string(),
+                content_version: self.content.content_version().to_string(),
                 mode,
                 source,
-                test_cases: problem.cases.clone(),
+                test_cases: content_source::test_cases(problem),
                 limits,
             },
             cancel: CancellationToken::new(),
@@ -421,6 +452,57 @@ impl JudgeManager {
         Ok(CurrentJudge { task, last_report })
     }
 
+    /// 查询某次判题的结果（架构 §8.1 `get_judge_result`）：`None` = 任务不存在或不属于当前用户。
+    ///
+    /// 活动中的任务 → 报告与摘要皆空；本进程最近一次 → 完整报告 + 摘要；
+    /// 更早的任务（含重启前）→ 只有 `SQLite` 摘要。
+    pub async fn result(
+        &self,
+        ctx: &UserContext,
+        task_id: &str,
+    ) -> Result<Option<JudgeResult>, OperationError> {
+        self.code.check_session(ctx).await?;
+        let state = self.state.lock().await;
+        if let Some(record) = state
+            .record()
+            .filter(|record| record.task_id == task_id && record.user_id == ctx.user_id)
+        {
+            return Ok(Some(JudgeResult {
+                task_id: task_id.to_string(),
+                problem_id: record.request.problem_id.clone(),
+                report: None,
+                summary: None,
+            }));
+        }
+        let recent = match &*state {
+            State::Idle { last_report } => last_report
+                .clone()
+                .filter(|report| report.task_id == task_id && report.user_id == ctx.user_id),
+            _ => None,
+        };
+        drop(state);
+
+        let summary = self.storage.get_submission(&ctx.user_id, task_id).await?;
+        let Some(problem_id) = recent
+            .as_ref()
+            .map(|report| report.problem_id.clone())
+            .or_else(|| summary.as_ref().map(|s| s.problem_id.clone()))
+        else {
+            return Ok(None);
+        };
+        Ok(Some(JudgeResult {
+            task_id: task_id.to_string(),
+            problem_id,
+            report: recent,
+            summary,
+        }))
+    }
+
+    /// 没有运行中 / 取消中的任务（阶段 1c `switch_user` 在协调区内检查）。
+    pub async fn is_idle(&self) -> bool {
+        self.state.lock().await.is_idle()
+    }
+
     /// 关闭流程：关闸已由调用方完成；这里取消运行中任务并最多等 `CANCEL_GRACE`
     ///（已处于 `Cancelling` 的任务只等剩余时间，不重新计时）。
     pub async fn begin_shutdown(&self) -> ShutdownReport {
@@ -483,7 +565,8 @@ impl JudgeManager {
             Err((code, message)) => {
                 tracing::error!(task_id = %record.task_id, ?code, "无法启动判题：{message}");
                 let report = synthetic_report(&record, code, &message);
-                self.finish(record, report, Some((code, message))).await;
+                self.finish(record, report, None, Some((code, message)))
+                    .await;
                 return;
             }
         };
@@ -492,10 +575,12 @@ impl JudgeManager {
             inner: record.sink.clone(),
             phase: record.phase.clone(),
             last_sequence: record.last_sequence.clone(),
+            finished: Arc::new(Mutex::new(None)),
         });
         let result = service
             .run(&record.request, record.cancel.clone(), tap.as_ref())
             .await;
+        let held = tap.finished.lock().expect("finished 锁被毒化").take();
         let (report, failure) = match result {
             Ok(report) => (report, None),
             Err(err) => {
@@ -505,14 +590,18 @@ impl JudgeManager {
                 (report, Some((code, err.message)))
             }
         };
-        self.finish(record, report, failure).await;
+        self.finish(record, report, held, failure).await;
     }
 
-    /// 把报告写回状态。`failure` 非 `None` 表示 `run` 没发过事件，这里补发 `JudgeFailed` + `JudgeFinished`。
+    /// 正常收口：摘要落库 → 写回状态 → 转发 / 补发终结事件。
+    ///
+    /// `held` 是 `judge-core` 发出并被扣下的 `JudgeFinished`（保留原序号）；`failure` 非 `None`
+    /// 表示 `run` 没发过事件，这里补发 `JudgeFailed` + `JudgeFinished`。
     async fn finish(
         &self,
         record: TaskRecord,
-        report: JudgeReport,
+        mut report: JudgeReport,
+        held: Option<JudgeEvent>,
         failure: Option<(SystemErrorCode, String)>,
     ) {
         let mut state = self.state.lock().await;
@@ -524,6 +613,9 @@ impl JudgeManager {
             tracing::warn!(task_id = %record.task_id, "迟到的判题结果被忽略（任务已被强制收尾）");
             return;
         }
+        // 落库与状态写回在同一把锁内：`current()` 看到的 last_report 与下发的事件必须是同一份。
+        let persisted = self.persist_summary(&record, &report).await;
+        report.persisted = persisted;
         *state = State::Idle {
             last_report: Some(report.clone()),
         };
@@ -536,11 +628,56 @@ impl JudgeManager {
             failed_case_number = ?report.failed_case_number,
             system_error_code = ?report.system_error_code,
             duration_ms = report.duration_ms,
+            persisted,
             "判题完成"
         );
+        let last_sequence = record.last_sequence.load(Ordering::SeqCst);
         if let Some((code, message)) = failure {
-            let sequence = record.last_sequence.load(Ordering::SeqCst);
-            emit_synthetic(&record, sequence, code, &message, &report);
+            emit_synthetic(&record, last_sequence, code, &message, &report);
+            return;
+        }
+        // run 一定发过 JudgeFinished；万一没有，也补上一条，保证前端终态有 finalReport。
+        let sequence = held.map_or(last_sequence + 1, |event| event.sequence());
+        record.sink.emit(&JudgeEvent::JudgeFinished {
+            task_id: record.task_id.clone(),
+            sequence,
+            final_report: report,
+        });
+    }
+
+    /// 写任务级摘要（SRS 12.2 / RST-009）与 SUBMIT + AC 的完成事实（JDG-009）。
+    /// 失败只影响 `persisted` 标志，结果照常下发；返回是否落库成功。
+    async fn persist_summary(&self, record: &TaskRecord, report: &JudgeReport) -> bool {
+        let completion = (report.mode == JudgeMode::Submit && report.status == TaskStatus::Ac)
+            .then(|| Completion {
+                completed_at: report.finished_at.clone(),
+                content_version: report.content_version.clone(),
+            });
+        let submission = NewSubmission {
+            task_id: report.task_id.clone(),
+            problem_id: report.problem_id.clone(),
+            content_version: report.content_version.clone(),
+            mode: report.mode,
+            status: report.status,
+            failed_case_number: report.failed_case_number,
+            limit_event_at_ms: report.limit_event_at_ms,
+            duration_ms: report.duration_ms,
+        };
+        match self
+            .storage
+            .record_submission(&record.user_id, &submission, completion.as_ref())
+            .await
+        {
+            Ok(_) => true,
+            Err(err) => {
+                tracing::error!(
+                    task_id = %record.task_id,
+                    error = %err,
+                    code = %err.to_operation().code,
+                    "判题摘要写入失败（persisted=false）"
+                );
+                false
+            }
         }
     }
 
@@ -561,11 +698,12 @@ impl JudgeManager {
             return false;
         }
         let record = record.clone();
-        let report = synthetic_report(
+        let mut report = synthetic_report(
             &record,
             SystemErrorCode::CleanupTimeout,
             CLEANUP_TIMEOUT_MESSAGE,
         );
+        report.persisted = self.persist_summary(&record, &report).await;
         let sequence = record.last_sequence.load(Ordering::SeqCst);
         *state = State::Idle {
             last_report: Some(report.clone()),

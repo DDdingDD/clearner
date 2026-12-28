@@ -1,0 +1,4 @@
+[
+  { "number": 1, "input": "60 1.7\n", "expectedStdout": "20.76\n正常\n" },
+  { "number": 2, "input": "45 1.6\n", "expectedStdout": "17.58\n偏瘦\n" }
+]

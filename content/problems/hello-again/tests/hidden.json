@@ -1,0 +1,7 @@
+[
+  { "number": 1, "input": "", "expectedStdout": "我叫小明，今年 18 岁。\n我的身高是 1.75 米。\n明年我就 19 岁了。\n" },
+  { "number": 2, "input": "", "expectedStdout": "我叫小明，今年 18 岁。\n我的身高是 1.75 米。\n明年我就 19 岁了。\n" },
+  { "number": 3, "input": "", "expectedStdout": "我叫小明，今年 18 岁。\n我的身高是 1.75 米。\n明年我就 19 岁了。\n" },
+  { "number": 4, "input": "", "expectedStdout": "我叫小明，今年 18 岁。\n我的身高是 1.75 米。\n明年我就 19 岁了。\n" },
+  { "number": 5, "input": "", "expectedStdout": "我叫小明，今年 18 岁。\n我的身高是 1.75 米。\n明年我就 19 岁了。\n" }
+]

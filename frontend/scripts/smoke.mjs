@@ -11,9 +11,10 @@
  * 可选环境变量：`CLEARNER_SMOKE_EXE` 指定被测 exe；`CLEARNER_SMOKE_EMBEDDED=1` 表示该 exe 已内嵌前端资产
  * （`cargo build --release --locked --features tauri/custom-protocol -p clearner-desktop`），此时不起 vite。
  *
- * 流程：起 vite(1420) → 起 tauri-driver(4444) → 新建会话 → 建档 → 编辑器挂载 → 键入 → 自动保存落盘
- *      → 运行(WA) → 提交(WA) → 粘贴正确程序提交(AC) → 关闭握手(WM_CLOSE → 前端刷盘 → 自行退出)
- *      → 重开同一数据目录直接进工作区且内容一致 → 第二实例立即退出 → 再次关闭握手。
+ * 流程：起 vite(1420) → 起 tauri-driver(4444) → 新建会话 → 建档 → 练习列表（6 题）→ 点进「两数之和」
+ *      → 编辑器挂载 → 键入 → 自动保存落盘 → 运行(WA) → 提交(WA) → 粘贴正确程序提交(AC)
+ *      → 返回列表看到「已完成」→ 再进题 → 关闭握手(WM_CLOSE → 前端刷盘 → 自行退出)
+ *      → 重开同一数据目录进列表且用户正确 → 进题内容一致 → 第二实例立即退出 → 再次关闭握手。
  * 只用 `webdriver` 包的原始 W3C 协议命令（没有 webdriverio 的 `$`/`waitUntil` 便捷方法）。
  * 数据目录隔离到 target/smoke-data；退出码 0 表示全部断言通过。
  */
@@ -138,6 +139,8 @@ const textOf = async (driver, element) =>
   String(unwrap(await driver.getElementText(elementId(element)), "getElementText") ?? "")
     .replace(/\s+/g, " ")
     .trim();
+const attrOf = async (driver, element, name) =>
+  String(unwrap(await driver.getElementAttribute(elementId(element), name), "getElementAttribute") ?? "");
 const click = (driver, element) => unwrap(driver.elementClick(elementId(element)), "elementClick");
 const sendKeys = (driver, element, text) => unwrap(driver.elementSendKeys(elementId(element), text), "elementSendKeys");
 
@@ -292,18 +295,36 @@ async function main() {
     await sendKeys(driver, nameInput, "冒烟测试");
     await click(driver, await find(driver, "button[type=submit]"));
 
-    // 5. 工作区：编辑器挂载（冷启动终点）。
+    // 5. 练习列表（阶段 1a）：建档后进列表，按学习路径顺序列出 6 题；点进「两数之和」。
+    const PROBLEM = "sum-two-numbers";
+    const listLink = await waitFor(() => find(driver, `[data-problem-id="${PROBLEM}"]`), 30_000, "练习列表未出现");
+    const listed = await findAll(driver, "[data-problem-id]");
+    const firstId = listed[0] ? await attrOf(driver, listed[0], "data-problem-id") : "";
+    check("练习列表列出 6 道练习", listed.length === 6, `${listed.length} 道`);
+    check("列表按学习路径顺序（首项 hello-again）", firstId === "hello-again", firstId);
+    await click(driver, listLink);
+
+    // 6. 工作区：编辑器挂载（冷启动终点）。
     await waitFor(() => find(driver, ".cm-content"), 30_000, "编辑器未挂载");
-    check("编辑器挂载", true, `${Date.now() - sessionStart} ms（含 WebView2 初始化与建档）`);
+    check("编辑器挂载", true, `${Date.now() - sessionStart} ms（含 WebView2 初始化、建档与列表）`);
 
     const heading = await find(driver, ".problem-panel h2");
     const headingText = heading ? await textOf(driver, heading) : "";
-    check("题面面板渲染", headingText.length > 0, headingText);
+    check("题面面板渲染", headingText === "两数之和", headingText);
+    check("题面 Markdown 渲染出标题", (await findAll(driver, ".problem-panel .markdown h2")).length > 0);
+    // 公开样例来自题面的 sample-input / sample-expected 围栏（两数之和有 2 组）。
+    const sampleInputs = await findAll(driver, '.problem-panel [data-sample="input"]');
+    const sampleExpected = await findAll(driver, '.problem-panel [data-sample="expected"]');
+    check("公开样例 2 组（输入/输出成对）", sampleInputs.length === 2 && sampleExpected.length === 2, `${sampleInputs.length}/${sampleExpected.length}`);
+    // getText 可能带上也由 CSS 伪元素绘制的「输入：」标签，比对前去掉。
+    const firstInput = sampleInputs[0] ? (await textOf(driver, sampleInputs[0])).replace("输入：", "").trim() : "";
+    check("样例输入围栏内容", firstInput === "1 2", firstInput);
+    check("提示初始折叠", (await findAll(driver, ".hints-panel .hint")).length === 0);
 
     await waitFor(() => find(driver, ".toolchain-ready"), 30_000, "工具链未就绪");
     check("工具链就绪徽标", true);
 
-    // 6. 键入：先把光标移到文末，再追加一行（不含会触发 closeBrackets 的字符）。
+    // 7. 键入：先把光标移到文末，再追加一行（不含会触发 closeBrackets 的字符）。
     const editor = await find(driver, ".cm-content");
     await click(driver, editor);
     await pressKeys(driver, [[KEY_CTRL, KEY_END]]);
@@ -311,13 +332,13 @@ async function main() {
     await waitFor(async () => (await textOf(driver, editor)).includes("int smoke_marker = 1;"), 10_000, "键入的文本未出现在编辑器");
     check("编辑器键入", true);
 
-    // 7. 自动保存：约 800 ms 去抖后徽标变为「已保存」，磁盘文件同步更新。
+    // 8. 自动保存：约 800 ms 去抖后徽标变为「已保存」，磁盘文件同步更新。
     await waitFor(() => find(driver, ".save-state-saved"), 15_000, "保存徽标未变为已保存");
     const mainC = await findFile(path.join(dataDir, "users"), "main.c");
     const saved = mainC ? await readFile(mainC, "utf8") : "";
     check("自动保存落盘", saved.includes("int smoke_marker = 1;"), mainC ?? "未找到 main.c");
 
-    // 8. 运行：模板未实现 A+B，预期公开用例 WA。
+    // 9. 运行：模板未实现 A+B，预期公开用例 WA。
     const runStart = Date.now();
     await click(driver, await waitFor(() => find(driver, "button[data-judge=RUN]:not([disabled])"), 15_000, "运行按钮不可用"));
     const status = await waitFor(async () => {
@@ -329,7 +350,7 @@ async function main() {
     const rows = await findAll(driver, "table.results tbody tr");
     check("运行显示全部公开用例", rows.length === 2, `${rows.length} 行`);
 
-    // 9. 提交：首个失败即停，状态仍为答案错误；状态行标注「提交」。
+    // 10. 提交：首个失败即停，状态仍为答案错误；状态行标注「提交」。
     const submitStart = Date.now();
     await click(driver, await waitFor(() => find(driver, "button[data-judge=SUBMIT]:not([disabled])"), 15_000, "提交按钮不可用"));
     const submitStatus = await waitFor(async () => {
@@ -339,7 +360,7 @@ async function main() {
     }, 90_000, "提交未结束");
     check("提交结束且状态为答案错误", submitStatus.startsWith("答案错误"), `${Date.now() - submitStart} ms · ${submitStatus}`);
 
-    // 10. 正确程序 → 提交 AC。真实逐字键入会被 closeBrackets 自动补全干扰，改用剪贴板整体替换。
+    // 11. 正确程序 → 提交 AC。真实逐字键入会被 closeBrackets 自动补全干扰，改用剪贴板整体替换。
     const solved = [
       "#include <stdio.h>",
       "",
@@ -379,10 +400,23 @@ async function main() {
     check("正确程序提交为已通过", acStatus.startsWith("已通过"), `${Date.now() - acStart} ms · ${acStatus}`);
     const acRows = await findAll(driver, "table.results tbody tr");
     const details = await findAll(driver, "table.results tbody details");
-    check("提交显示全部用例且仅公开用例可展开", acRows.length === 4 && details.length === 2, `${acRows.length} 行 / ${details.length} 个可展开`);
+    check("提交显示全部用例（2 公开 + 7 隐藏）且仅公开用例可展开", acRows.length === 9 && details.length === 2, `${acRows.length} 行 / ${details.length} 个可展开`);
 
-    // 11. 关闭握手（TBD-22）：向主窗口投递 WM_CLOSE，前端刷完保存队列后确认关闭，进程应自行退出且日志标记 clean。
-    await sendKeys(driver, await find(driver, ".cm-content"), "\n// before-close");
+    // 12. 返回练习列表：离开路由前刷盘（useBlocker），列表应把本题标为已完成（JDG-009）；再点回本题继续。
+    const backLink = await waitFor(() => find(driver, ".workspace-toolbar a[href='#/problems']"), 10_000, "未找到返回链接");
+    await click(driver, backLink);
+    const completedLink = await waitFor(
+      () => find(driver, `[data-problem-id="${PROBLEM}"][data-completed="true"]`),
+      15_000,
+      "返回列表后本题未标记已完成",
+    );
+    check("提交 AC 后返回列表标记已完成", true);
+    await click(driver, completedLink);
+    const reentered = await waitFor(() => find(driver, ".cm-content"), 15_000, "再次进入工作区时编辑器未挂载");
+    check("再次进入工作区内容一致", (await textOf(driver, reentered)).includes("scanf"));
+
+    // 13. 关闭握手（TBD-22）：向主窗口投递 WM_CLOSE，前端刷完保存队列后确认关闭，进程应自行退出且日志标记 clean。
+    await sendKeys(driver, reentered, "\n// before-close");
     const closeScript = path.join(targetDir, "smoke-close.ps1");
     // 不用 P/Invoke FindWindow：PowerShell 调用 .NET 方法时会把 `$null` 字符串参数转成空串，
     // 类名匹配空串永远找不到窗口。`Process.CloseMainWindow()` 直接向主窗口投递 WM_CLOSE，等价于点关闭按钮。
@@ -413,21 +447,24 @@ async function main() {
       driver = null; // 进程已退出，会话随之结束，不再 deleteSession
     }
 
-    // 12. 重启恢复（DAT-002；架构 §19(b)「自动保存 → 原子替换 → 重启后内容一致」）：
-    //     同一数据目录再次拉起，应跳过建档直接进入工作区，编辑器内容与关闭前一致。
+    // 14. 重启恢复（DAT-002；架构 §19(b)「自动保存 → 原子替换 → 重启后内容一致」）：
+    //     同一数据目录再次拉起，应跳过建档进入练习列表（hash 路由从根开始）；进题后编辑器内容与关闭前一致。
     const restartStart = Date.now();
     driver = await WebDriver.newSession(SESSION);
-    const restartedEditor = await waitFor(() => find(driver, ".cm-content"), 30_000, "重启后编辑器未挂载");
+    const restartedList = await waitFor(() => find(driver, `[data-problem-id="${PROBLEM}"]`), 30_000, "重启后练习列表未出现");
     const restartMs = Date.now() - restartStart;
-    check("重启直接进入工作区（无需建档）", (await find(driver, "#display-name")) === null, `${restartMs} ms`);
+    check("重启直接进入练习列表（无需建档）", (await find(driver, "#display-name")) === null, `${restartMs} ms`);
     const nameElement = await find(driver, ".workspace-header .display-name");
     const nameText = nameElement ? await textOf(driver, nameElement) : "";
     check("重启后当前用户正确", nameText === "冒烟测试", nameText);
+    check("重启后列表仍标记已完成", (await attrOf(driver, restartedList, "data-completed")) === "true");
+    await click(driver, restartedList);
+    const restartedEditor = await waitFor(() => find(driver, ".cm-content"), 30_000, "重启后编辑器未挂载");
     const restartedText = await textOf(driver, restartedEditor);
     check("重启后内容与关闭前一致", restartedText.includes("scanf") && restartedText.includes("// before-close"));
     check("重启后未见「未正常退出」提示", (await findAll(driver, ".notice")).length === 0);
 
-    // 13. 单实例（INS-007）：运行中再启动一份 exe，第二实例应在进入 setup 前退出：退出码 0、不新增启动日志。
+    // 15. 单实例（INS-007）：运行中再启动一份 exe，第二实例应在进入 setup 前退出：退出码 0、不新增启动日志。
     const secondStart = Date.now();
     const secondCode = await runCommand(appExe, [], { CLEARNER_DATA_DIR: dataDir });
     const secondMs = Date.now() - secondStart;
@@ -439,7 +476,7 @@ async function main() {
     );
     check("主实例仍在运行", await isProcessAlive("clearner.exe"));
 
-    // 14. 重启后的关闭路径同样走握手并干净退出。
+    // 16. 重启后的关闭路径同样走握手并干净退出。
     const postAgain = await postClose();
     check("重启后再次发送关闭请求", postAgain === 0, `WM_CLOSE post exit=${postAgain}`);
     const exitedAgain = await waitExit(20_000);

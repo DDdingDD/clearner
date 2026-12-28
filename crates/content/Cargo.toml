@@ -1,0 +1,20 @@
+[package]
+name = "content"
+description = "内容包读取与校验：ID 语法、锚点、Markdown 围栏、关联完整性（架构 §13）"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+# 只复用 OperationError / OperationErrorCode：内容缺失与损坏映射到 21 码闭集里的 CONTENT_NOT_FOUND / CONTENT_CORRUPT。
+judge-core.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
+
+[lints]
+workspace = true

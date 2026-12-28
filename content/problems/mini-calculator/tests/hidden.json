@@ -1,0 +1,10 @@
+[
+  { "number": 1, "input": "/ 7 2\n", "expectedStdout": "3\n" },
+  { "number": 2, "input": "% 7 2\n", "expectedStdout": "1\n" },
+  { "number": 3, "input": "- -1000 1000\n", "expectedStdout": "-2000\n" },
+  { "number": 4, "input": "/ -7 2\n", "expectedStdout": "-3\n" },
+  { "number": 5, "input": "% -7 2\n", "expectedStdout": "-1\n" },
+  { "number": 6, "input": "/ 5 0\n", "expectedStdout": "错误\n" },
+  { "number": 7, "input": "% 5 0\n", "expectedStdout": "错误\n" },
+  { "number": 8, "input": "? 1 2\n", "expectedStdout": "错误\n" }
+]

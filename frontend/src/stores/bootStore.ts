@@ -5,8 +5,7 @@
 
 import { create } from "zustand";
 
-import { gateways } from "../gateways/local-gateway";
-import { toIpcError, type IpcError } from "../gateways/ipc";
+import { gateways, toIpcError, type IpcError } from "../gateways";
 import type { BootContext, ToolchainStatus, UserContext, UserSummary } from "../gateways/types";
 
 export type BootStatus = "booting" | "ready" | "failed";

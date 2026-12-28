@@ -1,0 +1,31 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://clearner.dev/schemas/manifest.json",
+  "title": "content/manifest.json",
+  "description": "内容包清单：内容版本与大单元顺序（顺序即学习路径顺序，LRN-006）。字段与 content::models::Manifest 逐条对齐，只由 tools/content-lint 使用。",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["contentVersion", "units"],
+  "properties": {
+    "contentVersion": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64,
+      "pattern": "^[\\x21-\\x7E]+$",
+      "description": "1–64 个可见 ASCII 字符，例如 2026.12。"
+    },
+    "units": {
+      "type": "array",
+      "minItems": 1,
+      "items": { "$ref": "#/$defs/id" },
+      "description": "大单元 ID，按学习路径顺序排列。"
+    }
+  },
+  "$defs": {
+    "id": {
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9-]{0,63}$",
+      "description": "内容 ID 语法（架构 §13.2）。Windows 保留名（con/prn/aux/nul/com1-9/lpt1-9）无法用正则表达，由 content::ids 在语义校验阶段拒绝。"
+    }
+  }
+}

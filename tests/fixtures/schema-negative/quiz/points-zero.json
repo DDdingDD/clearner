@@ -1,0 +1,19 @@
+{
+  "quizId": "q1",
+  "unitId": "u1",
+  "title": "t",
+  "instructions": "i",
+  "totalScore": 0,
+  "passingScore": 60,
+  "questions": [
+    {
+      "questionId": "q01",
+      "kind": "SINGLE_CHOICE",
+      "text": "题干",
+      "options": [{ "id": "A", "text": "甲" }, { "id": "B", "text": "乙" }],
+      "points": 0,
+      "correct": ["A"],
+      "explanation": "解析"
+    }
+  ]
+}

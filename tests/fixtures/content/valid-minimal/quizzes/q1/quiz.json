@@ -1,0 +1,139 @@
+{
+  "quizId": "q1",
+  "unitId": "u1",
+  "title": "夹具测验",
+  "instructions": "共 10 题，每题 10 分，60 分及格。",
+  "totalScore": 100,
+  "passingScore": 60,
+  "questions": [
+    {
+      "questionId": "q01",
+      "kind": "SINGLE_CHOICE",
+      "text": "`int` 型变量用哪个格式占位符输出？",
+      "options": [
+        { "id": "A", "text": "`%d`" },
+        { "id": "B", "text": "`%f`" },
+        { "id": "C", "text": "`%c`" }
+      ],
+      "points": 10,
+      "correct": ["A"],
+      "explanation": "`int` 用 `%d`，`double` 用 `%f`，`char` 用 `%c`。"
+    },
+    {
+      "questionId": "q02",
+      "kind": "SINGLE_CHOICE",
+      "text": "`scanf(\"%d\", &a);` 中 `&` 的作用是？",
+      "options": [
+        { "id": "A", "text": "取变量的地址" },
+        { "id": "B", "text": "求与运算" },
+        { "id": "C", "text": "没有作用，可以省略" }
+      ],
+      "points": 10,
+      "correct": ["A"],
+      "explanation": "`scanf` 需要知道把值写到哪里，所以要传地址。"
+    },
+    {
+      "questionId": "q03",
+      "kind": "SINGLE_CHOICE",
+      "text": "表达式 `7 / 2` 的值是？",
+      "options": [
+        { "id": "A", "text": "3.5" },
+        { "id": "B", "text": "3" },
+        { "id": "C", "text": "4" }
+      ],
+      "points": 10,
+      "correct": ["B"],
+      "explanation": "整数除法向零取整，`7 / 2` 是 `3`。"
+    },
+    {
+      "questionId": "q04",
+      "kind": "SINGLE_CHOICE",
+      "text": "`printf(\"%.2f\\n\", 1.755);` 保留几位小数？",
+      "options": [
+        { "id": "A", "text": "1 位" },
+        { "id": "B", "text": "2 位" },
+        { "id": "C", "text": "3 位" }
+      ],
+      "points": 10,
+      "correct": ["B"],
+      "explanation": "`.2` 表示小数点后保留两位。"
+    },
+    {
+      "questionId": "q05",
+      "kind": "SINGLE_CHOICE",
+      "text": "`if (score >= 60)` 在 `score` 为 60 时是否成立？",
+      "options": [
+        { "id": "A", "text": "成立" },
+        { "id": "B", "text": "不成立" }
+      ],
+      "points": 10,
+      "correct": ["A"],
+      "explanation": "`>=` 包含等于。"
+    },
+    {
+      "questionId": "q06",
+      "kind": "SINGLE_CHOICE",
+      "text": "`switch` 分支末尾不写 `break;` 会怎样？",
+      "options": [
+        { "id": "A", "text": "继续执行下一个分支" },
+        { "id": "B", "text": "编译错误" },
+        { "id": "C", "text": "直接退出 switch" }
+      ],
+      "points": 10,
+      "correct": ["A"],
+      "explanation": "没有 `break` 会贯穿到下一个 `case`。"
+    },
+    {
+      "questionId": "q07",
+      "kind": "MULTIPLE_CHOICE",
+      "text": "下列哪些是合法的变量名？",
+      "options": [
+        { "id": "A", "text": "`score`" },
+        { "id": "B", "text": "`2nd`" },
+        { "id": "C", "text": "`_count`" },
+        { "id": "D", "text": "`int`" }
+      ],
+      "points": 10,
+      "correct": ["A", "C"],
+      "explanation": "变量名不能以数字开头，也不能用关键字。"
+    },
+    {
+      "questionId": "q08",
+      "kind": "MULTIPLE_CHOICE",
+      "text": "下列哪些是 C 语言的关键字？",
+      "options": [
+        { "id": "A", "text": "`int`" },
+        { "id": "B", "text": "`printf`" },
+        { "id": "C", "text": "`return`" },
+        { "id": "D", "text": "`main`" }
+      ],
+      "points": 10,
+      "correct": ["A", "C"],
+      "explanation": "`printf` 是标准库函数，`main` 是普通函数名，都不是关键字。"
+    },
+    {
+      "questionId": "q09",
+      "kind": "TRUE_FALSE",
+      "text": "`printf` 输出字符串时，双引号里的 `\\n` 表示换行。",
+      "options": [
+        { "id": "T", "text": "正确" },
+        { "id": "F", "text": "错误" }
+      ],
+      "points": 10,
+      "correct": ["T"],
+      "explanation": "`\\n` 是转义字符，表示换行。"
+    },
+    {
+      "questionId": "q10",
+      "kind": "TRUE_FALSE",
+      "text": "`a + b * c` 等价于 `(a + b) * c`。",
+      "options": [
+        { "id": "T", "text": "正确" },
+        { "id": "F", "text": "错误" }
+      ],
+      "points": 10,
+      "correct": ["F"],
+      "explanation": "`*` 优先级高于 `+`，所以 `a + b * c` 等价于 `a + (b * c)`。"
+    }
+  ]
+}

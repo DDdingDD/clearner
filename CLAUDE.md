@@ -4,13 +4,14 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## 当前范围与文档
 
-当前实现是 **阶段 0(a) Windows 判题命令行样机 + 阶段 0(b) 桌面最小骨架**（Tauri 2 + React + CodeMirror 6 + SQLite，只有一道占位题 `hello-sum`），不是完整产品。`docs/system-architecture.md` 中的 `content`、`quiz-core`、学习路径、测验、设置页、用户切换、安装包等仍是规划；不要把设计文档中的规划当作现有代码。
+当前实现是 **阶段 0(a) Windows 判题命令行样机 + 阶段 0(b) 桌面最小骨架 + 阶段 1(a) 内容层与多题工作区**（Tauri 2 + React + CodeMirror 6 + SQLite；只读内容包 `content/`：1 个大单元、3 个小单元、3 篇教程、6 道练习、1 份测验），不是完整产品。`docs/system-architecture.md` 中的学习路径派生、教程阅读进度、`quiz-core`、测验页、设置页、用户切换、安装包等仍是规划（阶段 1(b)/1(c)）；不要把设计文档中的规划当作现有代码。
 
 - `docs/software-requirements-specification.md`：需求、判题状态和错误码的规范来源。
-- `docs/system-architecture.md`：协议、判题顺序、结果优先级、桌面分层与持久化设计。
+- `docs/system-architecture.md`：协议、判题顺序、结果优先级、桌面分层与持久化设计；§13 内容架构。
 - `docs/phase-0-report.md`：阶段 0(a) 已冻结的工具链参数、Windows 实测结论及未决人工项。
 - `docs/phase-0b-report.md`：阶段 0(b) 冻结的桌面决策（目录、IPC 形状、revision 契约、关闭握手、单实例、SQLite 参数）、实测数据及未决人工项。
-- `tests/fixtures/README.md`：端到端夹具格式与通用断言。
+- `docs/phase-1-report.md`：阶段 1 决策与实测（当前只有 1(a) 章节；随子阶段递增）。
+- `tests/fixtures/README.md`：判题夹具格式与通用断言、内容包夹具 `content/valid-minimal`、Schema 反向夹具 `schema-negative/`。
 
 修改行为时引用对应 SRS/架构编号。注释和提交信息使用中文，标识符使用英文；用户未要求时不要提交 commit。
 
@@ -37,6 +38,7 @@ cargo fmt --all --check
 cargo clippy --workspace --all-targets --locked -- -D warnings
 cargo test --workspace --locked
 cargo run --locked -p judge-cli -- selftest
+cargo run --locked -p content-lint -- --profile coverage      # 内容包全检（含真实 GCC 回归）；改 content/ 后必跑
 ```
 
 修改格式：
@@ -59,6 +61,8 @@ cargo test --locked -p judge-core
 cargo test --locked -p judge-core --test service
 cargo test --locked -p judge-windows --test executor_cmd
 cargo test --locked -p judge-cli --test matrix
+cargo test --locked -p content --test content
+cargo test --locked -p content-lint --test lint
 ```
 
 平台无关核心的 Linux 可移植性检查：
@@ -69,6 +73,19 @@ cargo check --workspace --exclude clearner-desktop --locked   # Linux CI 的本�
 ```
 
 Linux CI 测试 `judge-core` 与 `storage`（自带 SQLite），并检查除 `clearner-desktop` 外的 workspace 能否编译；这不表示已有 Linux 判题执行器、Linux 桌面或发布支持。
+
+### 内容包与 content-lint
+
+`tools/content-lint` 按架构 §13.2 的十项检查内容包；默认 `--content content/`、`--schemas schemas/`（由 `CARGO_MANIFEST_DIR/../..` 推导）。
+
+```powershell
+cargo run --locked -p content-lint -- --profile coverage                   # ①–⑨，⑨ 用真实 GCC 跑 6 模板 + 6 解答 + 12 教程示例（约 9 s）
+cargo run --locked -p content-lint -- --profile coverage --skip regression # ⑨ 显示 SKIP，报告末尾写「跳过不等于验证通过」；Linux CI 用
+cargo run --locked -p content-lint -- --profile release                    # ⑩ 绝对数量 12/24/24/12/12：阶段 1 内容必然失败，阶段 2 才启用
+cargo run --locked -p content-lint -- --json                               # 机器可读报告
+```
+
+退出码：`0` 通过，`1` 内容有问题，`2` 操作错误（内容目录缺 `manifest.json`、Schema 编译失败、`--toolchain` 不是 ucrt64 工具链）。`--toolchain`、`CLEARNER_TOOLCHAIN_DIR`、向上查找 `.toolchain/ucrt64` 的顺序与判题 CLI 相同。
 
 ### CLI
 
@@ -123,12 +140,12 @@ cargo build --locked -p clearner-desktop                                      # 
 cargo build --release --locked --features tauri/custom-protocol -p clearner-desktop   # 发布态 exe：内嵌 dist，改前端后必须先 npm run build
 ```
 
-tauri-driver 冒烟（手动，不进 CI；结论写入 `docs/phase-0b-report.md`）：
+tauri-driver 冒烟（手动，不进 CI；结论写入 `docs/phase-1-report.md`，0(b) 的记录在 `docs/phase-0b-report.md`）：
 
 ```powershell
 cargo install tauri-driver                      # 2.x
 # msedgedriver 与本机 WebView2 运行时同版本，解压到 target/msedgedriver/msedgedriver.exe（或设 MSEDGEDRIVER）
-cd frontend; npm run smoke                      # 27 项：建档 → 键入 → 自动保存 → 运行/提交 → 关闭握手 → 重开恢复 → 单实例
+cd frontend; npm run smoke                      # 36 项：建档 → 练习列表 → 进题 → 键入 → 自动保存 → 运行/提交 → 返回列表已完成 → 关闭握手 → 重开恢复 → 单实例
 $env:CLEARNER_SMOKE_EXE = "<repo>\target\release\clearner.exe"; $env:CLEARNER_SMOKE_EMBEDDED = "1"; npm run smoke   # 跑发布态 exe，不起 vite
 ```
 
@@ -143,8 +160,12 @@ judge-cli ─────→ judge-core ←───── judge-windows
     │                  ↑                  │
     └──────────────────┴── 组装 ToolchainConfig / WindowsExecutor
 
+content ────────────────────────────────────→ judge-core（只复用 OperationError 做错误映射）
+content-lint ──→ content / schemas/*.json + application::toolchain（回归段复用 judge-core / judge-windows）
+
 clearner-desktop ──→ application ──→ storage ──→ judge-core（只复用 ResourceLimits）
                         │        └──────→ judge-core / judge-windows（组装 JudgeService，内存上限 256 MiB 由这里注入）
+                        └──→ content（只读索引；用例由 content_source 映射成 TestCase）
                         └── 不依赖 Tauri；桌面层只做参数转换、事件转发与窗口生命周期
 
 fetch-toolchain：独立工具，产出 .toolchain/ucrt64，不参与判题流程
@@ -155,7 +176,8 @@ fetch-toolchain：独立工具，产出 .toolchain/ucrt64，不参与判题流�
 - `judge-cli` 负责参数与文件适配、工具链定位和依赖组装；判题决策仍属于 `judge-core`，不要在 CLI 中另写一套分类逻辑。
 - `judge-core` 测试通过 mock executor 驱动编译/运行分支；`judge-windows` 和 CLI matrix 测试才执行真实 Windows 进程与 GCC。
 - `storage` 是唯一写 SQL 的 crate（sqlx + 迁移 + 代码文件原子写 + 崩溃恢复）；`application` 负责用例编排、`(userId, problemId)` 临界区、Task Manager、关闭闸门；`clearner-desktop` 只有 Tauri 命令、事件转发和关闭握手，业务判断不要写在命令里。
-- 工具链定位逻辑同时存在于 `judge-cli` 与 `application::toolchain`（有意复制，避免 application 依赖 CLI）；改一处要同步另一处。
+- `content` 只读内容包（结构 + 语义校验，不依赖平台、Tauri 或 JSON Schema）；`application::content_source` 负责定位目录、把 `CaseSpec` 映射成 `judge_core::TestCase`。运行期不做 Schema 校验，Schema 只给 `content-lint`。
+- 工具链定位逻辑同时存在于 `judge-cli` 与 `application::toolchain`（有意复制，避免 application 依赖 CLI）；改一处要同步另一处。`content-lint` 直接复用 `application::toolchain`，不要写第三份。
 
 ### 一次判题
 
@@ -188,13 +210,16 @@ stdin EOF 依赖自定义 `StdinWriter`：先 `FlushFileBuffers`，再关闭服�
 ### 桌面骨架数据流
 
 ```text
-前端 gateways/ipc.ts ──invoke──▶ clearner-desktop commands.rs ──▶ application（CodeService / JudgeManager / UserService）──▶ storage / JudgeService
+前端 gateways/ipc.ts ──invoke──▶ clearner-desktop commands.rs ──▶ application（CodeService / JudgeManager / UserService / ProblemService）──▶ storage / JudgeService / ContentPack
 前端 gateways/events.ts ◀─listen── events.rs（judge-event / close-requested / toolchain-status；judge-core 事件原样透传）
 ```
 
-- 启动：`main` 记 `Instant` → 单实例插件（第一个注册）→ `setup`：初始化日志（`WorkerGuard` 放进 `AppState`）→ `application::bootstrap`（打开 DB、迁移、启动期清扫、读上次关闭标记）→ 工具链自检在后台 `spawn` → 前端 `get_boot_context` 决定进建档页还是工作区。
+前端唯一装配点是 `frontend/src/gateways/index.ts`（`createGateways(call)` + `createEventListeners(listen)` → `{ gateways, eventListeners }`），store 一律从 `../gateways` 导入；1c 的 MockGateway 通过别名替换这个文件，不在业务代码里留分支。
+
+- 路由（`lib/router.tsx`，hash 路由，按路由 `lazy` 分包）：`/profile` 建档页（`needsProfile` 时必经）→ `/`（目前重定向到 `/problems`；1b 改为学习路径）→ `/problems` 练习列表（`list_problems`，筛选透传后端，按 `(unitId, lessonId)` 分组）→ `/problems/:problemId` 工作区（`load_code` 与 `get_problem` 并行）。`WorkspacePage` 用 `useBlocker` 在离开路由前 `flush(problemId)`，失败则阻止跳转。
+- 启动：`main` 记 `Instant` → 单实例插件（第一个注册）→ `setup`：初始化日志（`WorkerGuard` 放进 `AppState`）→ `application::bootstrap`（打开 DB、迁移、启动期清扫、读上次关闭标记、**严格加载内容包**，任一内容问题即 `CONTENT_CORRUPT` 不启动）→ 工具链自检在后台 `spawn` → 前端 `get_boot_context` 决定进建档页还是列表。
 - 保存：前端 `AutosaveController` 800 ms 去抖（组合态不入队）→ `saveStore.enqueue` 入队瞬间冻结 `{source, userContext, generation, revision}` → 每题串行 → `save_code` → 临界区内校验版本 → `storage.save_code`（写 tmp → fsync → rename → 事务推进 revision）。
-- 判题：运行/提交前前端先 `flush`（SAV-004，失败则阻止）→ `start_judge`（临界区内校验并用请求 `source` 保存推进 revision，再用请求字节构造 `JudgeRequest`）→ 事件驱动 `judgeStore`（按 `taskId` 过滤、`sequence` 去重、终态取 `finalReport`）。
+- 判题：运行/提交前前端先 `flush`（SAV-004，失败则阻止）→ `start_judge`（临界区内校验并用请求 `source` 保存推进 revision，再用请求字节 + 内容包用例构造 `JudgeRequest`）→ 事件驱动 `judgeStore`（按 `taskId` 过滤、`sequence` 去重、终态取 `finalReport`）→ 两个终态收口（`finish` / `force_finish`）都写 `submission_summaries`，SUBMIT + AC 另写 `completed_at`；落库失败只置 `persisted=false`，结果照常下发。
 - 关闭：`CloseRequested` → `prevent_close` → `close-requested{attemptId}` → 前端 `flushAll` → 全部成功 `confirm_close`（关闸 → 取消任务 ≤5 s → 写 clean 标记 → 刷日志 → `exit(0)`）/ 任一失败 `cancel_close`（窗口保留）；前端 8 s 未响应按非 clean 退出。
 
 ## 不可破坏的判题契约
@@ -215,10 +240,26 @@ stdin EOF 依赖自定义 `StdinWriter`：先 `FlushFileBuffers`，再关闭服�
 - `frontend/src/gateways/types.ts` 是 `judge-core::protocol`、`application` DTO 与 `apps/desktop/src-tauri/src/dto.rs` 的手工镜像：改任一处必须同步改其它处；`apps/desktop/src-tauri/tests/dto.rs` 固定线上 JSON 形状（camelCase、`type` 判别名、隐藏用例 I/O 字段省略）。命令参数保持平铺，一个顶层键对应一个命令参数。
 - `revision`/`generation` 是 If-Match 语义：前端传**它看到的**版本，后端与当前行比较，不一致 → `STALE_REVISION`/`STALE_GENERATION`，一致则写入 `revision + 1` 并在 `CodeRow` 返回；前端只用返回值推进本地版本，不要自己 `+1`。
 - 前端只按 `OperationError.code` 分支，不解析 `message`（§8.5）；`STALE_*` → `needsReload`，不是系统故障。
+- `get_judge_result` 返回 `JudgeResult | null`：最近任务带完整 `report`，重启后只有摘要的任务只带 `summary`，不存在或非本人 → `null`，不借用错误码。摘要（`SubmissionSummary`）与报告一样永不含用例 I/O。
 - 前端只做展示与编排：判题分类、结果优先级、错误码全部来自后端；前端不要自己推断 AC/WA。
 - 隐藏用例的 I/O 字段在 Rust 序列化时已省略；前端对隐藏用例永远不要读取 `input/expected/stdout/stderr/firstDiff`，日志同样不记用例内容。
 - `CLEARNER_DATA_DIR` 用于测试、冒烟与开发态隔离；不设时写 `%LOCALAPPDATA%\Clearner`。任何测试都不得碰真实数据目录。
-- 冒烟断言用 `data-judge`、`.display-name`、`.save-state-*`、`.toolchain-*` 等稳定钩子，不依赖中文文案；改这些钩子要同步 `frontend/scripts/smoke.mjs`。
+- 冒烟断言用 `data-judge`、`.display-name`、`.save-state-*`、`.toolchain-*`、`.cm-content`、`data-problem-id`（列表项与题面面板都有；列表项另带 `data-completed`）、`pre[data-sample="input|expected"]` 等稳定钩子，不依赖中文文案；改这些钩子要同步 `frontend/scripts/smoke.mjs`。WebDriver 的 `getText()` 会带上 CSS `::before` 的文字，比对前先剥掉标签。
+
+## 内容包契约（阶段 1a）
+
+- 内容包是**只读磁盘目录** `content/`，不内嵌进 exe。定位顺序：`CLEARNER_CONTENT_DIR`（须绝对路径且含 `manifest.json`，否则 `CONTENT_NOT_FOUND{reason}`）→ `<exe_dir>/content` → 从 `current_exe()` 向上找 `content/manifest.json`（dev 下 `target/debug` → 仓库根）。安装包布局留到阶段 2 与 TBD-08 一起加候选。
+- `ContentPack::load` 是严格加载：任一问题 → `CONTENT_CORRUPT`（桌面 `setup` 不带半套内容启动）。`load_with_report` 一次返回全部 `Issue{kind, path, message}`，`IssueKind` 对应 content-lint 的检查项；新增校验时归到已有 kind，不要另起一套。
+- ID 语法 `^[a-z0-9][a-z0-9-]{0,63}$`，且不能是 Windows 保留名（`con` `prn` `aux` `nul` `com1-9` `lpt1-9`）；目录名必须等于 `id` 字段。
+- 编码规则分两层：运行期对 Markdown 剥 BOM、对 JSON 拒绝 BOM；`content-lint` ⑧ 对任何文件都拒绝 BOM 与 CRLF。写内容文件一律 UTF-8 无 BOM + LF（Write 工具默认输出 LF）。
+- 教程标题锚点写成 `## 标题 {#anchor-id}`：一级标题必须有、同教程内唯一、锚点 ID 同内容 ID 语法；`parse_headings` 跳过 ```` ``` ```` 围栏（C 教程第一行就是 `#include`）。1b 的前端 remark 插件必须与它得到同一锚点集合。
+- 可运行示例：```` ```c runnable ```` 围栏，其后可紧跟 ```` ```input ```` 与 ```` ```expected ````；无 `expected` 只要求能编译。lint ⑨ 用真实 GCC 跑它们。
+- 公开样例**只在** `statement.md` 的成对 ```` ```sample-input ```` / ```` ```sample-expected ```` 围栏里（无输入题的输入围栏留空），lint ⑥ 保证与 `tests/public.json` 逐条一致；前端 `ProblemPanel` 只渲染围栏，不要再从 `publicCases` 另列一份。
+- 用例规则：公开 1–2、隐藏 5–8、编号从 1 连续；`ProblemDetail` 只带 `publicCases`，永远没有 `hiddenCases` / `solution` / `explanation`；解答走 `get_solution`（用户请求后，RST-008）。
+- 完成事实 `completed_at` 只由 SUBMIT + AC 写入（JDG-009）；`completed_content_version` ≠ 当前版本 → `contentUpdated=true`，只提示不撤销。
+- `reset_code` 用 generation 守卫（`WHERE generation = old`）：成功后 `generation + 1`、`revision = 1`、文件 = 模板、`completed_at` 不动；不要改成复用 `save_code` 的 `revision >` 守卫。
+- 内容测试策略：**非法内容包不单独入库**。把 `tests/fixtures/content/valid-minimal` 复制到临时目录后只改一处，期望紧跟变形写在一起（`crates/content/tests/content.rs` 与 `tools/content-lint/tests/lint.rs` 各有一个 `copy_fixture()`）。Schema 反向夹具放 `tests/fixtures/schema-negative/<schema>/`，文件名说明破坏了哪条规则，测试遍历目录逐个断言被拒绝。
+- 修改 `content/` 后必跑：`cargo test --locked -p content --test content`、`cargo test --locked -p content-lint --test lint`、`cargo run --locked -p content-lint -- --profile coverage`；三者都过才算内容改动完成。改 `schemas/*.json` 时同步 `crates/content/src/models.rs` 的 serde 类型并补一个反向夹具。
 
 ## 真实工具链回归
 
@@ -226,4 +267,6 @@ stdin EOF 依赖自定义 `StdinWriter`：先 `FlushFileBuffers`，再关闭服�
 
 没有 `.toolchain/ucrt64` 且未设置 `CLEARNER_TOOLCHAIN_DIR` 时，matrix 测试会跳过，而 selftest 会报操作错误。不要把 matrix 的跳过当成真实 Windows/GCC 验证通过；完整回归应同时确认 `cargo test --workspace --locked` 与 `judge-cli selftest` 实际执行成功。
 
-`crates/application/tests/application.rs` 里的 `real_toolchain_judges_hello_sum` 同样在缺工具链时跳过并打印「跳过不等于通过」；其余 application 测试用 mock 工具链（`MockProgram`）。桌面壳没有自动化 UI 测试进 CI，`tauri-driver` 冒烟是手动回归，跑完把结论写进 `docs/phase-0b-report.md`。
+`crates/application/tests/application.rs` 里的 `real_toolchain_judges_sum_two_numbers` 同样在缺工具链时跳过并打印「跳过不等于通过」；其余 application 测试用 mock 工具链（`MockProgram`）。`content-lint` 测试里的 `*_with_toolchain` 用例同理，`toolchain_available()` 返回 `None` 时会打印跳过原因。桌面壳没有自动化 UI 测试进 CI，`tauri-driver` 冒烟是手动回归，跑完把结论写进 `docs/phase-1-report.md`。
+
+内容回归还有一条：`content-lint --profile coverage` 的 ⑨ 用真实 GCC 编译全部 `template.c`、跑全部 `solution.c` 与教程可运行示例。`--skip regression` 只给没有工具链的 Linux CI 用，本地不要加。

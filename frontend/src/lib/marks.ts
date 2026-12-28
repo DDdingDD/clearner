@@ -4,7 +4,7 @@
  * 打点失败只影响度量，不影响功能。
  */
 
-import { gateways } from "../gateways/local-gateway";
+import { gateways } from "../gateways";
 import type { StartupMetrics } from "../gateways/types";
 
 export function markStartup(phase: string, detail?: string): void {

@@ -202,22 +202,76 @@ export interface PublicCase {
   expectedStdout: string;
 }
 
-export interface ProblemSummary {
-  problemId: string;
-  title: string;
-  statement: string;
-  contentVersion: string;
-  template: string;
-  caseTimeoutMs: number;
-  memoryLimitMiB: number;
-  publicCases: PublicCase[];
+export type ProblemType = "LESSON" | "UNIT_COMPREHENSIVE";
+
+export type Difficulty = "INTRO" | "BASIC";
+
+export type CompletionFilter = "COMPLETED" | "NOT_COMPLETED";
+
+/** `list_problems` 的筛选项（平铺为独立命令参数，`null` 等于不筛）。 */
+export interface ProblemFilter {
+  unitId?: string | null;
+  lessonId?: string | null;
+  problemType?: ProblemType | null;
+  difficulty?: Difficulty | null;
+  status?: CompletionFilter | null;
 }
 
+/** 练习列表项（PRB-001）：不含题面与用例。 */
+export interface ProblemListItem {
+  problemId: string;
+  title: string;
+  unitId: string;
+  /** 综合练习不属于任何小单元。 */
+  lessonId: string | null;
+  problemType: ProblemType;
+  difficulty: Difficulty;
+  completed: boolean;
+  /** 完成时的内容版本与当前不同：只提示，不撤销完成状态（LRN-015）。 */
+  contentUpdated: boolean;
+  contentVersion: string;
+}
+
+/** 题面（PRB-003/005）：没有隐藏用例，也没有参考解答（解答走 `get_solution`，RST-008）。 */
+export interface ProblemDetail {
+  problemId: string;
+  title: string;
+  unitId: string;
+  lessonId: string | null;
+  problemType: ProblemType;
+  difficulty: Difficulty;
+  /** Markdown 原文，由前端渲染（无 rehype-raw）。 */
+  statement: string;
+  template: string;
+  /** 逐级提示，按数组顺序展开。 */
+  hints: string[];
+  publicCases: PublicCase[];
+  caseTimeoutMs: number;
+  memoryLimitMiB: number;
+  contentVersion: string;
+  completed: boolean;
+  contentUpdated: boolean;
+}
+
+export interface Solution {
+  problemId: string;
+  solution: string;
+  explanation: string;
+  contentVersion: string;
+}
+
+/** `load_code` 只返回代码三元组，题面另走 `get_problem`（架构 §7.4）。 */
 export interface CodeSnapshot {
-  problem: ProblemSummary;
+  problemId: string;
   source: string;
   generation: number;
   revision: number;
+}
+
+export interface ResetCodeResult {
+  /** 重置后的行：generation 已推进、revision 回到 1，前端据此重新绑定。 */
+  row: CodeRow;
+  template: string;
 }
 
 export interface SaveCodeRequest {
@@ -269,6 +323,27 @@ export interface StartJudgeResult {
   code: CodeRow;
 }
 
+/** 任务级摘要（SRS 12.2）：绝不含用例输入 / 期望 / 实际输出。 */
+export interface SubmissionSummary {
+  taskId: string;
+  problemId: string;
+  contentVersion: string;
+  mode: JudgeMode;
+  status: TaskStatus;
+  failedCaseNumber: number | null;
+  limitEventAtMs: number | null;
+  durationMs: number;
+  createdAt: string;
+}
+
+/** `get_judge_result` 的返回：最近任务带完整报告，较早任务只剩摘要。 */
+export interface JudgeResult {
+  taskId: string;
+  problemId: string;
+  report: JudgeReport | null;
+  summary: SubmissionSummary | null;
+}
+
 export type CancelOutcome = "cancelled" | "notRunning";
 
 export type ToolchainState = "checking" | "ready" | "missing";
@@ -286,7 +361,6 @@ export interface BootContext {
   dataDir: string;
   appVersion: string;
   contentVersion: string;
-  problemIds: string[];
   toolchain: ToolchainStatus;
   lastShutdownClean: boolean | null;
   startupWarnings: string[];

@@ -1,0 +1,24 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://clearner.dev/schemas/tutorial.json",
+  "title": "content/tutorials/<tutorialId>/meta.json",
+  "description": "教程元数据；正文在同目录 index.md（Markdown，不在 Schema 范围内）。字段与 content::models::TutorialMeta 逐条对齐。",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["tutorialId", "lessonId", "title", "readingMinutes"],
+  "properties": {
+    "tutorialId": { "$ref": "#/$defs/id" },
+    "lessonId": { "$ref": "#/$defs/id" },
+    "title": { "$ref": "#/$defs/nonEmptyString" },
+    "readingMinutes": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 120,
+      "description": "预计阅读分钟数，只用于学习路径页展示。"
+    }
+  },
+  "$defs": {
+    "id": { "type": "string", "pattern": "^[a-z0-9][a-z0-9-]{0,63}$" },
+    "nonEmptyString": { "type": "string", "pattern": "[^\\s]" }
+  }
+}

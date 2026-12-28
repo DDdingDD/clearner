@@ -30,6 +30,9 @@ tracing-subscriber = { version = "0.3", features = ["env-filter", "fmt"] }
 ureq = { version = "3", default-features = false, features = ["rustls-no-provider", "rustls-webpki-roots", "gzip"] }
 uuid = { version = "1", features = ["v4"] }
 zstd = "0.13"
+# ---- 内容工具（阶段 1a）----
+# 只给 tools/content-lint 用；关掉默认特性避免 reqwest / aws-lc-sys（本仓库只需本地 Schema 文档，不发网络请求）。
+jsonschema = { version = "0.68", default-features = false }
 # ---- 桌面骨架（阶段 0(b)）----
 # 版本钉到 2.13：crates.io 已有 3.0.0-alpha，裸写 "2" 会把预发布版排除但 "3" 系列的 MSRV 已高于本仓库 rust-version。
 tauri = "2.13"
@@ -44,6 +47,7 @@ tracing-appender = "0.2"
 # 内部 crate 之间的引用统一走 path 依赖，版本随 workspace.package。
 judge-core = { path = "crates/judge-core" }
 judge-windows = { path = "crates/judge-windows" }
+content = { path = "crates/content" }
 storage = { path = "crates/storage" }
 application = { path = "crates/application" }
 

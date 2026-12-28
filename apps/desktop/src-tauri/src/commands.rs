@@ -3,9 +3,11 @@
 //! 前端只按 `code` 分支、不解析 `message`（§8.5）。
 
 use application::{
-    BootContext, CancelOutcome, CodeRow, CodeSnapshot, CurrentJudge, SaveCodeRequest,
+    BootContext, CancelOutcome, CodeRow, CodeSnapshot, CompletionFilter, CurrentJudge, JudgeResult,
+    ProblemDetail, ProblemFilter, ProblemListItem, ResetCodeResult, SaveCodeRequest, Solution,
     StartJudgeResult, UserContext, UserSummary, boot_context,
 };
+use content::{Difficulty, ProblemType};
 use judge_core::{OperationError, protocol::JudgeMode};
 use tauri::{AppHandle, State};
 
@@ -34,6 +36,56 @@ pub async fn create_user(
     Ok(user)
 }
 
+/// 练习列表（PRB-001/002）：筛选项平铺为独立参数，全部可选；`null` 等于不筛。
+#[tauri::command]
+pub async fn list_problems(
+    state: State<'_, AppState>,
+    user_context: UserContext,
+    unit_id: Option<String>,
+    lesson_id: Option<String>,
+    problem_type: Option<ProblemType>,
+    difficulty: Option<Difficulty>,
+    status: Option<CompletionFilter>,
+) -> Result<Vec<ProblemListItem>, OperationError> {
+    let filter = ProblemFilter {
+        unit_id,
+        lesson_id,
+        problem_type,
+        difficulty,
+        status,
+    };
+    state.services.problems.list(&user_context, &filter).await
+}
+
+/// 题面（PRB-003/005）：隐藏用例与参考解答不在返回里（架构 §7.4）。
+#[tauri::command]
+pub async fn get_problem(
+    state: State<'_, AppState>,
+    user_context: UserContext,
+    problem_id: String,
+) -> Result<ProblemDetail, OperationError> {
+    state
+        .services
+        .problems
+        .get(&user_context, &problem_id)
+        .await
+}
+
+/// 参考解答（RST-008）：前端先经二次确认再调用；这里不做完成状态变更。
+#[tauri::command]
+pub async fn get_solution(
+    state: State<'_, AppState>,
+    user_context: UserContext,
+    problem_id: String,
+) -> Result<Solution, OperationError> {
+    tracing::info!(problem_id = %problem_id, "参考解答已请求");
+    state
+        .services
+        .problems
+        .solution(&user_context, &problem_id)
+        .await
+}
+
 #[tauri::command]
 pub async fn load_code(
     state: State<'_, AppState>,
@@ -41,6 +93,27 @@ pub async fn load_code(
     problem_id: String,
 ) -> Result<CodeSnapshot, OperationError> {
     state.services.code.load(&user_context, &problem_id).await
+}
+
+/// 回到模板（SAV-005）：与保存共用 `(userId, problemId)` 临界区，`generation` 为 If-Match 语义。
+#[tauri::command]
+pub async fn reset_code(
+    state: State<'_, AppState>,
+    user_context: UserContext,
+    problem_id: String,
+    generation: i64,
+) -> Result<ResetCodeResult, OperationError> {
+    let result = state
+        .services
+        .code
+        .reset(&user_context, &problem_id, generation)
+        .await?;
+    tracing::info!(
+        problem_id = %result.row.problem_id,
+        generation = result.row.generation,
+        "代码已重置为模板"
+    );
+    Ok(result)
 }
 
 #[tauri::command]
@@ -112,6 +185,16 @@ pub async fn get_current_judge(
     user_context: UserContext,
 ) -> Result<CurrentJudge, OperationError> {
     state.services.judges.current(&user_context).await
+}
+
+/// 按任务 ID 取判题结果（JDG-011）：`None` 序列化为 `null`，表示任务不存在或不属于当前用户。
+#[tauri::command]
+pub async fn get_judge_result(
+    state: State<'_, AppState>,
+    user_context: UserContext,
+    task_id: String,
+) -> Result<Option<JudgeResult>, OperationError> {
+    state.services.judges.result(&user_context, &task_id).await
 }
 
 #[tauri::command]

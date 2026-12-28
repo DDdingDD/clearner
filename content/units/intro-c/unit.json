@@ -1,0 +1,8 @@
+{
+  "unitId": "intro-c",
+  "title": "C 入门：变量、输入输出与分支",
+  "summary": "学会用变量存数据、用 printf/scanf 输入输出、做算术运算与分支判断，并读懂常见编译错误。",
+  "lessons": ["variables-output", "input-arithmetic", "branching"],
+  "comprehensiveProblems": ["arithmetic-expression", "bmi-report", "mini-calculator"],
+  "quizId": "intro-c-quiz"
+}

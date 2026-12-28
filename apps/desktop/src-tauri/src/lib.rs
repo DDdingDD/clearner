@@ -42,8 +42,12 @@ pub fn run() {
                 "Clearner 启动"
             );
 
-            let services = tauri::async_runtime::block_on(application::bootstrap(root, spawner()))
-                .map_err(|err| format!("初始化数据目录失败：{}", err.message))?;
+            // 内容包是只读磁盘目录，先于数据库打开：内容损坏时不带着半套内容启动（架构 §16.1）。
+            let content = application::load_default_content()
+                .map_err(|err| format!("内容包不可用：{} ({:?})", err.message, err.code))?;
+            let services =
+                tauri::async_runtime::block_on(application::bootstrap(root, content, spawner()))
+                    .map_err(|err| format!("初始化数据目录失败：{}", err.message))?;
             if !services.startup.warnings.is_empty() {
                 tracing::warn!(warnings = ?services.startup.warnings, "启动期清扫有告警");
             }
@@ -65,11 +69,16 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             commands::get_boot_context,
             commands::create_user,
+            commands::list_problems,
+            commands::get_problem,
+            commands::get_solution,
             commands::load_code,
             commands::save_code,
+            commands::reset_code,
             commands::start_judge,
             commands::cancel_judge,
             commands::get_current_judge,
+            commands::get_judge_result,
             commands::confirm_close,
             commands::cancel_close,
             commands::report_startup,

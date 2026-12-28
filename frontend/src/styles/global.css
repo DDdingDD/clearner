@@ -1,8 +1,9 @@
-/* 最小手写样式（阶段 0(b)）：布局与可读性优先，不引入 UI 库。 */
+/* 手写布局样式（阶段 0(b) 起）：布局与可读性优先；antd 只负责表单 / 对话框 / 反馈类组件。 */
 
 :root {
   --bg: #f5f6f8;
   --panel: #ffffff;
+  --panel-inset: #f6f8fa;
   --border: #d9dde3;
   --text: #1f2329;
   --muted: #6b7280;
@@ -73,6 +74,158 @@ button.link {
   border-bottom: 1px solid #fecaca;
 }
 
+/* 根层的关闭失败提示：页面之外渲染，用固定定位压在顶栏下方。 */
+.global-notice {
+  position: fixed;
+  top: 40px;
+  left: 0;
+  right: 0;
+  z-index: 1000;
+}
+
+/* ---------- 应用外框（路由布局） ---------- */
+
+.app-shell {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+
+.app-body {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.nav-link {
+  color: var(--muted);
+  text-decoration: none;
+  padding: 2px 8px;
+  border-radius: 6px;
+}
+
+.nav-link.active {
+  color: var(--accent);
+  background: #eff6ff;
+}
+
+/* ---------- 练习列表 ---------- */
+
+.problem-list {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: 12px 16px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.list-header {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.list-header h1 {
+  margin: 0;
+  font-size: 20px;
+}
+
+.filters {
+  display: flex;
+  gap: 8px;
+}
+
+.filters .ant-select {
+  min-width: 130px;
+}
+
+.list-status {
+  padding: 12px;
+}
+
+.problem-group {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.group-title {
+  margin: 6px 0 0;
+  font-size: 12.5px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+}
+
+.problem-items {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.problem-item {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 10px 14px;
+}
+
+.problem-link {
+  flex: 1;
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  color: inherit;
+  text-decoration: none;
+}
+
+.problem-link:hover .problem-title {
+  color: var(--accent);
+}
+
+.problem-title {
+  font-weight: 600;
+}
+
+.problem-meta {
+  font-size: 12.5px;
+}
+
+.problem-tags {
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+}
+
+.tag {
+  font-size: 11.5px;
+  padding: 1px 8px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.tag-ok {
+  color: var(--ok);
+  border-color: #bbf7d0;
+  background: #f0fdf4;
+}
+
+.tag-warn {
+  color: var(--system);
+  border-color: #fde68a;
+  background: #fffbeb;
+}
+
 .notice {
   color: var(--system);
   padding: 4px 12px;
@@ -123,9 +276,10 @@ button.link {
 /* ---------- 工作区 ---------- */
 
 .workspace {
+  flex: 1;
+  min-height: 0;
   display: flex;
   flex-direction: column;
-  height: 100%;
   padding: 8px 12px 12px;
   gap: 8px;
 }
@@ -134,6 +288,101 @@ button.link {
   display: flex;
   align-items: center;
   gap: 12px;
+  padding: 8px 12px 0;
+}
+
+.workspace-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.workspace-toolbar a.link {
+  text-decoration: none;
+  color: var(--accent);
+}
+
+.left-column {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-height: 0;
+}
+
+/* 题面 / 解析的 Markdown 渲染（react-markdown + gfm） */
+.markdown {
+  line-height: 1.65;
+  overflow-wrap: anywhere;
+}
+
+.panel .markdown h2 {
+  font-size: 15px;
+  margin: 12px 0 4px;
+}
+
+.panel .markdown h3 {
+  font-size: 14px;
+  margin: 10px 0 4px;
+  color: var(--text);
+}
+
+.markdown p {
+  margin: 4px 0;
+}
+
+.markdown ul,
+.markdown ol {
+  margin: 4px 0;
+  padding-left: 22px;
+}
+
+.markdown code {
+  font-family: Consolas, "Cascadia Mono", monospace;
+  font-size: 12.5px;
+  background: #f1f3f5;
+  padding: 0 4px;
+  border-radius: 4px;
+}
+
+.markdown pre {
+  background: #f8fafc;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 8px 10px;
+  margin: 6px 0;
+}
+
+.markdown pre code {
+  background: none;
+  padding: 0;
+}
+
+.markdown table {
+  border-collapse: collapse;
+  margin: 6px 0;
+  font-size: 13px;
+}
+
+.markdown th,
+.markdown td {
+  border: 1px solid var(--border);
+  padding: 4px 8px;
+}
+
+.statement {
+  margin: 0;
+}
+
+.solution-code {
+  background: #f8fafc;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 10px 12px;
+}
+
+.hints-panel .hint {
+  margin: 4px 0;
+  line-height: 1.6;
 }
 
 .workspace-header .brand {
@@ -210,36 +459,42 @@ button.link {
 }
 
 .statement {
-  white-space: pre-wrap;
   font: inherit;
   margin: 0;
   line-height: 1.6;
 }
 
-.cases {
-  padding-left: 18px;
-}
-
-.sample {
-  display: grid;
-  grid-template-columns: auto 1fr;
-  gap: 2px 8px;
-  align-items: baseline;
-  margin: 4px 0;
-}
-
-.sample .label {
-  color: var(--muted);
-  font-size: 12px;
-}
-
-.sample pre,
 pre {
   margin: 0;
   white-space: pre-wrap;
   word-break: break-all;
   font-family: Consolas, "Cascadia Mono", monospace;
   font-size: 12.5px;
+}
+
+/* 题面里的 ```sample-input / ```sample-expected 围栏（ProblemPanel 的 CodeBlock 渲染） */
+.statement pre[data-sample] {
+  margin: 4px 0;
+  padding: 6px 10px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--panel-inset);
+}
+
+.statement pre[data-sample="input"]::before,
+.statement pre[data-sample="expected"]::before {
+  display: block;
+  margin-bottom: 2px;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.statement pre[data-sample="input"]::before {
+  content: "输入：";
+}
+
+.statement pre[data-sample="expected"]::before {
+  content: "输出：";
 }
 
 .editor-panel {

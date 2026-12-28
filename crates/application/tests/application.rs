@@ -1,7 +1,7 @@
-//! application 集成测试：临时数据目录 + mock 执行器驱动建档、保存、判题、关闭闸门。
+//! application 集成测试：临时数据目录 + mock 执行器驱动建档、保存、判题、摘要落库、关闭闸门。
 //!
-//! 真实工具链用例在缺少 `.toolchain/ucrt64`（且未设 `CLEARNER_TOOLCHAIN_DIR`）时会打印
-//! 跳过原因并直接返回；跳过不等于通过（CLAUDE.md）。
+//! 内容来自仓库 `content/`（阶段 1a 的真实内容包）；真实工具链用例在缺少 `.toolchain/ucrt64`
+//!（且未设 `CLEARNER_TOOLCHAIN_DIR`）时会打印跳过原因并直接返回；跳过不等于通过（CLAUDE.md）。
 
 mod common;
 
@@ -11,21 +11,28 @@ use std::time::{Duration, Instant};
 
 use application::shutdown::{abort_shutdown, begin_shutdown, mark_shutdown};
 use application::{
-    AppServices, SaveCodeRequest, StartJudgeRequest, TaskPhase, UserContext, boot_context,
-    bootstrap, check_toolchain, tokio_spawner,
+    AppServices, CompletionFilter, ProblemFilter, ResetCodeResult, SaveCodeRequest,
+    StartJudgeRequest, TaskPhase, UserContext, boot_context, bootstrap, check_toolchain,
+    load_content, repo_content_dir, tokio_spawner,
 };
 use common::{MockExecutor, MockProgram, by_name};
+use content::ProblemType;
 use judge_core::OperationErrorCode;
 use judge_core::protocol::{CaseStatus, JudgeEvent, JudgeMode, TaskStatus};
 use judge_core::service::{EventCollector, JudgeService, ToolchainConfig};
 use serde_json::json;
 
-const PROBLEM: &str = "hello-sum";
+/// 小单元 `input-arithmetic` 的练习：读两个整数输出其和。
+const PROBLEM: &str = "sum-two-numbers";
 const CORRECT_C: &str = "#include <stdio.h>\n\nint main(void) {\n    int a, b;\n    if (scanf(\"%d %d\", &a, &b) != 2) return 1;\n    printf(\"%d\\n\", a + b);\n    return 0;\n}\n";
+
+fn repo_content() -> Arc<content::ContentPack> {
+    Arc::new(load_content(&repo_content_dir()).expect("仓库内容包应能加载"))
+}
 
 async fn boot(root: &Path) -> Arc<AppServices> {
     Arc::new(
-        bootstrap(root.to_path_buf(), tokio_spawner())
+        bootstrap(root.to_path_buf(), repo_content(), tokio_spawner())
             .await
             .expect("bootstrap 应成功"),
     )
@@ -58,7 +65,7 @@ fn start_req(source: &str, mode: JudgeMode, generation: i64, revision: i64) -> S
     }
 }
 
-/// 按输入计算 a + b 的 mock 学生程序（与内置题期望一致）。
+/// 按输入计算 a + b 的 mock 学生程序（与 `sum-two-numbers` 期望一致）。
 fn sum_program() -> MockProgram {
     MockProgram::computed(|input| {
         let nums: Vec<i64> = String::from_utf8_lossy(input)
@@ -130,6 +137,27 @@ fn code_file(root: &Path, user_id: &str) -> PathBuf {
         .join("main.c")
 }
 
+async fn judge_to_completion(
+    services: &Arc<AppServices>,
+    ctx: &UserContext,
+    source: &str,
+    mode: JudgeMode,
+    generation: i64,
+    revision: i64,
+) -> (String, judge_core::protocol::JudgeReport) {
+    let started = services
+        .judges
+        .start(
+            ctx,
+            start_req(source, mode, generation, revision),
+            Arc::new(EventCollector::new()),
+        )
+        .await
+        .expect("启动判题");
+    let report = wait_idle(services, ctx).await;
+    (started.task_id, report)
+}
+
 // ------------------------------------------------------------------ 启动与建档
 
 #[tokio::test]
@@ -143,17 +171,19 @@ async fn fresh_data_dir_needs_profile_then_user_creation_clears_it() {
     assert!(context.needs_profile);
     assert!(context.user.is_none());
     assert_eq!(context.last_shutdown_clean, None);
-    assert_eq!(context.problem_ids, vec![PROBLEM.to_string()]);
+    assert_eq!(context.content_version, "2026.12");
     assert_eq!(
         context.toolchain.state,
         application::ToolchainState::Checking
     );
     assert_eq!(context.data_dir, temp.path().to_string_lossy());
 
-    // camelCase 形状是前端手写镜像的依据。
+    // camelCase 形状是前端手写镜像的依据；题面 / 题目 ID 不再随 BootContext 下发。
     let json = serde_json::to_value(&context).expect("序列化");
     assert!(json.get("needsProfile").is_some());
     assert!(json.get("sessionId").is_some());
+    assert!(json.get("contentVersion").is_some());
+    assert!(json.get("problemIds").is_none());
 
     let ctx = create_user(&services).await;
     let context = boot_context(&services, "0.1.0")
@@ -165,12 +195,18 @@ async fn fresh_data_dir_needs_profile_then_user_creation_clears_it() {
         Some("测试用户".to_string())
     );
 
-    // 没有保存过：返回模板，generation=1、revision=0。
+    // 没有保存过：返回模板，generation=1、revision=0；题面不随 load_code 下发。
     let snapshot = services.code.load(&ctx, PROBLEM).await.expect("load_code");
+    assert_eq!(snapshot.problem_id, PROBLEM);
     assert_eq!(snapshot.generation, 1);
     assert_eq!(snapshot.revision, 0);
-    assert_eq!(snapshot.source, snapshot.problem.template);
-    assert_eq!(snapshot.problem.public_cases.len(), 2);
+    assert_eq!(
+        snapshot.source,
+        services.content.problem(PROBLEM).unwrap().template
+    );
+    let json = serde_json::to_value(&snapshot).expect("序列化");
+    assert!(json.get("problem").is_none(), "CodeSnapshot 只含代码三元组");
+    assert!(json.get("problemId").is_some());
 }
 
 #[tokio::test]
@@ -194,7 +230,7 @@ async fn invalid_display_name_is_rejected_with_reason() {
     assert_eq!(err.detail["reason"], "invalid-display-name");
 }
 
-// ------------------------------------------------------------------ 保存
+// ------------------------------------------------------------------ 保存与重置
 
 #[tokio::test]
 async fn reopen_restores_current_user_and_code() {
@@ -207,6 +243,7 @@ async fn reopen_restores_current_user_and_code() {
         .await
         .expect("保存");
     assert_eq!((saved.generation, saved.revision), (1, 1));
+    assert_eq!(saved.content_version, "2026.12");
     mark_shutdown(&services.storage, true)
         .await
         .expect("写关闭标记");
@@ -289,6 +326,12 @@ async fn wrong_session_and_oversized_source_are_rejected() {
         .await
         .expect_err("sessionId 不符");
     assert_eq!(err.code, OperationErrorCode::SessionExpired);
+    let err = services
+        .problems
+        .get(&stranger, PROBLEM)
+        .await
+        .expect_err("查询服务同样校验身份");
+    assert_eq!(err.code, OperationErrorCode::SessionExpired);
 
     let mut huge = save_req("", 1, 0);
     huge.source = "x".repeat((2 << 20) + 1);
@@ -307,6 +350,78 @@ async fn wrong_session_and_oversized_source_are_rejected() {
     let err = services
         .code
         .load(&ctx, "no-such-problem")
+        .await
+        .expect_err("未知题目");
+    assert_eq!(err.code, OperationErrorCode::ContentNotFound);
+}
+
+#[tokio::test]
+async fn reset_code_restores_template_bumps_generation_and_keeps_completion() {
+    let temp = tempfile::tempdir().expect("临时目录");
+    let services = boot(temp.path()).await;
+    let ctx = create_user(&services).await;
+    install_mock(&services, |_| sum_program());
+    let template = services.content.problem(PROBLEM).unwrap().template.clone();
+
+    // 先完成一次提交，确保重置不碰完成事实（RST-008）。
+    let (_, report) =
+        judge_to_completion(&services, &ctx, CORRECT_C, JudgeMode::Submit, 1, 0).await;
+    assert_eq!(report.status, TaskStatus::Ac);
+
+    let ResetCodeResult {
+        row,
+        template: returned,
+    } = services.code.reset(&ctx, PROBLEM, 1).await.expect("重置");
+    assert_eq!(returned, template);
+    assert_eq!((row.generation, row.revision), (2, 1));
+    assert_eq!(
+        std::fs::read_to_string(code_file(temp.path(), &ctx.user_id)).unwrap(),
+        template
+    );
+
+    // 仍以为 generation=1 的旧页面：保存、判题、再次重置都被拒绝，文件不变。
+    let err = services
+        .code
+        .save(&ctx, &save_req("// old page\n", 1, 1))
+        .await
+        .expect_err("旧 generation 保存应被拒绝");
+    assert_eq!(err.code, OperationErrorCode::StaleGeneration);
+    assert_eq!(err.detail["expectedGeneration"], 2);
+    let err = services
+        .judges
+        .start(
+            &ctx,
+            start_req(CORRECT_C, JudgeMode::Run, 1, 1),
+            Arc::new(EventCollector::new()),
+        )
+        .await
+        .expect_err("旧 generation 判题应被拒绝");
+    assert_eq!(err.code, OperationErrorCode::StaleGeneration);
+    let err = services
+        .code
+        .reset(&ctx, PROBLEM, 1)
+        .await
+        .expect_err("旧 generation 重置应被拒绝");
+    assert_eq!(err.code, OperationErrorCode::StaleGeneration);
+
+    let progress = services.storage.progress_rows(&ctx.user_id).await.unwrap();
+    assert_eq!(progress.len(), 1);
+    assert!(progress[0].completed_at.is_some());
+    assert_eq!(
+        progress[0].completed_content_version.as_deref(),
+        Some("2026.12")
+    );
+
+    // 新 generation 上一切照常。
+    let saved = services
+        .code
+        .save(&ctx, &save_req("// new page\n", 2, 1))
+        .await
+        .expect("新 generation 保存");
+    assert_eq!((saved.generation, saved.revision), (2, 2));
+    let err = services
+        .code
+        .reset(&ctx, "no-such-problem", 2)
         .await
         .expect_err("未知题目");
     assert_eq!(err.code, OperationErrorCode::ContentNotFound);
@@ -342,19 +457,31 @@ async fn judge_passes_saves_first_and_injects_memory_limit() {
     let report = wait_idle(&services, &ctx).await;
     assert_eq!(report.status, TaskStatus::Ac);
     assert_eq!(report.task_id, result.task_id);
-    assert_eq!(report.case_results.len(), 4);
+    assert_eq!(report.content_version, "2026.12");
+    let problem = services.content.problem(PROBLEM).unwrap();
+    assert_eq!(
+        report.case_results.len(),
+        problem.public_cases.len() + problem.hidden_cases.len()
+    );
     assert!(
         report
             .case_results
             .iter()
             .all(|c| c.status == CaseStatus::Passed)
     );
+    assert!(report.persisted, "摘要落库成功后置位");
 
-    // 事件：序号严格递增，终结事件携带同一份报告。
+    // 事件：序号严格递增，终结事件携带同一份报告（含 persisted=true），且恰好一条 JudgeFinished。
     let all = events.as_ref().clone().into_events();
     assert!(matches!(all[0], JudgeEvent::JudgeStarted { .. }));
     let sequences: Vec<u64> = all.iter().map(JudgeEvent::sequence).collect();
     assert!(sequences.windows(2).all(|w| w[0] < w[1]));
+    assert_eq!(
+        all.iter()
+            .filter(|e| matches!(e, JudgeEvent::JudgeFinished { .. }))
+            .count(),
+        1
+    );
     let Some(JudgeEvent::JudgeFinished { final_report, .. }) = all.last() else {
         panic!("最后一条事件应是 JudgeFinished：{all:?}");
     };
@@ -377,6 +504,13 @@ async fn judge_passes_saves_first_and_injects_memory_limit() {
     // 公开用例带输入/期望/实际，隐藏用例全部为 None。
     assert_eq!(report.case_results[0].stdout.as_deref(), Some("3\n"));
     assert!(report.case_results[0].expected.is_some());
+    assert_eq!(
+        report.case_results[..problem.public_cases.len()]
+            .iter()
+            .filter(|c| c.is_public)
+            .count(),
+        problem.public_cases.len()
+    );
     for hidden in report.case_results.iter().filter(|c| !c.is_public) {
         assert!(hidden.input.is_none() && hidden.expected.is_none() && hidden.stdout.is_none());
     }
@@ -438,6 +572,7 @@ async fn hang_is_cancelled_and_second_start_is_task_in_progress() {
         .await
         .expect("启动判题");
     wait_phase(&services, &ctx, TaskPhase::Running).await;
+    assert!(!services.judges.is_idle().await);
 
     let err = services
         .judges
@@ -470,6 +605,7 @@ async fn hang_is_cancelled_and_second_start_is_task_in_progress() {
     );
     let report = wait_idle(&services, &ctx).await;
     assert_eq!(report.status, TaskStatus::Cancelled);
+    assert!(services.judges.is_idle().await);
     assert_eq!(
         services.judges.cancel(&ctx, &result.task_id).await.unwrap(),
         application::CancelOutcome::NotRunning
@@ -550,6 +686,375 @@ async fn judge_validation_failures_never_start_nor_save() {
         .expect_err("陈旧 revision 应被拒绝");
     assert_eq!(err.code, OperationErrorCode::StaleRevision);
     assert!(services.judges.current(&ctx).await.unwrap().task.is_none());
+
+    let err = services
+        .judges
+        .start(
+            &ctx,
+            StartJudgeRequest {
+                problem_id: "no-such-problem".to_string(),
+                ..start_req(CORRECT_C, JudgeMode::Run, 1, 0)
+            },
+            Arc::new(EventCollector::new()),
+        )
+        .await
+        .expect_err("未知题目");
+    assert_eq!(err.code, OperationErrorCode::ContentNotFound);
+}
+
+// ------------------------------------------------------------------ 摘要落库与结果查询
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn submission_summaries_are_recorded_and_completion_only_for_submit_ac() {
+    let temp = tempfile::tempdir().expect("临时目录");
+    let services = boot(temp.path()).await;
+    let ctx = create_user(&services).await;
+    install_mock(&services, |_| sum_program());
+
+    // RUN 全通过：有摘要，但没有完成事实（JDG-009）。
+    let (run_task, run_report) =
+        judge_to_completion(&services, &ctx, CORRECT_C, JudgeMode::Run, 1, 0).await;
+    assert_eq!(run_report.status, TaskStatus::PublicPassed);
+    assert!(run_report.persisted);
+    let progress = services.storage.progress_rows(&ctx.user_id).await.unwrap();
+    assert_eq!(progress[0].completed_at, None);
+    assert_eq!(progress[0].last_task_id.as_deref(), Some(run_task.as_str()));
+
+    // SUBMIT AC：完成事实写入，last_task_id 跟随最新任务。
+    let (submit_task, submit_report) =
+        judge_to_completion(&services, &ctx, CORRECT_C, JudgeMode::Submit, 1, 1).await;
+    assert_eq!(submit_report.status, TaskStatus::Ac);
+    let progress = services.storage.progress_rows(&ctx.user_id).await.unwrap();
+    assert_eq!(
+        progress[0].last_task_id.as_deref(),
+        Some(submit_task.as_str())
+    );
+    assert!(progress[0].completed_at.is_some());
+    assert_eq!(
+        progress[0].completed_content_version.as_deref(),
+        Some("2026.12")
+    );
+
+    // 摘要是任务级的：只有状态、失败号、限制时刻、耗时；绝无用例 I/O。
+    let summaries = services
+        .storage
+        .list_submissions(&ctx.user_id, PROBLEM)
+        .await
+        .unwrap();
+    assert_eq!(summaries.len(), 2);
+    assert_eq!(summaries[0].task_id, submit_task);
+    assert_eq!(summaries[0].status, TaskStatus::Ac);
+    assert_eq!(summaries[1].task_id, run_task);
+    assert_eq!(summaries[1].mode, JudgeMode::Run);
+    let json = serde_json::to_string(&summaries).unwrap();
+    for key in ["caseResults", "expected", "stdout", "input", "source"] {
+        assert!(
+            !json.contains(&format!("\"{key}\"")),
+            "{key} 不得出现在摘要里"
+        );
+    }
+}
+
+/// 先 RUN 一次再 SUBMIT 一次（都通过），返回两个任务 ID。
+async fn run_then_submit(services: &Arc<AppServices>, ctx: &UserContext) -> (String, String) {
+    let (run_task, run_report) =
+        judge_to_completion(services, ctx, CORRECT_C, JudgeMode::Run, 1, 0).await;
+    let (submit_task, submit_report) =
+        judge_to_completion(services, ctx, CORRECT_C, JudgeMode::Submit, 1, 1).await;
+    assert_eq!(run_report.status, TaskStatus::PublicPassed);
+    assert_eq!(submit_report.status, TaskStatus::Ac);
+    (run_task, submit_task)
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn get_judge_result_gives_report_for_latest_summary_for_older_and_none_for_strangers() {
+    let temp = tempfile::tempdir().expect("临时目录");
+    let services = boot(temp.path()).await;
+    let ctx = create_user(&services).await;
+    install_mock(&services, |_| sum_program());
+    let (run_task, submit_task) = run_then_submit(&services, &ctx).await;
+
+    // 最近任务给完整报告 + 摘要；较早任务只有摘要；陌生人 None。
+    let recent = services
+        .judges
+        .result(&ctx, &submit_task)
+        .await
+        .unwrap()
+        .expect("最近任务应有结果");
+    assert_eq!(recent.problem_id, PROBLEM);
+    assert_eq!(
+        recent.report.as_ref().map(|r| r.task_id.as_str()),
+        Some(submit_task.as_str())
+    );
+    assert_eq!(
+        recent.summary.as_ref().map(|s| s.task_id.as_str()),
+        Some(submit_task.as_str())
+    );
+
+    let older = services
+        .judges
+        .result(&ctx, &run_task)
+        .await
+        .unwrap()
+        .expect("较早任务应返回摘要");
+    assert!(older.report.is_none(), "只有最近一次任务保留完整报告");
+    assert_eq!(
+        older.summary.map(|s| s.status),
+        Some(TaskStatus::PublicPassed)
+    );
+
+    let other = create_user(&services).await;
+    assert!(
+        services
+            .judges
+            .result(&other, &submit_task)
+            .await
+            .unwrap()
+            .is_none(),
+        "他人任务不可见"
+    );
+    assert!(
+        services
+            .judges
+            .result(&ctx, "judge-nope")
+            .await
+            .unwrap()
+            .is_none()
+    );
+
+    // 重启后：内存报告消失，摘要仍可查（架构 §8.1）。
+    // （刚才建档 `other` 已把当前用户切走，所以这里按原 userId 构造上下文。）
+    let services = boot(temp.path()).await;
+    let ctx = UserContext {
+        user_id: ctx.user_id.clone(),
+        session_id: services.session_id.clone(),
+    };
+    let after_restart = services
+        .judges
+        .result(&ctx, &submit_task)
+        .await
+        .unwrap()
+        .expect("重启后仍有摘要");
+    assert!(after_restart.report.is_none());
+    assert_eq!(
+        after_restart.summary.map(|s| s.status),
+        Some(TaskStatus::Ac)
+    );
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn active_task_reports_empty_result_and_storage_failure_keeps_report_with_persisted_false() {
+    let temp = tempfile::tempdir().expect("临时目录");
+    let services = boot(temp.path()).await;
+    let ctx = create_user(&services).await;
+    install_mock(&services, |_| MockProgram::hangs());
+    let events = Arc::new(EventCollector::new());
+
+    let started = services
+        .judges
+        .start(
+            &ctx,
+            start_req(CORRECT_C, JudgeMode::Run, 1, 0),
+            events.clone(),
+        )
+        .await
+        .expect("启动判题");
+    wait_phase(&services, &ctx, TaskPhase::Running).await;
+    let active = services
+        .judges
+        .result(&ctx, &started.task_id)
+        .await
+        .unwrap()
+        .expect("活动任务应可查询");
+    assert!(active.report.is_none() && active.summary.is_none());
+    assert_eq!(active.problem_id, PROBLEM);
+
+    // 判题进行中把数据库关掉：摘要写不进去，但结果照常下发且 persisted=false（架构 §8.3）。
+    // 关闭流程不查身份（只碰内存状态），所以用 begin_shutdown 触发取消。
+    services.storage.pool().close().await;
+    let shutdown = begin_shutdown(&services).await;
+    assert_eq!(
+        shutdown.cancelled_task_id.as_deref(),
+        Some(started.task_id.as_str())
+    );
+    assert!(!shutdown.timed_out);
+
+    let deadline = Instant::now() + Duration::from_secs(10);
+    let report = loop {
+        let all = events.as_ref().clone().into_events();
+        if let Some(JudgeEvent::JudgeFinished { final_report, .. }) = all.last() {
+            break final_report.clone();
+        }
+        assert!(Instant::now() < deadline, "等待收尾超时");
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    };
+    assert_eq!(report.status, TaskStatus::Cancelled);
+    assert!(
+        !report.persisted,
+        "摘要写不进去时结果仍下发，只是标 persisted=false"
+    );
+}
+
+// ------------------------------------------------------------------ 练习查询
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn problem_list_filters_by_lesson_type_and_completion() {
+    let temp = tempfile::tempdir().expect("临时目录");
+    let services = boot(temp.path()).await;
+    let ctx = create_user(&services).await;
+    install_mock(&services, |_| sum_program());
+
+    let all = services
+        .problems
+        .list(&ctx, &ProblemFilter::default())
+        .await
+        .unwrap();
+    assert_eq!(all.len(), services.content.ordered_problem_ids().len());
+    assert_eq!(all[0].problem_id, "hello-again", "按学习路径顺序");
+    assert!(
+        all.iter()
+            .all(|item| !item.completed && !item.content_updated)
+    );
+    assert_eq!(all.iter().filter(|i| i.lesson_id.is_none()).count(), 3);
+
+    let lesson = services
+        .problems
+        .list(
+            &ctx,
+            &ProblemFilter {
+                lesson_id: Some("input-arithmetic".to_string()),
+                ..ProblemFilter::default()
+            },
+        )
+        .await
+        .unwrap();
+    assert_eq!(
+        lesson
+            .iter()
+            .map(|i| i.problem_id.as_str())
+            .collect::<Vec<_>>(),
+        vec![PROBLEM]
+    );
+
+    let comprehensive = services
+        .problems
+        .list(
+            &ctx,
+            &ProblemFilter {
+                problem_type: Some(ProblemType::UnitComprehensive),
+                ..ProblemFilter::default()
+            },
+        )
+        .await
+        .unwrap();
+    assert_eq!(comprehensive.len(), 3);
+    assert!(comprehensive.iter().all(|i| i.lesson_id.is_none()));
+
+    let err = services
+        .problems
+        .list(
+            &ctx,
+            &ProblemFilter {
+                unit_id: Some("no-unit".to_string()),
+                ..ProblemFilter::default()
+            },
+        )
+        .await
+        .expect_err("未知 unitId 不是空列表");
+    assert_eq!(err.code, OperationErrorCode::ContentNotFound);
+
+    // 完成一道题后，状态筛选生效，且列表项带完成标记。
+    judge_to_completion(&services, &ctx, CORRECT_C, JudgeMode::Submit, 1, 0).await;
+    let completed = services
+        .problems
+        .list(
+            &ctx,
+            &ProblemFilter {
+                status: Some(CompletionFilter::Completed),
+                ..ProblemFilter::default()
+            },
+        )
+        .await
+        .unwrap();
+    assert_eq!(
+        completed
+            .iter()
+            .map(|i| i.problem_id.as_str())
+            .collect::<Vec<_>>(),
+        vec![PROBLEM]
+    );
+    assert!(completed[0].completed);
+    let not_completed = services
+        .problems
+        .list(
+            &ctx,
+            &ProblemFilter {
+                status: Some(CompletionFilter::NotCompleted),
+                ..ProblemFilter::default()
+            },
+        )
+        .await
+        .unwrap();
+    assert_eq!(not_completed.len(), all.len() - 1);
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn problem_detail_never_leaks_hidden_cases_or_solution() {
+    let temp = tempfile::tempdir().expect("临时目录");
+    let services = boot(temp.path()).await;
+    let ctx = create_user(&services).await;
+    install_mock(&services, |_| sum_program());
+    judge_to_completion(&services, &ctx, CORRECT_C, JudgeMode::Submit, 1, 0).await;
+
+    // 题面：公开用例 + 提示 + 模板；序列化里没有隐藏用例与解答。
+    let detail = services.problems.get(&ctx, PROBLEM).await.unwrap();
+    let problem = services.content.problem(PROBLEM).unwrap();
+    assert_eq!(detail.public_cases.len(), problem.public_cases.len());
+    assert_eq!(detail.hints, problem.hints);
+    assert!(detail.statement.contains("## "));
+    assert!(detail.completed);
+    assert_eq!(detail.memory_limit_mib, 256);
+    let json = serde_json::to_value(&detail).unwrap();
+    assert!(json.get("hiddenCases").is_none());
+    assert!(json.get("solution").is_none());
+    let text = json.to_string();
+    for hidden in &problem.hidden_cases {
+        assert!(!text.contains(&serde_json::to_string(hidden).unwrap()));
+    }
+
+    // 解答单独请求；不改变任何状态。
+    let solution = services.problems.solution(&ctx, PROBLEM).await.unwrap();
+    assert_eq!(solution.problem_id, PROBLEM);
+    assert!(solution.solution.contains("int main"));
+    assert!(!solution.explanation.is_empty());
+    let progress = services.storage.progress_rows(&ctx.user_id).await.unwrap();
+    assert_eq!(progress.len(), 1, "查看解答不写进度");
+
+    let err = services
+        .problems
+        .get(&ctx, "no-such-problem")
+        .await
+        .expect_err("未知题目");
+    assert_eq!(err.code, OperationErrorCode::ContentNotFound);
+    let err = services
+        .problems
+        .solution(&ctx, "no-such-problem")
+        .await
+        .expect_err("未知题目");
+    assert_eq!(err.code, OperationErrorCode::ContentNotFound);
+}
+
+#[tokio::test]
+async fn content_directory_must_be_intact_to_boot() {
+    let temp = tempfile::tempdir().expect("临时目录");
+    std::fs::write(
+        temp.path().join("manifest.json"),
+        "{ \"contentVersion\": \"x\", \"units\": [\"u\"] }",
+    )
+    .unwrap();
+    let err = load_content(temp.path()).expect_err("缺 unit.json 的内容包不得加载");
+    assert_eq!(err.code, OperationErrorCode::ContentCorrupt);
+    assert!(err.detail["reason"].as_str().unwrap().contains("缺少文件"));
 }
 
 // ------------------------------------------------------------------ 关闭闸门与启动清扫
@@ -570,6 +1075,12 @@ async fn shutdown_gate_rejects_requests_until_aborted() {
         .await
         .expect_err("关闭中不得保存");
     assert_eq!(err.code, OperationErrorCode::InternalError);
+    assert_eq!(err.detail["reason"], "shutting-down");
+    let err = services
+        .code
+        .reset(&ctx, PROBLEM, 1)
+        .await
+        .expect_err("关闭中不得重置");
     assert_eq!(err.detail["reason"], "shutting-down");
     let err = services
         .judges
@@ -647,7 +1158,7 @@ fn real_toolchain_dir() -> Option<PathBuf> {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn real_toolchain_judges_hello_sum() {
+async fn real_toolchain_judges_sum_two_numbers() {
     let Some(dir) = real_toolchain_dir() else {
         eprintln!(
             "跳过：未找到 .toolchain/ucrt64 且未设置 CLEARNER_TOOLCHAIN_DIR（跳过不等于通过）"
@@ -672,46 +1183,26 @@ async fn real_toolchain_judges_hello_sum() {
         std::path::absolute(&dir).unwrap()
     );
 
-    services
-        .judges
-        .start(
-            &ctx,
-            start_req(CORRECT_C, JudgeMode::Submit, 1, 0),
-            Arc::new(EventCollector::new()),
-        )
-        .await
-        .expect("启动判题");
-    assert_eq!(wait_idle(&services, &ctx).await.status, TaskStatus::Ac);
+    // 内容包里的参考解答必须全 AC；模板不得是 CE（content-lint 的同款断言，这里是真实工具链复核）。
+    let template = services.content.problem(PROBLEM).unwrap().template.clone();
+    let solution = services.content.problem_solution(PROBLEM).unwrap();
+    let (_, report) =
+        judge_to_completion(&services, &ctx, &solution, JudgeMode::Submit, 1, 0).await;
+    assert_eq!(report.status, TaskStatus::Ac, "{report:?}");
+    assert!(report.persisted);
+    let (_, report) = judge_to_completion(&services, &ctx, &template, JudgeMode::Run, 1, 1).await;
+    assert_ne!(report.status, TaskStatus::Ce, "模板不得编译失败");
 
     let wrong = CORRECT_C.replace("a + b", "a * b");
-    services
-        .judges
-        .start(
-            &ctx,
-            start_req(&wrong, JudgeMode::Submit, 1, 1),
-            Arc::new(EventCollector::new()),
-        )
-        .await
-        .expect("启动判题");
-    let report = wait_idle(&services, &ctx).await;
+    let (_, report) = judge_to_completion(&services, &ctx, &wrong, JudgeMode::Submit, 1, 2).await;
     assert_eq!(report.status, TaskStatus::Wa);
     assert_eq!(report.failed_case_number, Some(1));
 
     let broken = "int main(void) { return 0;\n";
-    services
-        .judges
-        .start(
-            &ctx,
-            start_req(broken, JudgeMode::Run, 1, 2),
-            Arc::new(EventCollector::new()),
-        )
-        .await
-        .expect("启动判题");
-    let report = wait_idle(&services, &ctx).await;
+    let (_, report) = judge_to_completion(&services, &ctx, broken, JudgeMode::Run, 1, 3).await;
     assert_eq!(report.status, TaskStatus::Ce);
     assert!(!report.compile_diagnostics.is_empty());
 
-    // 任务目录在判题结束后已被清理。
     // 任务目录在判题结束后已被清理。
     let task_root = services.storage.tmp_root(&ctx.user_id);
     let leftovers: Vec<_> = std::fs::read_dir(&task_root)
