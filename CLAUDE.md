@@ -4,11 +4,12 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## 当前范围与文档
 
-当前实现是 **阶段 0(a)：Windows 判题命令行样机**，不是完整桌面应用。`docs/system-architecture.md` 中的 Tauri、React、SQLite、`application` 等描述了目标架构，其中许多目录尚未实现；不要把设计文档中的规划当作现有代码。
+当前实现是 **阶段 0(a) Windows 判题命令行样机 + 阶段 0(b) 桌面最小骨架**（Tauri 2 + React + CodeMirror 6 + SQLite，只有一道占位题 `hello-sum`），不是完整产品。`docs/system-architecture.md` 中的 `content`、`quiz-core`、学习路径、测验、设置页、用户切换、安装包等仍是规划；不要把设计文档中的规划当作现有代码。
 
 - `docs/software-requirements-specification.md`：需求、判题状态和错误码的规范来源。
-- `docs/system-architecture.md`：协议、判题顺序、结果优先级和平台执行器设计。
-- `docs/phase-0-report.md`：阶段 0 已冻结的工具链参数、Windows 实测结论及未决人工项。
+- `docs/system-architecture.md`：协议、判题顺序、结果优先级、桌面分层与持久化设计。
+- `docs/phase-0-report.md`：阶段 0(a) 已冻结的工具链参数、Windows 实测结论及未决人工项。
+- `docs/phase-0b-report.md`：阶段 0(b) 冻结的桌面决策（目录、IPC 形状、revision 契约、关闭握手、单实例、SQLite 参数）、实测数据及未决人工项。
 - `tests/fixtures/README.md`：端到端夹具格式与通用断言。
 
 修改行为时引用对应 SRS/架构编号。注释和提交信息使用中文，标识符使用英文；用户未要求时不要提交 commit。
@@ -64,9 +65,10 @@ cargo test --locked -p judge-cli --test matrix
 
 ```powershell
 cargo check --locked -p judge-core --target x86_64-unknown-linux-gnu
+cargo check --workspace --exclude clearner-desktop --locked   # Linux CI 的本地预演：桌面壳不参与
 ```
 
-Linux CI 只测试 `judge-core`，并检查整个 workspace 能否编译；这不表示已有 Linux 判题执行器或发布支持。
+Linux CI 测试 `judge-core` 与 `storage`（自带 SQLite），并检查除 `clearner-desktop` 外的 workspace 能否编译；这不表示已有 Linux 判题执行器、Linux 桌面或发布支持。
 
 ### CLI
 
@@ -105,6 +107,33 @@ cargo run --locked -p fetch-toolchain -- info
 
 CLI 退出码：`0` 表示得到判题报告或 selftest/probe 通过，`1` 表示报告为 `SYSTEM_ERROR`，`2` 表示进入判题前的操作错误，`3` 表示 selftest 有夹具不符。`--verbose` 或 `CLEARNER_TRACE=1` 将 tracing 日志写到 stderr。
 
+### 桌面与前端
+
+前端是 `frontend/` 下的 Vite root（`package.json` 在此，npm，无 pnpm）；桌面壳是 `apps/desktop/src-tauri/`（crate `clearner-desktop`，bin `clearner`）。
+
+```powershell
+cd frontend
+npm ci
+npm run typecheck          # tsc --noEmit（tsconfig.json + tsconfig.node.json）
+npm run test               # vitest run（node 环境，只测纯逻辑）
+npm run build              # typecheck + vite build → frontend/dist
+npm run desktop:dev        # tauri dev：beforeDevCommand 自动起 vite(1420)，dev 配置从 devUrl 加载，不读 dist
+cd ..                      # 回到仓库根
+cargo build --locked -p clearner-desktop                                      # 冒烟前置：target/debug/clearner.exe
+cargo build --release --locked --features tauri/custom-protocol -p clearner-desktop   # 发布态 exe：内嵌 dist，改前端后必须先 npm run build
+```
+
+tauri-driver 冒烟（手动，不进 CI；结论写入 `docs/phase-0b-report.md`）：
+
+```powershell
+cargo install tauri-driver                      # 2.x
+# msedgedriver 与本机 WebView2 运行时同版本，解压到 target/msedgedriver/msedgedriver.exe（或设 MSEDGEDRIVER）
+cd frontend; npm run smoke                      # 27 项：建档 → 键入 → 自动保存 → 运行/提交 → 关闭握手 → 重开恢复 → 单实例
+$env:CLEARNER_SMOKE_EXE = "<repo>\target\release\clearner.exe"; $env:CLEARNER_SMOKE_EMBEDDED = "1"; npm run smoke   # 跑发布态 exe，不起 vite
+```
+
+冒烟把数据目录隔离到 `target/smoke-data`、driver 日志写到 `target/smoke-driver.log`；退出码 0 表示全部断言通过。应用数据目录由 `CLEARNER_DATA_DIR` 覆盖（测试、冒烟、开发态都用它），默认 `%LOCALAPPDATA%\Clearner`；日志在 `<数据目录>\logs\clearner.log.<日期>`，debug 构建或设置 `CLEARNER_TRACE` 时同时写 stderr。
+
 ## 核心架构与数据流
 
 ### 依赖边界
@@ -114,6 +143,10 @@ judge-cli ─────→ judge-core ←───── judge-windows
     │                  ↑                  │
     └──────────────────┴── 组装 ToolchainConfig / WindowsExecutor
 
+clearner-desktop ──→ application ──→ storage ──→ judge-core（只复用 ResourceLimits）
+                        │        └──────→ judge-core / judge-windows（组装 JudgeService，内存上限 256 MiB 由这里注入）
+                        └── 不依赖 Tauri；桌面层只做参数转换、事件转发与窗口生命周期
+
 fetch-toolchain：独立工具，产出 .toolchain/ucrt64，不参与判题流程
 ```
 
@@ -121,6 +154,8 @@ fetch-toolchain：独立工具，产出 .toolchain/ucrt64，不参与判题流�
 - `judge-windows` 实现 `judge-core::ProcessExecutor`，集中容纳 Win32 和 `unsafe`。workspace 默认 `unsafe_code = "forbid"`，不要为绕过该边界把 unsafe 扩散到其它 crate。
 - `judge-cli` 负责参数与文件适配、工具链定位和依赖组装；判题决策仍属于 `judge-core`，不要在 CLI 中另写一套分类逻辑。
 - `judge-core` 测试通过 mock executor 驱动编译/运行分支；`judge-windows` 和 CLI matrix 测试才执行真实 Windows 进程与 GCC。
+- `storage` 是唯一写 SQL 的 crate（sqlx + 迁移 + 代码文件原子写 + 崩溃恢复）；`application` 负责用例编排、`(userId, problemId)` 临界区、Task Manager、关闭闸门；`clearner-desktop` 只有 Tauri 命令、事件转发和关闭握手，业务判断不要写在命令里。
+- 工具链定位逻辑同时存在于 `judge-cli` 与 `application::toolchain`（有意复制，避免 application 依赖 CLI）；改一处要同步另一处。
 
 ### 一次判题
 
@@ -150,6 +185,18 @@ Job Object 负责进程树回收和内存限制；`KILL_ON_JOB_CLOSE` 与 `Termi
 
 stdin EOF 依赖自定义 `StdinWriter`：先 `FlushFileBuffers`，再关闭服务端句柄。不要用 `DisconnectNamedPipe` 替代，否则 `scanf` 等程序会得到管道错误而非 EOF。
 
+### 桌面骨架数据流
+
+```text
+前端 gateways/ipc.ts ──invoke──▶ clearner-desktop commands.rs ──▶ application（CodeService / JudgeManager / UserService）──▶ storage / JudgeService
+前端 gateways/events.ts ◀─listen── events.rs（judge-event / close-requested / toolchain-status；judge-core 事件原样透传）
+```
+
+- 启动：`main` 记 `Instant` → 单实例插件（第一个注册）→ `setup`：初始化日志（`WorkerGuard` 放进 `AppState`）→ `application::bootstrap`（打开 DB、迁移、启动期清扫、读上次关闭标记）→ 工具链自检在后台 `spawn` → 前端 `get_boot_context` 决定进建档页还是工作区。
+- 保存：前端 `AutosaveController` 800 ms 去抖（组合态不入队）→ `saveStore.enqueue` 入队瞬间冻结 `{source, userContext, generation, revision}` → 每题串行 → `save_code` → 临界区内校验版本 → `storage.save_code`（写 tmp → fsync → rename → 事务推进 revision）。
+- 判题：运行/提交前前端先 `flush`（SAV-004，失败则阻止）→ `start_judge`（临界区内校验并用请求 `source` 保存推进 revision，再用请求字节构造 `JudgeRequest`）→ 事件驱动 `judgeStore`（按 `taskId` 过滤、`sequence` 去重、终态取 `finalReport`）。
+- 关闭：`CloseRequested` → `prevent_close` → `close-requested{attemptId}` → 前端 `flushAll` → 全部成功 `confirm_close`（关闸 → 取消任务 ≤5 s → 写 clean 标记 → 刷日志 → `exit(0)`）/ 任一失败 `cancel_close`（窗口保留）；前端 8 s 未响应按非 clean 退出。
+
 ## 不可破坏的判题契约
 
 - 任务级状态与用例级状态是两套枚举，不能混用；`PUBLIC_PASSED` 是任务状态，`PASSED` 是用例状态。
@@ -161,8 +208,22 @@ stdin EOF 依赖自定义 `StdinWriter`：先 `FlushFileBuffers`，再关闭服�
 - 默认编译参数中的静态链接和 `-D__USE_MINGW_ANSI_STDIO=1` 是实测后的兼容要求，不是可随意删减的冗余参数；后者影响 UCRT 下 `long double` 的 `printf`/`scanf`。
 - `SYSTEM_ERROR` 必须带 `systemErrorCode`，非系统错误不得携带。工具链/执行器故障不能归类为学生 CE。
 
+## 桌面骨架契约
+
+- 单实例插件必须是 `Builder` 上第一个注册的插件，`setup` 里才能打开数据库；第二实例在插件初始化阶段就 `exit(0)`，不会进 `setup`。
+- 关闭决定权唯一在 Rust 侧（`window.rs`）；前端不要再接 `@tauri-apps/api/window` 的 `onCloseRequested`，否则会出现两个决策者。`confirm_close` 之后进程即退出，不返回。
+- `frontend/src/gateways/types.ts` 是 `judge-core::protocol`、`application` DTO 与 `apps/desktop/src-tauri/src/dto.rs` 的手工镜像：改任一处必须同步改其它处；`apps/desktop/src-tauri/tests/dto.rs` 固定线上 JSON 形状（camelCase、`type` 判别名、隐藏用例 I/O 字段省略）。命令参数保持平铺，一个顶层键对应一个命令参数。
+- `revision`/`generation` 是 If-Match 语义：前端传**它看到的**版本，后端与当前行比较，不一致 → `STALE_REVISION`/`STALE_GENERATION`，一致则写入 `revision + 1` 并在 `CodeRow` 返回；前端只用返回值推进本地版本，不要自己 `+1`。
+- 前端只按 `OperationError.code` 分支，不解析 `message`（§8.5）；`STALE_*` → `needsReload`，不是系统故障。
+- 前端只做展示与编排：判题分类、结果优先级、错误码全部来自后端；前端不要自己推断 AC/WA。
+- 隐藏用例的 I/O 字段在 Rust 序列化时已省略；前端对隐藏用例永远不要读取 `input/expected/stdout/stderr/firstDiff`，日志同样不记用例内容。
+- `CLEARNER_DATA_DIR` 用于测试、冒烟与开发态隔离；不设时写 `%LOCALAPPDATA%\Clearner`。任何测试都不得碰真实数据目录。
+- 冒烟断言用 `data-judge`、`.display-name`、`.save-state-*`、`.toolchain-*` 等稳定钩子，不依赖中文文案；改这些钩子要同步 `frontend/scripts/smoke.mjs`。
+
 ## 真实工具链回归
 
 `tests/fixtures/<name>/` 中的源码和 `fixture.json` 同时驱动 `judge-cli selftest` 与 `cargo test -p judge-cli --test matrix`。新增场景时按 `tests/fixtures/README.md` 声明期望；除任务状态外，还可断言用例状态、限幅时间、退出码、诊断、输出截断和子进程清理。
 
 没有 `.toolchain/ucrt64` 且未设置 `CLEARNER_TOOLCHAIN_DIR` 时，matrix 测试会跳过，而 selftest 会报操作错误。不要把 matrix 的跳过当成真实 Windows/GCC 验证通过；完整回归应同时确认 `cargo test --workspace --locked` 与 `judge-cli selftest` 实际执行成功。
+
+`crates/application/tests/application.rs` 里的 `real_toolchain_judges_hello_sum` 同样在缺工具链时跳过并打印「跳过不等于通过」；其余 application 测试用 mock 工具链（`MockProgram`）。桌面壳没有自动化 UI 测试进 CI，`tauri-driver` 冒烟是手动回归，跑完把结论写进 `docs/phase-0b-report.md`。

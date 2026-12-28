@@ -8,6 +8,11 @@
 *.tmp
 /judge-tmp/
 
+# 前端依赖与构建产物（阶段 0(b)）；tauri-cli 在 gen/schemas 下生成的本地 schema 也不入库
+node_modules/
+/frontend/dist/
+/apps/desktop/src-tauri/gen/schemas/
+
 # 编辑器与系统
 /.vscode/
 /.idea/

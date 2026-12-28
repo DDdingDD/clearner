@@ -1,0 +1,487 @@
+#!/usr/bin/env node
+/**
+ * 桌面骨架最小冒烟（阶段 0(b)，手动运行，不进 CI）：tauri-driver + msedgedriver + webdriver 客户端。
+ *
+ * 前置：
+ *   - `cargo install tauri-driver`；
+ *   - msedgedriver 与本机 WebView2 运行时同版本，解压到 target/msedgedriver/msedgedriver.exe
+ *     （或用环境变量 MSEDGEDRIVER 指定路径）；
+ *   - `cargo build --locked -p clearner-desktop` 已产出 target/debug/clearner.exe（dev 配置加载 devUrl，不内嵌 dist）。
+ *
+ * 可选环境变量：`CLEARNER_SMOKE_EXE` 指定被测 exe；`CLEARNER_SMOKE_EMBEDDED=1` 表示该 exe 已内嵌前端资产
+ * （`cargo build --release --locked --features tauri/custom-protocol -p clearner-desktop`），此时不起 vite。
+ *
+ * 流程：起 vite(1420) → 起 tauri-driver(4444) → 新建会话 → 建档 → 编辑器挂载 → 键入 → 自动保存落盘
+ *      → 运行(WA) → 提交(WA) → 粘贴正确程序提交(AC) → 关闭握手(WM_CLOSE → 前端刷盘 → 自行退出)
+ *      → 重开同一数据目录直接进工作区且内容一致 → 第二实例立即退出 → 再次关闭握手。
+ * 只用 `webdriver` 包的原始 W3C 协议命令（没有 webdriverio 的 `$`/`waitUntil` 便捷方法）。
+ * 数据目录隔离到 target/smoke-data；退出码 0 表示全部断言通过。
+ */
+
+import { spawn } from "node:child_process";
+import { existsSync } from "node:fs";
+import { mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises";
+import { createConnection } from "node:net";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { ELEMENT_KEY, WebDriver } from "webdriver";
+
+const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
+const frontendDir = path.join(repoRoot, "frontend");
+const targetDir = path.join(repoRoot, "target");
+const appExe = process.env["CLEARNER_SMOKE_EXE"] ?? path.join(targetDir, "debug", "clearner.exe");
+// `CLEARNER_SMOKE_EMBEDDED=1`：exe 已内嵌前端资产（`--features tauri/custom-protocol` 的发布构建），不起 vite。
+const embeddedAssets = process.env["CLEARNER_SMOKE_EMBEDDED"] === "1";
+const msedgedriver = process.env["MSEDGEDRIVER"] ?? path.join(targetDir, "msedgedriver", "msedgedriver.exe");
+const dataDir = path.join(targetDir, "smoke-data");
+const driverLog = path.join(targetDir, "smoke-driver.log");
+const VITE_PORT = 1420;
+const DRIVER_PORT = 4444;
+const CSS = "css selector";
+
+// W3C WebDriver 键码（webdriver 9 的纯客户端不再内置 Key 常量）。
+const KEY_CTRL = "\uE009";
+const KEY_END = "\uE010";
+
+/** 每次 newSession 都由 tauri-driver 拉起一份应用进程（同一数据目录，用于重启恢复场景）。 */
+const SESSION = {
+  hostname: "127.0.0.1",
+  port: DRIVER_PORT,
+  path: "/",
+  capabilities: { "tauri:options": { application: appExe } },
+  logLevel: "error",
+};
+
+const results = [];
+let failures = 0;
+let driverOutput = "";
+
+function check(name, ok, detail = "") {
+  results.push({ name, ok, detail });
+  if (!ok) {
+    failures += 1;
+  }
+  console.log(`${ok ? "PASS" : "FAIL"}  ${name}${detail ? `  (${detail})` : ""}`);
+}
+
+async function waitForPort(port, timeoutMs) {
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    const open = await new Promise((resolve) => {
+      // Windows 上 localhost 可能只解析到 ::1（vite 以 host:false 监听 localhost），两个地址族都要试。
+      const socket = createConnection({ port, host: "localhost", autoSelectFamily: true });
+      socket.once("connect", () => {
+        socket.destroy();
+        resolve(true);
+      });
+      socket.once("error", () => resolve(false));
+    });
+    if (open) {
+      return true;
+    }
+    await sleep(200);
+  }
+  return false;
+}
+
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+async function waitFor(probe, timeoutMs, message) {
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    const value = await probe().catch(() => null);
+    if (value) {
+      return value;
+    }
+    await sleep(150);
+  }
+  throw new Error(`${message}（${timeoutMs} ms）`);
+}
+
+/** W3C 元素引用形如 `{ "element-6066-…": "<id>" }`；兼容直接的 id 字符串。 */
+function elementId(element) {
+  if (typeof element === "string") {
+    return element;
+  }
+  const key = Object.keys(element).find((name) => name === ELEMENT_KEY || name.startsWith("element-"));
+  if (!key) {
+    throw new Error(`无法识别的元素引用：${JSON.stringify(element)}`);
+  }
+  return element[key];
+}
+
+/** tauri-driver 对失败的查找会以 HTTP 200 返回错误体，客户端不会 reject，这里统一识别。 */
+function unwrap(result, what) {
+  if (result && typeof result === "object" && typeof result["error"] === "string") {
+    const error = new Error(`${what} 失败：${result["error"]}`);
+    error.code = result["error"];
+    throw error;
+  }
+  return result;
+}
+
+const find = async (driver, selector) => {
+  try {
+    return unwrap(await driver.findElement(CSS, selector), `findElement ${selector}`);
+  } catch (error) {
+    if (error.code === "no such element") {
+      return null;
+    }
+    throw error;
+  }
+};
+const findAll = async (driver, selector) => {
+  const elements = unwrap(await driver.findElements(CSS, selector), `findElements ${selector}`);
+  return Array.isArray(elements) ? elements : [];
+};
+const textOf = async (driver, element) =>
+  String(unwrap(await driver.getElementText(elementId(element)), "getElementText") ?? "")
+    .replace(/\s+/g, " ")
+    .trim();
+const click = (driver, element) => unwrap(driver.elementClick(elementId(element)), "elementClick");
+const sendKeys = (driver, element, text) => unwrap(driver.elementSendKeys(elementId(element), text), "elementSendKeys");
+
+async function findFile(dir, name) {
+  if (!existsSync(dir)) {
+    return null;
+  }
+  let entries;
+  try {
+    entries = await readdir(dir, { withFileTypes: true });
+  } catch {
+    return null;
+  }
+  for (const entry of entries) {
+    const full = path.join(dir, entry.name);
+    if (entry.isDirectory()) {
+      const nested = await findFile(full, name);
+      if (nested) {
+        return nested;
+      }
+    } else if (entry.name === name) {
+      return full;
+    }
+  }
+  return null;
+}
+
+function collectOutput(child) {
+  child.stdout.on("data", (chunk) => {
+    driverOutput += chunk.toString();
+  });
+  child.stderr.on("data", (chunk) => {
+    driverOutput += chunk.toString();
+  });
+}
+
+/** 运行外部命令并返回退出码（stdout 丢弃）；`env` 叠加在当前环境之上。 */
+function runCommand(command, args, env = {}) {
+  return new Promise((resolve) => {
+    const child = spawn(command, args, { stdio: "ignore", env: { ...process.env, ...env } });
+    child.once("error", () => resolve(-1));
+    child.once("exit", (code) => resolve(code ?? -1));
+  });
+}
+
+/** 依次按下若干「修饰键 + 普通键」组合（如 Ctrl+A）。 */
+async function pressKeys(driver, combinations) {
+  const actions = [];
+  for (const [modifier, key] of combinations) {
+    actions.push(
+      { type: "keyDown", value: modifier },
+      { type: "keyDown", value: key },
+      { type: "keyUp", value: key },
+      { type: "keyUp", value: modifier },
+    );
+  }
+  await driver.performActions([{ type: "key", id: "keyboard", actions }]);
+  await driver.releaseActions();
+}
+
+/** tasklist 查询镜像名是否仍在运行（只用于等待应用自行退出）。 */
+async function isProcessAlive(imageName) {
+  const output = await new Promise((resolve) => {
+    const child = spawn("tasklist.exe", ["/FI", `IMAGENAME eq ${imageName}`, "/NH", "/FO", "CSV"], {
+      stdio: ["ignore", "pipe", "pipe"],
+    });
+    let text = "";
+    child.stdout.on("data", (chunk) => {
+      text += chunk.toString();
+    });
+    child.once("exit", () => resolve(text));
+  });
+  return output.toLowerCase().includes(imageName.toLowerCase());
+}
+
+/** 等待 clearner.exe 退出（轮询 tasklist），超时返回 false。 */
+async function waitExit(timeoutMs) {
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    if (!(await isProcessAlive("clearner.exe"))) {
+      return true;
+    }
+    await sleep(150);
+  }
+  return false;
+}
+
+/** 数据目录里最新一天的日志全文（同一天多次启动追加在同一文件）。 */
+async function readLogText() {
+  const logsDir = path.join(dataDir, "logs");
+  const names = (await readdir(logsDir).catch(() => []))
+    .filter((name) => name.startsWith("clearner.log."))
+    .sort();
+  const latest = names.at(-1);
+  return latest ? readFile(path.join(logsDir, latest), "utf8") : "";
+}
+
+const countOf = (text, needle) => text.split(needle).length - 1;
+
+async function main() {
+  if (!existsSync(appExe)) {
+    throw new Error(`缺少 ${appExe}；先运行 cargo build --locked -p clearner-desktop`);
+  }
+  if (!existsSync(msedgedriver)) {
+    throw new Error(
+      `缺少 msedgedriver：${msedgedriver}；下载与本机 WebView2 同版本的 edgedriver_win64.zip 并解压到 target/msedgedriver`,
+    );
+  }
+
+  await rm(dataDir, { recursive: true, force: true });
+  await mkdir(dataDir, { recursive: true });
+
+  // 1. Vite dev server（dev 配置的 exe 从 devUrl 加载前端；内嵌资产的发布构建不需要）。
+  const vite = embeddedAssets
+    ? null
+    : spawn(process.execPath, [path.join(frontendDir, "node_modules", "vite", "bin", "vite.js")], {
+        cwd: frontendDir,
+        stdio: ["ignore", "pipe", "pipe"],
+      });
+  if (vite) {
+    collectOutput(vite);
+  }
+
+  // 2. tauri-driver：应用进程继承下面的环境变量，数据目录与开发态隔离。
+  const tauriDriver = spawn(
+    "tauri-driver",
+    ["--native-driver", msedgedriver, "--port", String(DRIVER_PORT)],
+    { env: { ...process.env, CLEARNER_DATA_DIR: dataDir, CLEARNER_TRACE: "info" }, stdio: ["ignore", "pipe", "pipe"] },
+  );
+  collectOutput(tauriDriver);
+
+  let driver = null;
+  try {
+    if (!embeddedAssets && !(await waitForPort(VITE_PORT, 30_000))) {
+      throw new Error("vite 未在 30 s 内监听 1420");
+    }
+    if (!(await waitForPort(DRIVER_PORT, 30_000))) {
+      throw new Error(`tauri-driver 未在 30 s 内监听 ${DRIVER_PORT}`);
+    }
+
+    // 3. 新建会话 = 启动应用窗口。
+    const sessionStart = Date.now();
+    driver = await WebDriver.newSession(SESSION);
+    check("窗口创建（WebDriver 会话）", true, `${Date.now() - sessionStart} ms`);
+
+    const title = await driver.getTitle();
+    check("窗口标题", title === "Clearner", title);
+
+    // 4. 建档页。
+    const nameInput = await waitFor(() => find(driver, "#display-name"), 30_000, "建档页未出现");
+    check("首次启动进入建档页", true);
+    await sendKeys(driver, nameInput, "冒烟测试");
+    await click(driver, await find(driver, "button[type=submit]"));
+
+    // 5. 工作区：编辑器挂载（冷启动终点）。
+    await waitFor(() => find(driver, ".cm-content"), 30_000, "编辑器未挂载");
+    check("编辑器挂载", true, `${Date.now() - sessionStart} ms（含 WebView2 初始化与建档）`);
+
+    const heading = await find(driver, ".problem-panel h2");
+    const headingText = heading ? await textOf(driver, heading) : "";
+    check("题面面板渲染", headingText.length > 0, headingText);
+
+    await waitFor(() => find(driver, ".toolchain-ready"), 30_000, "工具链未就绪");
+    check("工具链就绪徽标", true);
+
+    // 6. 键入：先把光标移到文末，再追加一行（不含会触发 closeBrackets 的字符）。
+    const editor = await find(driver, ".cm-content");
+    await click(driver, editor);
+    await pressKeys(driver, [[KEY_CTRL, KEY_END]]);
+    await sendKeys(driver, editor, "\nint smoke_marker = 1;");
+    await waitFor(async () => (await textOf(driver, editor)).includes("int smoke_marker = 1;"), 10_000, "键入的文本未出现在编辑器");
+    check("编辑器键入", true);
+
+    // 7. 自动保存：约 800 ms 去抖后徽标变为「已保存」，磁盘文件同步更新。
+    await waitFor(() => find(driver, ".save-state-saved"), 15_000, "保存徽标未变为已保存");
+    const mainC = await findFile(path.join(dataDir, "users"), "main.c");
+    const saved = mainC ? await readFile(mainC, "utf8") : "";
+    check("自动保存落盘", saved.includes("int smoke_marker = 1;"), mainC ?? "未找到 main.c");
+
+    // 8. 运行：模板未实现 A+B，预期公开用例 WA。
+    const runStart = Date.now();
+    await click(driver, await waitFor(() => find(driver, "button[data-judge=RUN]:not([disabled])"), 15_000, "运行按钮不可用"));
+    const status = await waitFor(async () => {
+      const element = await find(driver, ".status");
+      return element ? textOf(driver, element) : null;
+    }, 90_000, "判题未结束");
+    const runMs = Date.now() - runStart;
+    check("运行结束且状态为答案错误", status.startsWith("答案错误"), `${runMs} ms · ${status}`);
+    const rows = await findAll(driver, "table.results tbody tr");
+    check("运行显示全部公开用例", rows.length === 2, `${rows.length} 行`);
+
+    // 9. 提交：首个失败即停，状态仍为答案错误；状态行标注「提交」。
+    const submitStart = Date.now();
+    await click(driver, await waitFor(() => find(driver, "button[data-judge=SUBMIT]:not([disabled])"), 15_000, "提交按钮不可用"));
+    const submitStatus = await waitFor(async () => {
+      const element = await find(driver, ".status");
+      const value = element ? await textOf(driver, element) : null;
+      return value && value.includes("提交") ? value : null;
+    }, 90_000, "提交未结束");
+    check("提交结束且状态为答案错误", submitStatus.startsWith("答案错误"), `${Date.now() - submitStart} ms · ${submitStatus}`);
+
+    // 10. 正确程序 → 提交 AC。真实逐字键入会被 closeBrackets 自动补全干扰，改用剪贴板整体替换。
+    const solved = [
+      "#include <stdio.h>",
+      "",
+      "int main(void) {",
+      "    int a, b;",
+      "    if (scanf(\"%d %d\", &a, &b) != 2) {",
+      "        return 0;",
+      "    }",
+      "    printf(\"%d\\n\", a + b);",
+      "    return 0;",
+      "}",
+      "",
+    ].join("\n");
+    const clipFile = path.join(targetDir, "smoke-solution.c");
+    await writeFile(clipFile, solved);
+    const clipCode = await runCommand("powershell.exe", [
+      "-NoProfile",
+      "-Command",
+      `Get-Content -Raw -LiteralPath '${clipFile}' | Set-Clipboard`,
+    ]);
+    check("正确程序已放入剪贴板", clipCode === 0, `exit=${clipCode}`);
+    const editorForPaste = await find(driver, ".cm-content");
+    await click(driver, editorForPaste);
+    await pressKeys(driver, [
+      [KEY_CTRL, "a"],
+      [KEY_CTRL, "v"],
+    ]);
+    await waitFor(async () => (await textOf(driver, editorForPaste)).includes("scanf"), 10_000, "粘贴未生效");
+    // 去抖保存由运行前的 flush 保证（SAV-004），这里不等待徽标。
+    const acStart = Date.now();
+    await click(driver, await waitFor(() => find(driver, "button[data-judge=SUBMIT]:not([disabled])"), 15_000, "提交按钮不可用"));
+    const acStatus = await waitFor(async () => {
+      const element = await find(driver, ".status");
+      const value = element ? await textOf(driver, element) : null;
+      return value && value.includes("提交") && !value.includes("答案错误") ? value : null;
+    }, 90_000, "提交（正确程序）未结束");
+    check("正确程序提交为已通过", acStatus.startsWith("已通过"), `${Date.now() - acStart} ms · ${acStatus}`);
+    const acRows = await findAll(driver, "table.results tbody tr");
+    const details = await findAll(driver, "table.results tbody details");
+    check("提交显示全部用例且仅公开用例可展开", acRows.length === 4 && details.length === 2, `${acRows.length} 行 / ${details.length} 个可展开`);
+
+    // 11. 关闭握手（TBD-22）：向主窗口投递 WM_CLOSE，前端刷完保存队列后确认关闭，进程应自行退出且日志标记 clean。
+    await sendKeys(driver, await find(driver, ".cm-content"), "\n// before-close");
+    const closeScript = path.join(targetDir, "smoke-close.ps1");
+    // 不用 P/Invoke FindWindow：PowerShell 调用 .NET 方法时会把 `$null` 字符串参数转成空串，
+    // 类名匹配空串永远找不到窗口。`Process.CloseMainWindow()` 直接向主窗口投递 WM_CLOSE，等价于点关闭按钮。
+    await writeFile(
+      closeScript,
+      [
+        "$p = Get-Process -Name clearner -ErrorAction SilentlyContinue",
+        "if ($null -eq $p) { exit 2 }",
+        "$h = $p.MainWindowHandle",
+        "if ($h -eq [IntPtr]::Zero) { exit 2 }",
+        "if (-not $p.CloseMainWindow()) { exit 3 }",
+        "exit 0",
+      ].join("\n"),
+    );
+    const postClose = () => runCommand("powershell.exe", ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", closeScript]);
+    const postCode = await postClose();
+    check("已向主窗口发送关闭请求", postCode === 0, `WM_CLOSE post exit=${postCode}`);
+    const exited = await waitExit(20_000);
+    check("应用自行退出", exited, exited ? "" : "20 s 内未退出");
+    if (exited) {
+      await sleep(300); // 等日志刷盘
+      const logText = await readLogText();
+      check(
+        "关闭握手：前端确认后干净退出",
+        logText.includes("前端确认关闭") && logText.includes("关闭完成，退出") && logText.includes("clean=true"),
+      );
+      check("关闭前修改已落盘", (await readFile(mainC, "utf8")).includes("// before-close"));
+      driver = null; // 进程已退出，会话随之结束，不再 deleteSession
+    }
+
+    // 12. 重启恢复（DAT-002；架构 §19(b)「自动保存 → 原子替换 → 重启后内容一致」）：
+    //     同一数据目录再次拉起，应跳过建档直接进入工作区，编辑器内容与关闭前一致。
+    const restartStart = Date.now();
+    driver = await WebDriver.newSession(SESSION);
+    const restartedEditor = await waitFor(() => find(driver, ".cm-content"), 30_000, "重启后编辑器未挂载");
+    const restartMs = Date.now() - restartStart;
+    check("重启直接进入工作区（无需建档）", (await find(driver, "#display-name")) === null, `${restartMs} ms`);
+    const nameElement = await find(driver, ".workspace-header .display-name");
+    const nameText = nameElement ? await textOf(driver, nameElement) : "";
+    check("重启后当前用户正确", nameText === "冒烟测试", nameText);
+    const restartedText = await textOf(driver, restartedEditor);
+    check("重启后内容与关闭前一致", restartedText.includes("scanf") && restartedText.includes("// before-close"));
+    check("重启后未见「未正常退出」提示", (await findAll(driver, ".notice")).length === 0);
+
+    // 13. 单实例（INS-007）：运行中再启动一份 exe，第二实例应在进入 setup 前退出：退出码 0、不新增启动日志。
+    const secondStart = Date.now();
+    const secondCode = await runCommand(appExe, [], { CLEARNER_DATA_DIR: dataDir });
+    const secondMs = Date.now() - secondStart;
+    const launches = countOf(await readLogText(), "Clearner 启动");
+    check(
+      "第二实例立即退出且不重复初始化",
+      secondCode === 0 && secondMs < 10_000 && launches === 2,
+      `exit=${secondCode} · ${secondMs} ms · 启动日志 ${launches} 条（期望 2）`,
+    );
+    check("主实例仍在运行", await isProcessAlive("clearner.exe"));
+
+    // 14. 重启后的关闭路径同样走握手并干净退出。
+    const postAgain = await postClose();
+    check("重启后再次发送关闭请求", postAgain === 0, `WM_CLOSE post exit=${postAgain}`);
+    const exitedAgain = await waitExit(20_000);
+    check("重启后应用自行退出", exitedAgain, exitedAgain ? "" : "20 s 内未退出");
+    if (exitedAgain) {
+      await sleep(300);
+      check("两次关闭均标记 clean", countOf(await readLogText(), "关闭完成，退出 clean=true") === 2);
+      driver = null;
+    }
+  } finally {
+    if (driver) {
+      await driver.deleteSession().catch(() => undefined);
+    }
+    // 等子进程真正退出再结束：Windows 上带着未关闭的句柄 process.exit 会触发 libuv 断言。
+    await Promise.all([stopChild(tauriDriver), stopChild(vite)]);
+  }
+}
+
+/** kill 后等待 exit 事件（最多 5 s），避免残留句柄。 */
+function stopChild(child) {
+  if (!child || child.exitCode !== null) {
+    return Promise.resolve();
+  }
+  return new Promise((resolve) => {
+    const timer = setTimeout(() => {
+      child.kill();
+      resolve();
+    }, 5_000);
+    child.once("exit", () => {
+      clearTimeout(timer);
+      resolve();
+    });
+    child.kill();
+  });
+}
+
+try {
+  await main();
+} catch (error) {
+  check("冒烟流程异常中断", false, error instanceof Error ? error.message : String(error));
+} finally {
+  await writeFile(driverLog, driverOutput).catch(() => undefined);
+  console.log(`\n${results.length - failures}/${results.length} 项通过；driver 日志：${driverLog}`);
+  process.exitCode = failures === 0 ? 0 : 1;
+}

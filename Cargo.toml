@@ -1,6 +1,7 @@
 [workspace]
 resolver = "3"
-members = ["crates/*", "tools/*"]
+# apps/desktop/src-tauri 是 Tauri 壳（Tauri CLI 要求 tauri.conf.json 在该目录内，与架构 §6 的画法有偏差，见 docs/phase-0b-report.md）。
+members = ["crates/*", "tools/*", "apps/desktop/src-tauri"]
 
 [workspace.package]
 version = "0.1.0"
@@ -29,10 +30,22 @@ tracing-subscriber = { version = "0.3", features = ["env-filter", "fmt"] }
 ureq = { version = "3", default-features = false, features = ["rustls-no-provider", "rustls-webpki-roots", "gzip"] }
 uuid = { version = "1", features = ["v4"] }
 zstd = "0.13"
+# ---- 桌面骨架（阶段 0(b)）----
+# 版本钉到 2.13：crates.io 已有 3.0.0-alpha，裸写 "2" 会把预发布版排除但 "3" 系列的 MSRV 已高于本仓库 rust-version。
+tauri = "2.13"
+tauri-build = "2.8"
+# 单实例插件同样钉 2.x，避免解析到 3.0 alpha。
+tauri-plugin-single-instance = "2.5"
+# sqlx 只开需要的特性：不用 query! 宏（免离线缓存），但 migrate! 宏需要 macros + migrate 同时开启（架构 §12.2）。
+sqlx = { version = "0.8", default-features = false, features = ["runtime-tokio", "tls-none", "sqlite", "migrate", "macros"] }
+dirs = "7"
+tracing-appender = "0.2"
 
 # 内部 crate 之间的引用统一走 path 依赖，版本随 workspace.package。
 judge-core = { path = "crates/judge-core" }
 judge-windows = { path = "crates/judge-windows" }
+storage = { path = "crates/storage" }
+application = { path = "crates/application" }
 
 [workspace.lints.rust]
 unsafe_code = "forbid"

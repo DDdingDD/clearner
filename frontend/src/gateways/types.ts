@@ -1,0 +1,306 @@
+/**
+ * `judge-core::protocol`、`application` DTO 与桌面 `dto.rs` 的手写 TypeScript 镜像
+ * （架构 §8.3、§8.4、§9.1）。
+ *
+ * 规则（见 CLAUDE.md「桌面骨架契约」）：
+ * - 改 `crates/judge-core/src/protocol.rs`、`crates/application/src/**` 的 DTO 或
+ *   `apps/desktop/src-tauri/src/dto.rs` 时必须同步改这里。`apps/desktop/src-tauri/tests/dto.rs`
+ *   固定了线上 JSON 的形状（camelCase、`type` 判别名、隐藏用例字段省略、`JudgeReport` 顶层字段恒在）。
+ * - 任务级 `TaskStatus` 与用例级 `CaseStatus` 是两套枚举，不能混用（SRS 7.6）。
+ * - 隐藏用例的 `CaseResult` 不含 input/expected/stdout/stderr/firstDiff（字段缺省，不是 null），
+ *   前端对隐藏用例永远不要读取这些字段。
+ * - 前端只按 `OperationError.code` 分支，不解析 `message`（§8.5）。
+ */
+
+export const PROTOCOL_VERSION = 1 as const;
+
+// ------------------------------------------------------------------ 判题协议（judge-core）
+
+export type TaskStatus =
+  | "AC"
+  | "PUBLIC_PASSED"
+  | "WA"
+  | "TLE"
+  | "RE"
+  | "OLE"
+  | "MLE"
+  | "CE"
+  | "COMPILE_TIMEOUT"
+  | "CANCELLED"
+  | "SYSTEM_ERROR";
+
+export type CaseStatus = "PASSED" | "WA" | "TLE" | "RE" | "OLE" | "MLE" | "SKIPPED";
+
+export type JudgeMode = "RUN" | "SUBMIT";
+
+export type JudgeStage = "SAVING" | "COMPILING" | "RUNNING";
+
+export type OutputChannel = "stdout" | "stderr";
+
+export type DiagnosticSeverity = "error" | "warning" | "note" | "fatal_error" | "other";
+
+export type SystemErrorCode =
+  | "TOOLCHAIN_UNAVAILABLE"
+  | "TOOLCHAIN_INTEGRITY_FAILED"
+  | "CONTENT_CORRUPT"
+  | "CLEANUP_TIMEOUT"
+  | "TASK_DEADLINE_EXCEEDED"
+  | "DISK_FULL"
+  | "INTERNAL_ERROR";
+
+/** SRS 7.9 的 21 个错误码（闭集）。 */
+export type OperationErrorCode =
+  | "SAVE_FAILED"
+  | "SOURCE_TOO_LARGE"
+  | "SOURCE_JUDGE_LIMIT"
+  | "STALE_REVISION"
+  | "STALE_GENERATION"
+  | "SESSION_EXPIRED"
+  | "TASK_IN_PROGRESS"
+  | "USER_SWITCH_BLOCKED"
+  | "USER_DELETE_BLOCKED"
+  | "CONTENT_NOT_FOUND"
+  | "CONTENT_CORRUPT"
+  | "TOOLCHAIN_UNAVAILABLE"
+  | "TOOLCHAIN_INTEGRITY_FAILED"
+  | "QUIZ_CONTENT_INVALID"
+  | "QUIZ_ATTEMPT_CONFLICT"
+  | "QUIZ_STORAGE_FAILED"
+  | "DB_MIGRATION_FAILED"
+  | "DB_CORRUPT"
+  | "DISK_FULL"
+  | "PATH_PERMISSION_DENIED"
+  | "INTERNAL_ERROR";
+
+/** Rust `OperationError`；`detail` 仅供诊断，不进 UI（为 null 时字段省略）。 */
+export interface OperationError {
+  code: OperationErrorCode;
+  message: string;
+  retryable: boolean;
+  detail?: unknown;
+}
+
+export interface OutputDiff {
+  line: number;
+  column: number;
+  expectedLine: string | null;
+  actualLine: string | null;
+}
+
+export interface CompileDiagnostic {
+  file: string;
+  line: number;
+  column: number;
+  severity: DiagnosticSeverity;
+  message: string;
+  raw: string;
+  context?: string[];
+  explanation?: string;
+}
+
+export interface CaseResult {
+  caseNumber: number;
+  isPublic: boolean;
+  status: CaseStatus;
+  durationMs: number;
+  limitEventAtMs?: number;
+  exitCode?: number;
+  truncated: boolean;
+  stdoutOriginalBytes: number;
+  stderrOriginalBytes: number;
+  /** 以下 I/O 字段只对公开用例存在；隐藏用例一律省略。 */
+  input?: string;
+  expected?: string;
+  stdout?: string;
+  stderr?: string;
+  firstDiff?: OutputDiff;
+  hint?: string;
+  limitChannel?: OutputChannel;
+}
+
+export interface JudgeReport {
+  protocolVersion: number;
+  taskId: string;
+  userId: string;
+  problemId: string;
+  contentVersion: string;
+  mode: JudgeMode;
+  status: TaskStatus;
+  failedCaseNumber: number | null;
+  limitEventAtMs: number | null;
+  compileExitCode: number | null;
+  compileDiagnostics: CompileDiagnostic[];
+  compileDiagnosticsTruncated: boolean;
+  compileDiagnosticsOriginalBytes: number;
+  caseResults: CaseResult[];
+  persisted: boolean;
+  systemErrorCode: SystemErrorCode | null;
+  systemErrorMessage: string | null;
+  startedAt: string;
+  finishedAt: string;
+  durationMs: number;
+}
+
+export interface JudgeStartedEvent {
+  type: "JudgeStarted";
+  taskId: string;
+  sequence: number;
+  mode: JudgeMode;
+}
+
+export interface JudgeStageChangedEvent {
+  type: "JudgeStageChanged";
+  taskId: string;
+  sequence: number;
+  stage: JudgeStage;
+}
+
+export interface CaseFinishedEvent {
+  type: "CaseFinished";
+  taskId: string;
+  sequence: number;
+  caseResult: CaseResult;
+}
+
+export interface JudgeFinishedEvent {
+  type: "JudgeFinished";
+  taskId: string;
+  sequence: number;
+  finalReport: JudgeReport;
+}
+
+export interface JudgeFailedEvent {
+  type: "JudgeFailed";
+  taskId: string;
+  sequence: number;
+  systemErrorCode: SystemErrorCode;
+  message: string;
+}
+
+export type JudgeEvent =
+  | JudgeStartedEvent
+  | JudgeStageChangedEvent
+  | CaseFinishedEvent
+  | JudgeFinishedEvent
+  | JudgeFailedEvent;
+
+// ------------------------------------------------------------------ application 层 DTO
+
+export interface UserContext {
+  userId: string;
+  sessionId: string;
+}
+
+export interface UserSummary {
+  userId: string;
+  displayName: string;
+}
+
+export interface PublicCase {
+  number: number;
+  input: string;
+  expectedStdout: string;
+}
+
+export interface ProblemSummary {
+  problemId: string;
+  title: string;
+  statement: string;
+  contentVersion: string;
+  template: string;
+  caseTimeoutMs: number;
+  memoryLimitMiB: number;
+  publicCases: PublicCase[];
+}
+
+export interface CodeSnapshot {
+  problem: ProblemSummary;
+  source: string;
+  generation: number;
+  revision: number;
+}
+
+export interface SaveCodeRequest {
+  problemId: string;
+  source: string;
+  /** 前端看到的版本（If-Match 语义）：与后端当前值不一致即 `STALE_GENERATION` / `STALE_REVISION`；一致时后端写入 `revision + 1` 并在 `CodeRow` 返回。 */
+  generation: number;
+  revision: number;
+}
+
+export interface CodeRow {
+  problemId: string;
+  generation: number;
+  revision: number;
+  codePath: string;
+  contentVersion: string;
+  updatedAt: string;
+}
+
+export type TaskPhase = "compiling" | "running" | "cancelling";
+
+export interface ActiveTask {
+  taskId: string;
+  problemId: string;
+  mode: JudgeMode;
+  startedAt: string;
+  phase: TaskPhase;
+}
+
+export interface CurrentJudge {
+  task: ActiveTask | null;
+  lastReport: JudgeReport | null;
+}
+
+export interface StartJudgeRequest {
+  problemId: string;
+  mode: JudgeMode;
+  /** 本次请求的编辑器文本；后端不读磁盘上的旧文件（ADR-017）。 */
+  source: string;
+  /** 与 `SaveCodeRequest` 同义：前端看到的版本，判题前保存据此校验并推进 revision。 */
+  generation: number;
+  revision: number;
+}
+
+export interface StartJudgeResult {
+  taskId: string;
+  mode: JudgeMode;
+  /** 判题前保存后的版本，前端据此推进本地 revision。 */
+  code: CodeRow;
+}
+
+export type CancelOutcome = "cancelled" | "notRunning";
+
+export type ToolchainState = "checking" | "ready" | "missing";
+
+export interface ToolchainStatus {
+  state: ToolchainState;
+  summary: string;
+  dir: string | null;
+}
+
+export interface BootContext {
+  sessionId: string;
+  user: UserSummary | null;
+  needsProfile: boolean;
+  dataDir: string;
+  appVersion: string;
+  contentVersion: string;
+  problemIds: string[];
+  toolchain: ToolchainStatus;
+  lastShutdownClean: boolean | null;
+  startupWarnings: string[];
+}
+
+// ------------------------------------------------------------------ 桌面层 DTO（apps/desktop/src-tauri/src/dto.rs）
+
+export interface CloseRequestedPayload {
+  attemptId: string;
+}
+
+export interface StartupMetrics {
+  phase: string;
+  /** 自页面 `performance.timeOrigin` 起的毫秒数。 */
+  elapsedMs: number;
+  detail?: string;
+}

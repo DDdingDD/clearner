@@ -1,7 +1,10 @@
 # 阶段 0 CI（架构 §19）：
 # - Windows：格式 + clippy → 按仓库里的 lock 拉取 MSYS2 ucrt64 工具链 → cargo test --workspace
-#   （含真实工具链的夹具矩阵与 judge-windows spike）→ judge-cli selftest 表格；
-# - Linux：只验证 judge-core 的可移植性（首版不支持 Linux 桌面，架构 §18.2）。
+#   （含真实工具链的夹具矩阵、judge-windows spike、storage / application / 桌面 DTO 测试）
+#   → judge-cli selftest 表格；前端另跑类型检查、单元测试与生产构建（桌面 crate 走 dev 配置，
+#   不内嵌 dist，cargo test 不依赖前端产物）；
+# - Linux：只验证 judge-core / storage 的可移植性（首版不支持 Linux 桌面，架构 §18.2），
+#   桌面壳 crate 不编译。
 
 name: CI
 
@@ -33,6 +36,21 @@ jobs:
           path: .toolchain/cache
           key: toolchain-${{ runner.os }}-${{ hashFiles('packaging/toolchain.lock.json') }}
 
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      # 放在工具链步骤之前，尽早失败
+      - name: 前端检查（类型 / 单元测试 / 生产构建）
+        working-directory: frontend
+        run: |
+          npm ci
+          npm run typecheck
+          npm run test
+          npm run build
+
       - name: 格式与 clippy
         run: |
           cargo fmt --all --check
@@ -44,14 +62,14 @@ jobs:
       - name: 工具链自检（gcc --version + 含空格/中文路径下编译 hello world）
         run: cargo run -p fetch-toolchain -- probe
 
-      - name: 测试（judge-core 契约 / judge-windows 执行器与 spike / judge-cli 夹具矩阵）
+      - name: 测试（judge-core 契约 / judge-windows 执行器与 spike / judge-cli 夹具矩阵 / storage / application / 桌面 DTO）
         run: cargo test --workspace
 
       - name: 夹具矩阵表格（与 cargo test 同一矩阵，便于看耗时）
         run: cargo run -p judge-cli -- selftest
 
   linux:
-    name: Linux（judge-core 可移植性）
+    name: Linux（judge-core / storage 可移植性）
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -63,11 +81,14 @@ jobs:
 
       - uses: Swatinem/rust-cache@v2
 
-      - name: judge-core 测试与 clippy
-        run: |
-          cargo test -p judge-core
-          cargo clippy -p judge-core --all-targets -- -D warnings
+      # storage 自带 SQLite（bundled）可在 Linux 编译运行；application 依赖 judge-windows，只 check 不 test。
+      - name: judge-core 与 storage 测试
+        run: cargo test -p judge-core -p storage --locked
 
-      # judge-cli / judge-windows 在 Linux 上要能编译（执行器运行时才报不支持）
-      - name: 其余 crate 可编译
-        run: cargo check --workspace
+      - name: judge-core 与 storage clippy
+        run: cargo clippy -p judge-core -p storage --all-targets --locked -- -D warnings
+
+      # judge-cli / judge-windows / application 在 Linux 上要能编译（执行器运行时才报不支持）；
+      # Linux 不构建桌面壳（架构 §18.2）。
+      - name: 其余 crate 可编译（不含 clearner-desktop）
+        run: cargo check --workspace --exclude clearner-desktop --locked
