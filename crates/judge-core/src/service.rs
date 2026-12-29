@@ -1189,14 +1189,18 @@ mod tests {
 
     #[test]
     fn toolchain_env_blocks_are_built_from_scratch() {
+        let bin_dir = std::env::temp_dir()
+            .join("app")
+            .join("toolchain")
+            .join("bin");
         let tc = ToolchainConfig::with_default_flags(
-            PathBuf::from(r"C:\app\toolchain\bin\gcc.exe"),
+            bin_dir.join("gcc.exe"),
             vec![
                 ("SYSTEMROOT".into(), r"C:\Windows".into()),
                 ("WINDIR".into(), r"C:\Windows".into()),
             ],
         );
-        assert_eq!(tc.bin_dir, PathBuf::from(r"C:\app\toolchain\bin"));
+        assert_eq!(tc.bin_dir, bin_dir);
         let (_, args) = tc.compile_command(Path::new(r"C:\t\main.c"), Path::new(r"C:\t\main.exe"));
         assert_eq!(&args[..DEFAULT_COMPILE_FLAGS.len()], DEFAULT_COMPILE_FLAGS);
         assert_eq!(
@@ -1209,7 +1213,7 @@ mod tests {
         );
 
         let compile = tc.compile_env(Path::new(r"C:\t\tmp"));
-        assert!(compile.contains(&("PATH".to_string(), r"C:\app\toolchain\bin".to_string())));
+        assert!(compile.contains(&("PATH".to_string(), bin_dir.to_string_lossy().into_owned(),)));
         assert!(compile.contains(&("LC_ALL".to_string(), "C".to_string())));
         assert_eq!(compile.iter().filter(|(k, _)| k == "TMP").count(), 1);
 
