@@ -203,4 +203,45 @@ describe("saveStore", () => {
     expect(revisions).toEqual([7]);
     expect(useSaveStore.getState().snapshots["adopt"]?.revision).toBe(8);
   });
+
+  it("flushAll 先等待异步刷盘钩子（教程阅读位置一类的写回），再等待队列清空", async () => {
+    const sources: string[] = [];
+    const save = vi.fn(async (_ctx: UserContext, request: SaveCodeRequest) => {
+      sources.push(request.source);
+      return row(request.problemId, 1);
+    });
+    const store = useSaveStore.getState();
+    store.configure({ save });
+    store.bind("hooked", CTX_A, 1, 0);
+    // 钩子在异步等待之后才把最后的文本入队：flushAll 必须等它，而不是先去等空队列。
+    const unregister = store.registerFlushHook(async () => {
+      await tick();
+      store.enqueue("hooked", "late");
+    });
+
+    await store.flushAll();
+    expect(sources).toEqual(["late"]);
+    expect(useSaveStore.getState().snapshots["hooked"]?.state).toBe("saved");
+
+    unregister();
+    store.enqueue("hooked", "after-unregister");
+    await store.flushAll();
+    expect(sources).toEqual(["late", "after-unregister"]);
+  });
+
+  it("刷盘钩子失败同样算 flushAll 失败；取消注册后不再调用", async () => {
+    const hook = vi.fn(async () => {
+      throw operationError("DISK_FULL");
+    });
+    const store = useSaveStore.getState();
+    store.configure({ save: vi.fn() });
+    const unregister = store.registerFlushHook(hook);
+
+    await expect(store.flushAll()).rejects.toMatchObject({ code: "DISK_FULL" });
+    expect(hook).toHaveBeenCalledTimes(1);
+
+    unregister();
+    await store.flushAll();
+    expect(hook).toHaveBeenCalledTimes(1);
+  });
 });

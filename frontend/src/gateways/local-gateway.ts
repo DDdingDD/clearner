@@ -13,16 +13,22 @@ import type {
   CurrentJudge,
   JudgeMode,
   JudgeResult,
+  LearningPath,
   ProblemDetail,
   ProblemFilter,
   ProblemListItem,
   ResetCodeResult,
   SaveCodeRequest,
+  SettingsPatch,
   Solution,
   StartJudgeRequest,
   StartJudgeResult,
   StartupMetrics,
+  TutorialDetail,
+  TutorialProgressResult,
+  TutorialProgressUpdate,
   UserContext,
+  UserSettings,
   UserSummary,
 } from "./types";
 
@@ -40,6 +46,26 @@ export interface ProblemGateway {
   get(userContext: UserContext, problemId: string): Promise<ProblemDetail>;
   /** 参考解答（RST-008）：调用方负责二次确认；后端不改完成状态。 */
   solution(userContext: UserContext, problemId: string): Promise<Solution>;
+}
+
+/** 学习路径（架构 §7.4）：整棵树与推荐项都由后端派生，前端只展示。 */
+export interface LearningGateway {
+  getLearningPath(userContext: UserContext): Promise<LearningPath>;
+}
+
+export interface TutorialGateway {
+  getTutorial(userContext: UserContext, tutorialId: string): Promise<TutorialDetail>;
+  /** 阅读进度（LRN-011）：后端只升不降已读状态，`anchorId: null` 不动位置。 */
+  saveReadingPosition(
+    userContext: UserContext,
+    tutorialId: string,
+    update: TutorialProgressUpdate,
+  ): Promise<TutorialProgressResult>;
+}
+
+export interface ProgressGateway {
+  getSettings(userContext: UserContext): Promise<UserSettings>;
+  updateSettings(userContext: UserContext, patch: SettingsPatch): Promise<UserSettings>;
 }
 
 export interface CodeGateway {
@@ -70,6 +96,9 @@ export interface Gateways {
   boot: BootGateway;
   user: UserGateway;
   problem: ProblemGateway;
+  learning: LearningGateway;
+  tutorial: TutorialGateway;
+  progress: ProgressGateway;
   code: CodeGateway;
   judge: JudgeGateway;
   close: CloseGateway;
@@ -99,6 +128,26 @@ export function createGateways(call: Invoke = invoke): Gateways {
         call<ProblemDetail>("get_problem", { userContext, problemId }),
       solution: (userContext, problemId) =>
         call<Solution>("get_solution", { userContext, problemId }),
+    },
+    learning: {
+      getLearningPath: (userContext) => call<LearningPath>("get_learning_path", { userContext }),
+    },
+    tutorial: {
+      getTutorial: (userContext, tutorialId) =>
+        call<TutorialDetail>("get_tutorial", { userContext, tutorialId }),
+      saveReadingPosition: (userContext, tutorialId, update) =>
+        call<TutorialProgressResult>("update_tutorial_progress", {
+          userContext,
+          tutorialId,
+          readState: update.readState,
+          anchorId: update.anchorId,
+        }),
+    },
+    progress: {
+      getSettings: (userContext) => call<UserSettings>("get_settings", { userContext }),
+      // 省略的键发 null：后端 `Option<u32>` 把 null 当「不改」。
+      updateSettings: (userContext, patch) =>
+        call<UserSettings>("set_settings", { userContext, fontSize: patch.fontSize ?? null }),
     },
     code: {
       load: (userContext, problemId) =>

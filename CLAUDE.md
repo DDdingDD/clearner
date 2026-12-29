@@ -4,16 +4,16 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## 当前范围与文档
 
-当前实现是 **阶段 0(a) Windows 判题命令行样机 + 阶段 0(b) 桌面最小骨架 + 阶段 1(a) 内容层与多题工作区**，并已补齐首版内容包（Tauri 2 + React + CodeMirror 6 + SQLite；只读内容包 `content/`：12 个大单元、24 个小单元、24 篇教程、36 道练习、12 份测验），不是完整产品。`docs/system-architecture.md` 中的学习路径派生、教程阅读进度、`quiz-core`、测验页、设置页、用户切换、安装包等仍是规划（阶段 1(b)/1(c)）；不要把设计文档中的规划当作现有代码。
+当前实现是 **阶段 0(a) Windows 判题命令行样机 + 阶段 0(b) 桌面最小骨架 + 阶段 1(a) 内容层与多题工作区 + 阶段 1(b) 学习路径 / 教程阅读进度 / 字号设置**，并已补齐首版内容包（Tauri 2 + React + CodeMirror 6 + SQLite；只读内容包 `content/`：12 个大单元、24 个小单元、24 篇教程、36 道练习、12 份测验），不是完整产品。`docs/system-architecture.md` 中的 `quiz-core`、测验页、成绩历史、用户切换、`clear_progress`、许可页、安装包等仍是规划（阶段 1(c)/2）；路径页的测验节点只有占位 DTO，不可点。不要把设计文档中的规划当作现有代码。
 
 - `docs/software-requirements-specification.md`：需求、判题状态和错误码的规范来源。
 - `docs/system-architecture.md`：协议、判题顺序、结果优先级、桌面分层与持久化设计；§13 内容架构。
 - `docs/phase-0-report.md`：阶段 0(a) 已冻结的工具链参数、Windows 实测结论及未决人工项。
 - `docs/phase-0b-report.md`：阶段 0(b) 冻结的桌面决策（目录、IPC 形状、revision 契约、关闭握手、单实例、SQLite 参数）、实测数据及未决人工项。
-- `docs/phase-1-report.md`：阶段 1 决策与实测（当前只有 1(a) 章节；随子阶段递增）。
+- `docs/phase-1-report.md`：阶段 1 决策与实测（1(a) 主体章节 + §11 子阶段 1(b)；随子阶段递增）。
 - `docs/content-outline.md`：首版 12 个大单元、24 个小单元、36 道编程练习与 12 份测验的最终清单及边界设计（TBD-06b）。
 - `docs/content-sources.md`：外部主题参考、许可证核查与原创边界；不要把来源文件放进 `content/` 白名单目录。
-- `tests/fixtures/README.md`：判题夹具格式与通用断言、内容包夹具 `content/valid-minimal`、Schema 反向夹具 `schema-negative/`。
+- `tests/fixtures/README.md`：判题夹具格式与通用断言、内容包夹具 `content/valid-minimal`、Schema 反向夹具 `schema-negative/`、标题锚点双解析器夹具 `markdown-headings/`。
 
 修改行为时引用对应 SRS/架构编号。注释和提交信息使用中文，标识符使用英文；用户未要求时不要提交 commit。
 
@@ -147,7 +147,7 @@ tauri-driver 冒烟（手动，不进 CI；结论写入 `docs/phase-1-report.md`
 ```powershell
 cargo install tauri-driver                      # 2.x
 # msedgedriver 与本机 WebView2 运行时同版本，解压到 target/msedgedriver/msedgedriver.exe（或设 MSEDGEDRIVER）
-cd frontend; npm run smoke                      # 36 项：建档 → 练习列表 → 进题 → 键入 → 自动保存 → 运行/提交 → 返回列表已完成 → 关闭握手 → 重开恢复 → 单实例
+cd frontend; npm run smoke                      # 54 项：建档 → 学习路径 → 练习列表 → 进题 → 键入/自动保存 → 运行/提交 → 路径反映完成 → 教程目录/标记已读 → 设置字号 → 关闭握手 → 重开恢复 → 单实例
 $env:CLEARNER_SMOKE_EXE = "<repo>\target\release\clearner.exe"; $env:CLEARNER_SMOKE_EMBEDDED = "1"; npm run smoke   # 跑发布态 exe，不起 vite
 ```
 
@@ -177,7 +177,7 @@ fetch-toolchain：独立工具，产出 .toolchain/ucrt64，不参与判题流�
 - `judge-windows` 实现 `judge-core::ProcessExecutor`，集中容纳 Win32 和 `unsafe`。workspace 默认 `unsafe_code = "forbid"`，不要为绕过该边界把 unsafe 扩散到其它 crate。
 - `judge-cli` 负责参数与文件适配、工具链定位和依赖组装；判题决策仍属于 `judge-core`，不要在 CLI 中另写一套分类逻辑。
 - `judge-core` 测试通过 mock executor 驱动编译/运行分支；`judge-windows` 和 CLI matrix 测试才执行真实 Windows 进程与 GCC。
-- `storage` 是唯一写 SQL 的 crate（sqlx + 迁移 + 代码文件原子写 + 崩溃恢复）；`application` 负责用例编排、`(userId, problemId)` 临界区、Task Manager、关闭闸门；`clearner-desktop` 只有 Tauri 命令、事件转发和关闭握手，业务判断不要写在命令里。
+- `storage` 是唯一写 SQL 的 crate（sqlx + 迁移 + 代码文件原子写 + 崩溃恢复）；`application` 负责用例编排、`(userId, problemId)` 临界区、Task Manager、关闭闸门、学习路径派生（`learning::derive_learning_path` 纯函数）、教程进度与每用户设置；`clearner-desktop` 只有 Tauri 命令、事件转发和关闭握手，业务判断不要写在命令里。
 - `content` 只读内容包（结构 + 语义校验，不依赖平台、Tauri 或 JSON Schema）；`application::content_source` 负责定位目录、把 `CaseSpec` 映射成 `judge_core::TestCase`。运行期不做 Schema 校验，Schema 只给 `content-lint`。
 - 工具链定位逻辑同时存在于 `judge-cli` 与 `application::toolchain`（有意复制，避免 application 依赖 CLI）；改一处要同步另一处。`content-lint` 直接复用 `application::toolchain`，不要写第三份。
 
@@ -212,17 +212,17 @@ stdin EOF 依赖自定义 `StdinWriter`：先 `FlushFileBuffers`，再关闭服�
 ### 桌面骨架数据流
 
 ```text
-前端 gateways/ipc.ts ──invoke──▶ clearner-desktop commands.rs ──▶ application（CodeService / JudgeManager / UserService / ProblemService）──▶ storage / JudgeService / ContentPack
+前端 gateways/ipc.ts ──invoke──▶ clearner-desktop commands.rs ──▶ application（CodeService / JudgeManager / UserService / ProblemService / LearningService / TutorialService / SettingsService）──▶ storage / JudgeService / ContentPack
 前端 gateways/events.ts ◀─listen── events.rs（judge-event / close-requested / toolchain-status；judge-core 事件原样透传）
 ```
 
 前端唯一装配点是 `frontend/src/gateways/index.ts`（`createGateways(call)` + `createEventListeners(listen)` → `{ gateways, eventListeners }`），store 一律从 `../gateways` 导入；1c 的 MockGateway 通过别名替换这个文件，不在业务代码里留分支。
 
-- 路由（`lib/router.tsx`，hash 路由，按路由 `lazy` 分包）：`/profile` 建档页（`needsProfile` 时必经）→ `/`（目前重定向到 `/problems`；1b 改为学习路径）→ `/problems` 练习列表（`list_problems`，筛选透传后端，按 `(unitId, lessonId)` 分组）→ `/problems/:problemId` 工作区（`load_code` 与 `get_problem` 并行）。`WorkspacePage` 用 `useBlocker` 在离开路由前 `flush(problemId)`，失败则阻止跳转。
-- 启动：`main` 记 `Instant` → 单实例插件（第一个注册）→ `setup`：初始化日志（`WorkerGuard` 放进 `AppState`）→ `application::bootstrap`（打开 DB、迁移、启动期清扫、读上次关闭标记、**严格加载内容包**，任一内容问题即 `CONTENT_CORRUPT` 不启动）→ 工具链自检在后台 `spawn` → 前端 `get_boot_context` 决定进建档页还是列表。
+- 路由（`lib/router.tsx`，hash 路由，按路由 `lazy` 分包；路径常量在 `lib/routes.ts`，因为被 `router.tsx` 静态 import 的 `AppLayout` 也要用它们，放回 `router.tsx` 会循环 import）：`/profile` 建档页（`needsProfile` 时必经）→ `/` 学习路径（`get_learning_path`；`LearningPathPage` **不得 import react-markdown / ProblemPanel**，首屏体积）→ `/problems` 练习列表（`list_problems`，筛选透传后端，按 `(unitId, lessonId)` 分组）→ `/problems/:problemId` 工作区（`load_code` 与 `get_problem` 并行）→ `/tutorials/:tutorialId` 教程页 → `/settings` 设置页；`*` → `/`。`WorkspacePage` 用 `useBlocker` 在离开路由前 `flush(problemId)`，失败则阻止跳转。
+- 启动：`main` 记 `Instant` → 单实例插件（第一个注册）→ `setup`：初始化日志（`WorkerGuard` 放进 `AppState`）→ `application::bootstrap`（打开 DB、迁移、启动期清扫、读上次关闭标记、**严格加载内容包**，任一内容问题即 `CONTENT_CORRUPT` 不启动）→ 工具链自检在后台 `spawn` → 前端 `get_boot_context` 决定进建档页还是学习路径。前端打点 `boot-context` → `learning-path-ready`（首屏）→ `workspace-ready`（进题）。
 - 保存：前端 `AutosaveController` 800 ms 去抖（组合态不入队）→ `saveStore.enqueue` 入队瞬间冻结 `{source, userContext, generation, revision}` → 每题串行 → `save_code` → 临界区内校验版本 → `storage.save_code`（写 tmp → fsync → rename → 事务推进 revision）。
 - 判题：运行/提交前前端先 `flush`（SAV-004，失败则阻止）→ `start_judge`（临界区内校验并用请求 `source` 保存推进 revision，再用请求字节 + 内容包用例构造 `JudgeRequest`）→ 事件驱动 `judgeStore`（按 `taskId` 过滤、`sequence` 去重、终态取 `finalReport`）→ 两个终态收口（`finish` / `force_finish`）都写 `submission_summaries`，SUBMIT + AC 另写 `completed_at`；落库失败只置 `persisted=false`，结果照常下发。
-- 关闭：`CloseRequested` → `prevent_close` → `close-requested{attemptId}` → 前端 `flushAll` → 全部成功 `confirm_close`（关闸 → 取消任务 ≤5 s → 写 clean 标记 → 刷日志 → `exit(0)`）/ 任一失败 `cancel_close`（窗口保留）；前端 8 s 未响应按非 clean 退出。
+- 关闭：`CloseRequested` → `prevent_close` → `close-requested{attemptId}` → 前端 `flushAll`（先 `await` `saveStore.registerFlushHook` 注册的异步钩子，如教程阅读位置；再等保存队列）→ 全部成功 `confirm_close`（关闸 → 取消任务 ≤5 s → 写 clean 标记 → 刷日志 → `exit(0)`）/ 任一失败 `cancel_close`（窗口保留）；前端 8 s 未响应按非 clean 退出。
 
 ## 不可破坏的判题契约
 
@@ -246,7 +246,8 @@ stdin EOF 依赖自定义 `StdinWriter`：先 `FlushFileBuffers`，再关闭服�
 - 前端只做展示与编排：判题分类、结果优先级、错误码全部来自后端；前端不要自己推断 AC/WA。
 - 隐藏用例的 I/O 字段在 Rust 序列化时已省略；前端对隐藏用例永远不要读取 `input/expected/stdout/stderr/firstDiff`，日志同样不记用例内容。
 - `CLEARNER_DATA_DIR` 用于测试、冒烟与开发态隔离；不设时写 `%LOCALAPPDATA%\Clearner`。任何测试都不得碰真实数据目录。
-- 冒烟断言用 `data-judge`、`.display-name`、`.save-state-*`、`.toolchain-*`、`.cm-content`、`data-problem-id`（列表项与题面面板都有；列表项另带 `data-completed`）、`pre[data-sample="input|expected"]` 等稳定钩子，不依赖中文文案；改这些钩子要同步 `frontend/scripts/smoke.mjs`。WebDriver 的 `getText()` 会带上 CSS `::before` 的文字，比对前先剥掉标签。
+- 冒烟断言用 `data-judge`、`.display-name`、`.save-state-*`、`.toolchain-*`、`.cm-content`、`data-problem-id`（学习路径 / 列表 / 教程页的题目链接与题面面板都有，列表项另带 `data-completed`；跨页同名钩子用 `data-route="learning-path|problems|workspace|tutorial|settings"` 限定）、`data-recommended-type / data-recommended-id / data-all-completed`、`data-unit-id / data-unit-status`、`data-lesson-id / data-lesson-status / data-tutorial-read`、`data-tutorial-id`、`data-quiz-id / data-quiz-status`、`.toc button[data-anchor]`（当前项 `aria-current="location"`）、`[data-read]`、`button.mark-read`、`#font-size`、`pre[data-sample="input|expected"]` 等稳定钩子，不依赖中文文案；改这些钩子要同步 `frontend/scripts/smoke.mjs`。WebDriver 的 `getText()` 会带上 CSS `::before` 的文字，比对前先剥掉标签。
+- 布局高度链 `html/body/#root → .app-shell{height:100%} → .app-body{flex:1;min-height:0} → main{flex:1;min-height:0}` 是工作区三栏、教程正文滚动、阅读进度判定的前提：antd `<App>` 必须写 `component={false}`（默认包裹层 `div.ant-app` 没有高度，会把整条链打断成整页滚动）；页面里再包任何无高度的 wrapper 也会同样打断。
 
 ## 内容包契约（阶段 1a）
 
@@ -254,7 +255,7 @@ stdin EOF 依赖自定义 `StdinWriter`：先 `FlushFileBuffers`，再关闭服�
 - `ContentPack::load` 是严格加载：任一问题 → `CONTENT_CORRUPT`（桌面 `setup` 不带半套内容启动）。`load_with_report` 一次返回全部 `Issue{kind, path, message}`，`IssueKind` 对应 content-lint 的检查项；新增校验时归到已有 kind，不要另起一套。
 - ID 语法 `^[a-z0-9][a-z0-9-]{0,63}$`，且不能是 Windows 保留名（`con` `prn` `aux` `nul` `com1-9` `lpt1-9`）；目录名必须等于 `id` 字段。
 - 编码规则分两层：运行期对 Markdown 剥 BOM、对 JSON 拒绝 BOM；`content-lint` ⑧ 对任何文件都拒绝 BOM 与 CRLF。写内容文件一律 UTF-8 无 BOM + LF（Write 工具默认输出 LF）。
-- 教程标题锚点写成 `## 标题 {#anchor-id}`：一级标题必须有、同教程内唯一、锚点 ID 同内容 ID 语法；`parse_headings` 跳过 ```` ``` ```` 围栏（C 教程第一行就是 `#include`）。1b 的前端 remark 插件必须与它得到同一锚点集合。
+- 教程标题锚点写成 `## 标题 {#anchor-id}`：**正文禁止一级标题**（教程标题来自 `meta.json`），每个标题必须带合法且同教程内唯一的 `{#id}`，锚点 ID 同内容 ID 语法，记号必须在行尾；`parse_headings` 跳过 ```` ``` ```` 围栏（C 教程第一行就是 `#include`）。前端 `lib/remarkExplicitAnchors.ts` 必须与它得到同一锚点集合：`tests/fixtures/markdown-headings/`（`anchors.md` + `expected.json` + 24 篇真实教程快照 `repo-anchors.json`）由 Rust 与 Vitest 双向比对，改任何教程标题两侧测试同时失败，确认后重新生成快照。
 - 可运行示例：```` ```c runnable ```` 围栏，其后可紧跟 ```` ```input ```` 与 ```` ```expected ````；无 `expected` 只要求能编译。lint ⑨ 用真实 GCC 跑它们。
 - 公开样例**只在** `statement.md` 的成对 ```` ```sample-input ```` / ```` ```sample-expected ```` 围栏里（无输入题的输入围栏留空），lint ⑥ 保证与 `tests/public.json` 逐条一致；前端 `ProblemPanel` 只渲染围栏，不要再从 `publicCases` 另列一份。
 - 用例规则：公开 1–2、隐藏 5–8、编号从 1 连续；`ProblemDetail` 只带 `publicCases`，永远没有 `hiddenCases` / `solution` / `explanation`；解答走 `get_solution`（用户请求后，RST-008）。
@@ -262,6 +263,21 @@ stdin EOF 依赖自定义 `StdinWriter`：先 `FlushFileBuffers`，再关闭服�
 - `reset_code` 用 generation 守卫（`WHERE generation = old`）：成功后 `generation + 1`、`revision = 1`、文件 = 模板、`completed_at` 不动；不要改成复用 `save_code` 的 `revision >` 守卫。
 - 内容测试策略：**非法内容包不单独入库**。把 `tests/fixtures/content/valid-minimal` 复制到临时目录后只改一处，期望紧跟变形写在一起（`crates/content/tests/content.rs` 与 `tools/content-lint/tests/lint.rs` 各有一个 `copy_fixture()`）。Schema 反向夹具放 `tests/fixtures/schema-negative/<schema>/`，文件名说明破坏了哪条规则，测试遍历目录逐个断言被拒绝。
 - 修改 `content/` 后必跑：`cargo test --locked -p content --test content`、`cargo test --locked -p content-lint --test lint`、`cargo run --locked -p content-lint -- --profile coverage`；三者都过才算内容改动完成。改 `schemas/*.json` 时同步 `crates/content/src/models.rs` 的 serde 类型并补一个反向夹具。
+
+## 学习路径与教程进度契约（阶段 1b）
+
+- `derive_learning_path` 是纯函数（`crates/application/src/learning.rs`）：输入内容包 + 该用户的 `problem_progress` / `tutorial_progress` 行，输出状态树与推荐项。改 SRS LRN-012～014 或架构 §9.1 时同步这里和它的单元测试；完成状态永远是派生值，不落库。
+- 推荐**按单元推进**（LRN-014）：manifest 顺序第一个未全部完成的大单元内依次「第一个未完成小单元 → 第一道未完成综合练习 → 未通过的测验」，不跨单元；全部完成 `recommendedItem: null ∧ allCompleted: true`。1(b) 没有测验成绩源：`QuizNode.status` 恒 `NOT_PASSED`、分数 `null`，路径页测验节点不可点；1(c) 接 `quiz_attempts` 时只补数据源与链接，不改 DTO 形状。
+- `LearningService::path` 固定 2 条查询（`progress_rows` + `tutorial_progress_rows`），不得按小单元逐个查询（NFR-PERF-004）。
+- 已读判定 (a)「到底 ∧ 累计停留 ≥ 30 s」只按本次访问计、只在页面可见时累计（纯逻辑在 `lib/readingProgress.ts`，`useReadingProgress` 只做接线）；(b)「标记为已读」。两者都走 `update_tutorial_progress{readState, anchorId}`。
+- `tutorial_progress` upsert：`read_state = MAX(旧, 新)`（已读只升不降）、`last_anchor = COALESCE(新, 旧)`（`anchorId = null` 不动位置）。位置只在 unmount / 关闭握手（`saveStore.registerFlushHook`）时写，无周期写；「标记已读」发 `anchorId: null`，只升已读不动位置；与上次已写值相同不发；恢复滚动不触发写。
+- `anchorId` 不在该教程锚点集合 → `CONTENT_CORRUPT{reason: unknown-anchor, tutorialId, anchorId}` 且不写入；关闸后 `update_tutorial_progress` 被拒（与 `save_code` 一致）。`TutorialService::get` 是唯一读教程 `index.md` 的地方。
+- DTO `Option` 一律序列化为 `null`（`recommendedItem`、`lessonId`、`lastAnchor`、`lastScore`；`OperationError.detail` 例外）；枚举 `SCREAMING_SNAKE_CASE`，`recommendedItem` 用 `type` 判别名（`LESSON` / `COMPREHENSIVE_PROBLEM` / `QUIZ`）。改 `types.ts` / application DTO / `dto.rs` 三处同步。
+- 每用户设置只有 `font_size`（12–28；常量在 `application::settings`，`settingsStore` 镜像）：白名单由 `SettingsPatch` 字段决定，其它键既不接收也不落库；越界到后端 → `INTERNAL_ERROR{reason: invalid-font-size}`。前端即时写、乐观更新、失败回滚；设置页 `InputNumber` 用本地草稿（失焦 / 回车 / 步进才提交，避免中间值 "2" 写库），编辑器 `Ctrl+=` / `Ctrl+-` 共用 `setFontSize`，CodeMirror 以 Compartment 重配置字号、不重建编辑器。
+- tsconfig `exactOptionalPropertyTypes`：不给可选属性传 `undefined`，用条件展开 `{...(x ? { prop: v } : {})}`。
+- hash 路由下目录跳转用按钮 + `scrollIntoView`（`<a href="#id">` 会被当成路由），标题 `id` 来自 remark 插件写入的 `node.data.id`；`.tutorial-body` 是滚动容器，标题 `scroll-margin-top` 要小于 `useReadingProgress` 的 8 px 提前量，跳转后当前项才会高亮。
+- 教程 / 题面里的外链用 `MarkdownLink`：只显示「文本（地址）」的 `<span>`，不产生 `target` / `onclick`（架构 §13.3）。
+- 改教程标题、派生规则或学习路径 DTO 后必跑：`cargo test --locked -p application`、`cargo test --locked -p content --test content`、`cargo test --locked -p clearner-desktop`、`cd frontend; npm run test`；冒烟第 5–10 / 30–38 项覆盖路径 / 教程 / 设置。
 
 ## 真实工具链回归
 

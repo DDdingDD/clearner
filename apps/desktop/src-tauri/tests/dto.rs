@@ -4,8 +4,10 @@
 //! 隐藏用例不含 I/O），改 `protocol.rs` / `dto.rs` / application DTO 而不同步 TS 类型会在这里先失败。
 
 use application::{
-    BootContext, CodeRow, CodeSnapshot, CompletionFilter, JudgeResult, ProblemDetail,
-    ProblemFilter, ProblemListItem, ResetCodeResult, Solution, ToolchainState, ToolchainStatus,
+    BootContext, CodeRow, CodeSnapshot, CompletionFilter, HeadingDto, JudgeResult, LearningPath,
+    LessonNode, LessonStatus, ProblemDetail, ProblemFilter, ProblemListItem, QuizNode, QuizStatus,
+    RecommendedItem, ResetCodeResult, Solution, ToolchainState, ToolchainStatus, TutorialDetail,
+    TutorialProgressResult, TutorialRef, UnitNode, UnitStatus, UserSettings,
 };
 use clearner_desktop::dto::{CloseRequestedPayload, StartupMetrics};
 use content::{CaseSpec, Difficulty, ProblemType};
@@ -479,5 +481,231 @@ fn judge_result_is_full_summary_only_or_null() {
     assert_eq!(
         serde_json::to_value(Option::<JudgeResult>::None).expect("序列化"),
         Value::Null
+    );
+}
+
+// ------------------------------------------------------------ 阶段 1b：学习路径 / 教程 / 设置
+
+fn lesson_item() -> ProblemListItem {
+    ProblemListItem {
+        problem_id: "sum-two-numbers".to_string(),
+        title: "两数之和".to_string(),
+        unit_id: "formatted-io".to_string(),
+        lesson_id: Some("input-arithmetic".to_string()),
+        problem_type: ProblemType::Lesson,
+        difficulty: Difficulty::Intro,
+        completed: false,
+        content_updated: false,
+        content_version: "2026.12".to_string(),
+    }
+}
+
+fn unit_node(lessons: Vec<LessonNode>) -> UnitNode {
+    UnitNode {
+        unit_id: "formatted-io".to_string(),
+        title: "格式化输入输出".to_string(),
+        summary: "printf 与 scanf".to_string(),
+        status: UnitStatus::InProgress,
+        lessons,
+        comprehensive_problems: vec![ProblemListItem {
+            lesson_id: None,
+            problem_type: ProblemType::UnitComprehensive,
+            completed: true,
+            content_updated: true,
+            ..lesson_item()
+        }],
+        quiz: QuizNode {
+            quiz_id: "formatted-io-quiz".to_string(),
+            title: "单元测验".to_string(),
+            status: QuizStatus::NotPassed,
+            last_score: None,
+            best_score: None,
+            total_score: 10,
+            passing_score: 6,
+        },
+    }
+}
+
+fn lesson_node() -> LessonNode {
+    LessonNode {
+        lesson_id: "input-arithmetic".to_string(),
+        title: "读取输入并计算".to_string(),
+        status: LessonStatus::InProgress,
+        tutorial: TutorialRef {
+            tutorial_id: "scanf-and-arithmetic".to_string(),
+            title: "用 scanf 读取输入".to_string(),
+            reading_minutes: 7,
+            read: true,
+            last_anchor: Some("types".to_string()),
+        },
+        problems: vec![lesson_item()],
+    }
+}
+
+#[test]
+fn learning_path_is_camel_case_with_tagged_recommendation() {
+    let path = LearningPath {
+        units: vec![unit_node(vec![lesson_node()])],
+        recommended_item: Some(RecommendedItem::Lesson {
+            lesson_id: "input-arithmetic".to_string(),
+        }),
+        all_completed: false,
+    };
+    assert_eq!(
+        serde_json::to_value(&path).expect("序列化"),
+        json!({
+            "units": [{
+                "unitId": "formatted-io",
+                "title": "格式化输入输出",
+                "summary": "printf 与 scanf",
+                "status": "IN_PROGRESS",
+                "lessons": [{
+                    "lessonId": "input-arithmetic",
+                    "title": "读取输入并计算",
+                    "status": "IN_PROGRESS",
+                    "tutorial": {
+                        "tutorialId": "scanf-and-arithmetic",
+                        "title": "用 scanf 读取输入",
+                        "readingMinutes": 7,
+                        "read": true,
+                        "lastAnchor": "types",
+                    },
+                    "problems": [{
+                        "problemId": "sum-two-numbers",
+                        "title": "两数之和",
+                        "unitId": "formatted-io",
+                        "lessonId": "input-arithmetic",
+                        "problemType": "LESSON",
+                        "difficulty": "INTRO",
+                        "completed": false,
+                        "contentUpdated": false,
+                        "contentVersion": "2026.12",
+                    }],
+                }],
+                "comprehensiveProblems": [{
+                    "problemId": "sum-two-numbers",
+                    "title": "两数之和",
+                    "unitId": "formatted-io",
+                    "lessonId": null,
+                    "problemType": "UNIT_COMPREHENSIVE",
+                    "difficulty": "INTRO",
+                    "completed": true,
+                    "contentUpdated": true,
+                    "contentVersion": "2026.12",
+                }],
+                "quiz": {
+                    "quizId": "formatted-io-quiz",
+                    "title": "单元测验",
+                    "status": "NOT_PASSED",
+                    "lastScore": null,
+                    "bestScore": null,
+                    "totalScore": 10,
+                    "passingScore": 6,
+                },
+            }],
+            "recommendedItem": { "type": "LESSON", "lessonId": "input-arithmetic" },
+            "allCompleted": false,
+        })
+    );
+
+    // 推荐项按 `type` 打标签，字段 camelCase；全部完成时为 null。
+    let tagged = |item: RecommendedItem| {
+        serde_json::to_value(LearningPath {
+            recommended_item: Some(item),
+            ..path.clone()
+        })
+        .expect("序列化")["recommendedItem"]
+            .clone()
+    };
+    assert_eq!(
+        tagged(RecommendedItem::ComprehensiveProblem {
+            problem_id: "formatted-io-summary".to_string(),
+        }),
+        json!({ "type": "COMPREHENSIVE_PROBLEM", "problemId": "formatted-io-summary" })
+    );
+    assert_eq!(
+        tagged(RecommendedItem::Quiz {
+            quiz_id: "formatted-io-quiz".to_string(),
+        }),
+        json!({ "type": "QUIZ", "quizId": "formatted-io-quiz" })
+    );
+    let done = LearningPath {
+        recommended_item: None,
+        all_completed: true,
+        ..path.clone()
+    };
+    let json = serde_json::to_value(&done).expect("序列化");
+    assert_eq!(json["recommendedItem"], Value::Null);
+    assert_eq!(json["allCompleted"], true);
+    // 测验节点永不携带题目（LRN-003）。
+    assert!(json["units"][0]["quiz"].get("questions").is_none());
+}
+
+#[test]
+fn tutorial_detail_and_progress_result_are_camel_case() {
+    let detail = TutorialDetail {
+        tutorial_id: "scanf-and-arithmetic".to_string(),
+        lesson_id: "input-arithmetic".to_string(),
+        unit_id: "formatted-io".to_string(),
+        title: "用 scanf 读取输入".to_string(),
+        reading_minutes: 7,
+        markdown: "## scanf 把输入写入变量 {#scanf-basic}\n".to_string(),
+        headings: vec![HeadingDto {
+            level: 2,
+            text: "scanf 把输入写入变量".to_string(),
+            anchor: "scanf-basic".to_string(),
+        }],
+        read: false,
+        last_anchor: None,
+        problems: vec![lesson_item()],
+        content_version: "2026.12".to_string(),
+    };
+    let json = serde_json::to_value(&detail).expect("序列化");
+    assert_eq!(
+        json,
+        json!({
+            "tutorialId": "scanf-and-arithmetic",
+            "lessonId": "input-arithmetic",
+            "unitId": "formatted-io",
+            "title": "用 scanf 读取输入",
+            "readingMinutes": 7,
+            "markdown": "## scanf 把输入写入变量 {#scanf-basic}\n",
+            "headings": [{ "level": 2, "text": "scanf 把输入写入变量", "anchor": "scanf-basic" }],
+            "read": false,
+            "lastAnchor": null,
+            "problems": [{
+                "problemId": "sum-two-numbers",
+                "title": "两数之和",
+                "unitId": "formatted-io",
+                "lessonId": "input-arithmetic",
+                "problemType": "LESSON",
+                "difficulty": "INTRO",
+                "completed": false,
+                "contentUpdated": false,
+                "contentVersion": "2026.12",
+            }],
+            "contentVersion": "2026.12",
+        })
+    );
+    // 目录不带行号；`{#id}` 已剥离，正文原样下发由前端 remark 插件处理同样的锚点。
+    assert!(json["headings"][0].get("line").is_none());
+    assert!(!json["headings"][0]["text"].as_str().unwrap().contains("{#"));
+
+    let result = TutorialProgressResult {
+        tutorial_id: "scanf-and-arithmetic".to_string(),
+        read: true,
+        last_anchor: None,
+    };
+    assert_eq!(
+        serde_json::to_value(&result).expect("序列化"),
+        json!({ "tutorialId": "scanf-and-arithmetic", "read": true, "lastAnchor": null })
+    );
+}
+
+#[test]
+fn user_settings_are_camel_case() {
+    assert_eq!(
+        serde_json::to_value(UserSettings { font_size: 15 }).expect("序列化"),
+        json!({ "fontSize": 15 })
     );
 }

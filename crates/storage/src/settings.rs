@@ -1,12 +1,16 @@
-//! 应用级设置（架构 §12.2 `app_settings`）：白名单键 + 文本值。
+//! 设置表（架构 §12.2）：应用级 `app_settings` 与每用户 `user_settings`，都是白名单键 + 文本值。
 //!
-//! 阶段 0(b) 只用两个键：`current_user_id`（最近活动档案）与 `shutdown_clean`（上次是否正常退出）。
+//! `app_settings` 只用两个键：`current_user_id`（最近活动档案）与 `shutdown_clean`（上次是否正常退出）。
+//! `user_settings` 按用户隔离（DAT-001/008），值统一存 JSON 文本；键的白名单与取值范围在 application 维护。
 
 use crate::error::StorageError;
-use crate::sqlite::Storage;
+use crate::sqlite::{Storage, now_rfc3339};
 
 pub const SETTING_CURRENT_USER: &str = "current_user_id";
 pub const SETTING_SHUTDOWN_CLEAN: &str = "shutdown_clean";
+
+/// 每用户设置键：编辑器字号（EDT-003），值为 JSON 整数文本，例如 `15`。
+pub const USER_SETTING_FONT_SIZE: &str = "font_size";
 
 impl Storage {
     async fn get_setting(&self, key: &str) -> Result<Option<String>, StorageError> {
@@ -51,5 +55,42 @@ impl Storage {
                 .await?;
         }
         Ok(value.map(|v| v == "true"))
+    }
+
+    /// 读某用户的一个设置键；无行为 `None`，由应用层补默认值。
+    pub async fn get_user_setting(
+        &self,
+        user_id: &str,
+        key: &str,
+    ) -> Result<Option<String>, StorageError> {
+        sqlx::query_scalar::<_, String>(
+            "SELECT value FROM user_settings WHERE user_id = ? AND key = ?",
+        )
+        .bind(user_id)
+        .bind(key)
+        .fetch_optional(self.pool())
+        .await
+        .map_err(Into::into)
+    }
+
+    /// 写某用户的一个设置键（键名已由应用层按白名单校验）。
+    pub async fn set_user_setting(
+        &self,
+        user_id: &str,
+        key: &str,
+        value: &str,
+    ) -> Result<(), StorageError> {
+        let now = now_rfc3339();
+        sqlx::query(
+            "INSERT INTO user_settings (user_id, key, value, updated_at) VALUES (?, ?, ?, ?) \
+             ON CONFLICT(user_id, key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at",
+        )
+        .bind(user_id)
+        .bind(key)
+        .bind(value)
+        .bind(&now)
+        .execute(self.pool())
+        .await?;
+        Ok(())
     }
 }

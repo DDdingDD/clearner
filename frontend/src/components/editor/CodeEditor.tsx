@@ -3,7 +3,9 @@
  *
  * - 不用 `basicSetup`：手工组合扩展，便于在组合态出现问题时单独关掉 `closeBrackets`（TBD-21 人工验证通过，当前保持开启）；
  * - IME：`contentDOM` 上的 compositionstart/end 转报给父组件，组合态中文本只更新不调度保存（§7.3 第 11 条）；
- * - `Ctrl+S` 与失焦请求立即保存；`Ctrl+=` / `Ctrl+-` 调整字号（仅内存，EDT-003 的持久化留阶段 1）。
+ * - `Ctrl+S` 与失焦请求立即保存；
+ * - 字号（EDT-003）由父组件经 `fontSize` 注入、`Ctrl+=` / `Ctrl+-` 经 `onFontSizeChange` 请求改动，
+ *   持久化在 `settingsStore`；字号变化只重配置主题（Compartment），不重建编辑器、不丢光标。
  */
 
 import { useEffect, useImperativeHandle, useMemo, useRef, type Ref } from "react";
@@ -38,6 +40,8 @@ import {
   rectangularSelection,
 } from "@codemirror/view";
 
+import { clampFontSize } from "../../stores/settingsStore";
+
 export interface CodeEditorHandle {
   getValue(): string;
   /** 诊断点击跳转（RST-006）。 */
@@ -46,6 +50,10 @@ export interface CodeEditorHandle {
 
 interface CodeEditorProps {
   initialSource: string;
+  /** 编辑器字号（px）；范围由 `settingsStore` 负责。 */
+  fontSize: number;
+  /** 用户请求改字号（`Ctrl+=` / `Ctrl+-`）；由父组件接到 `settingsStore.setFontSize`。 */
+  onFontSizeChange: (size: number) => void;
   /** 文档变化；`composing` 为 true 表示处于 IME 组合态。 */
   onChange: (source: string, composing: boolean) => void;
   onComposition: (composing: boolean) => void;
@@ -58,13 +66,14 @@ interface CodeEditorProps {
 
 /** 2026-12-29 人工验证（WebView2 + 微软拼音连续 200 字）无丢字，保持 true；若其它输入法 / 运行时版本出现组合态丢字，改为 false（`closeBrackets` 会在组合期间插入括号）。 */
 const IME_SAFE_CLOSE_BRACKETS = true;
-const FONT_MIN = 12;
-const FONT_MAX = 28;
-const FONT_DEFAULT = 15;
+
+const fontTheme = (fontSize: number) => EditorView.theme({ "&": { fontSize: `${fontSize}px` } });
 
 export function CodeEditor({
   ref,
   initialSource,
+  fontSize,
+  onFontSizeChange,
   onChange,
   onComposition,
   onFlushRequest,
@@ -72,13 +81,13 @@ export function CodeEditor({
 }: CodeEditorProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const viewRef = useRef<EditorView | null>(null);
-  const fontSizeRef = useRef(FONT_DEFAULT);
   const fontCompartment = useMemo(() => new Compartment(), []);
 
-  const callbacks = useRef({ onChange, onComposition, onFlushRequest, onReady });
+  // 最新 props：事件处理器与 keymap 都在挂载时绑定一次，之后从这里读，避免重建编辑器。
+  const latest = useRef({ fontSize, onFontSizeChange, onChange, onComposition, onFlushRequest, onReady });
   useEffect(() => {
-    callbacks.current = { onChange, onComposition, onFlushRequest, onReady };
-  }, [onChange, onComposition, onFlushRequest, onReady]);
+    latest.current = { fontSize, onFontSizeChange, onChange, onComposition, onFlushRequest, onReady };
+  }, [fontSize, onFontSizeChange, onChange, onComposition, onFlushRequest, onReady]);
 
   useImperativeHandle(ref, () => ({
     getValue: () => viewRef.current?.state.doc.toString() ?? "",
@@ -102,10 +111,8 @@ export function CodeEditor({
     if (!parent) {
       return;
     }
-    const fontTheme = () => EditorView.theme({ "&": { fontSize: `${fontSizeRef.current}px` } });
     const zoom = (delta: number) => {
-      fontSizeRef.current = Math.max(FONT_MIN, Math.min(FONT_MAX, fontSizeRef.current + delta));
-      viewRef.current?.dispatch({ effects: fontCompartment.reconfigure(fontTheme()) });
+      latest.current.onFontSizeChange(clampFontSize(latest.current.fontSize + delta));
       return true;
     };
 
@@ -131,9 +138,9 @@ export function CodeEditor({
         highlightSelectionMatches(),
         cpp(),
         EditorView.lineWrapping,
-        fontCompartment.of(fontTheme()),
+        fontCompartment.of(fontTheme(latest.current.fontSize)),
         keymap.of([
-          { key: "Mod-s", run: () => { callbacks.current.onFlushRequest(); return true; } },
+          { key: "Mod-s", run: () => { latest.current.onFlushRequest(); return true; } },
           { key: "Mod-=", run: () => zoom(1) },
           { key: "Mod--", run: () => zoom(-1) },
           indentWithTab,
@@ -146,7 +153,7 @@ export function CodeEditor({
         ]),
         EditorView.updateListener.of((update) => {
           if (update.docChanged) {
-            callbacks.current.onChange(update.state.doc.toString(), view.composing);
+            latest.current.onChange(update.state.doc.toString(), view.composing);
           }
         }),
         EditorView.contentAttributes.of({ "aria-label": "C 源代码编辑器", spellcheck: "false" }),
@@ -155,14 +162,14 @@ export function CodeEditor({
     const view = new EditorView({ state, parent });
     viewRef.current = view;
 
-    const composition = (composing: boolean) => () => callbacks.current.onComposition(composing);
+    const composition = (composing: boolean) => () => latest.current.onComposition(composing);
     const onStart = composition(true);
     const onEnd = composition(false);
-    const onBlur = () => callbacks.current.onFlushRequest();
+    const onBlur = () => latest.current.onFlushRequest();
     view.contentDOM.addEventListener("compositionstart", onStart);
     view.contentDOM.addEventListener("compositionend", onEnd);
     view.contentDOM.addEventListener("blur", onBlur);
-    callbacks.current.onReady();
+    latest.current.onReady();
 
     return () => {
       view.contentDOM.removeEventListener("compositionstart", onStart);
@@ -172,6 +179,11 @@ export function CodeEditor({
       viewRef.current = null;
     };
   }, [initialSource, fontCompartment]);
+
+  // 字号变化（设置页 / 快捷键 / 异步加载到达）：只重配置主题，不动文档与选区。
+  useEffect(() => {
+    viewRef.current?.dispatch({ effects: fontCompartment.reconfigure(fontTheme(fontSize)) });
+  }, [fontSize, fontCompartment]);
 
   return <div className="editor" ref={containerRef} />;
 }

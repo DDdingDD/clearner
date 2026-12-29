@@ -62,6 +62,14 @@ button.link {
   color: var(--muted);
 }
 
+.spacer {
+  flex: 1;
+}
+
+.page-loading {
+  padding: 12px;
+}
+
 .error {
   color: var(--fail);
 }
@@ -226,6 +234,13 @@ button.link {
   background: #fffbeb;
 }
 
+/* 进行中（学习路径的小单元 / 大单元） */
+.tag-info {
+  color: var(--accent);
+  border-color: #bfdbfe;
+  background: #eff6ff;
+}
+
 .notice {
   color: var(--system);
   padding: 4px 12px;
@@ -387,10 +402,6 @@ button.link {
 
 .workspace-header .brand {
   font-weight: 600;
-}
-
-.workspace-header .spacer {
-  flex: 1;
 }
 
 .toolchain {
@@ -620,4 +631,300 @@ pre {
   place-content: center;
   background: rgba(255, 255, 255, 0.85);
   font-size: 16px;
+}
+
+/* ---------- 学习路径 ---------- */
+
+.learning-path {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: 12px 16px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.recommended {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding: 10px 14px;
+  background: var(--panel);
+  border: 1px solid #bfdbfe;
+  border-radius: 8px;
+}
+
+.recommended-label {
+  font-weight: 600;
+  color: var(--accent);
+}
+
+a.recommended-target {
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.units {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.unit {
+  gap: 6px;
+}
+
+.unit-summary {
+  margin: 0;
+}
+
+.lessons {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.lesson {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px 10px;
+  background: var(--panel-inset);
+  border-radius: 8px;
+}
+
+.lesson-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.lesson-title {
+  font-weight: 600;
+}
+
+.lesson-items {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.lesson-items .problem-link,
+a.tutorial-link {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  padding: 4px 8px;
+  border-radius: 6px;
+  color: inherit;
+  text-decoration: none;
+}
+
+.lesson-items .problem-link:hover,
+a.tutorial-link:hover {
+  background: #eff6ff;
+}
+
+.lesson-items .problem-link:hover .problem-title,
+a.tutorial-link:hover .problem-title {
+  color: var(--accent);
+}
+
+a.tutorial-link {
+  border-left: 3px solid #bfdbfe;
+}
+
+.quiz-node {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding: 6px 10px;
+  border: 1px dashed var(--border);
+  border-radius: 8px;
+  background: var(--panel-inset);
+  opacity: 0.85;
+}
+
+/* ---------- 教程阅读 ---------- */
+
+.tutorial-page {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  padding: 8px 12px 12px;
+  gap: 8px;
+}
+
+.tutorial-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.tutorial-toolbar a.link {
+  text-decoration: none;
+  color: var(--accent);
+}
+
+.tutorial-title {
+  margin: 0;
+  font-size: 18px;
+}
+
+.tutorial-grid {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: 220px minmax(0, 1fr);
+  /* 行高必须被限制在网格高度内，正文才会成为滚动容器（阅读进度依赖它） */
+  grid-template-rows: minmax(0, 1fr);
+  gap: 8px;
+}
+
+.toc {
+  align-self: start;
+  max-height: 100%;
+  overflow: auto;
+  padding: 8px;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.toc-entry {
+  text-align: left;
+  border: none;
+  background: none;
+  padding: 3px 6px;
+  border-radius: 4px;
+  color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.toc-entry:hover,
+.toc-entry.active {
+  background: #eff6ff;
+  color: var(--accent);
+}
+
+.toc-entry.active {
+  font-weight: 600;
+}
+
+.toc-level-2 {
+  color: var(--text);
+  font-weight: 600;
+}
+
+.toc-entry.toc-level-2.active {
+  color: var(--accent);
+}
+
+.toc-level-3 {
+  padding-left: 18px;
+}
+
+.toc-level-4,
+.toc-level-5,
+.toc-level-6 {
+  padding-left: 30px;
+}
+
+/* 正文自身是滚动容器：阅读进度（到底 ∧ 停留）据此判定 */
+.tutorial-body {
+  padding: 14px 20px;
+  font-size: 15px;
+  line-height: 1.75;
+}
+
+/* 跳转后标题停在滚动容器顶部下方 4 px（小于 useReadingProgress 的 8 px 提前量，保证它成为「当前节」） */
+.tutorial-body h2,
+.tutorial-body h3 {
+  scroll-margin-top: 4px;
+}
+
+.tutorial-body h2 {
+  font-size: 18px;
+  margin: 18px 0 6px;
+}
+
+.tutorial-body h3 {
+  font-size: 15.5px;
+  margin: 14px 0 4px;
+  color: var(--text);
+}
+
+.tutorial-problems {
+  flex: 0 0 auto;
+  max-height: 220px;
+  gap: 6px;
+}
+
+.tutorial-problems h2 {
+  margin: 0;
+  font-size: 15px;
+}
+
+.tutorial-problems p {
+  margin: 0;
+}
+
+/* ---------- 设置 ---------- */
+
+.settings-page {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: 12px 16px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.settings-section h2 {
+  margin: 0 0 8px;
+  font-size: 16px;
+}
+
+.settings-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.settings-info {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: 4px 16px;
+  margin: 0;
+}
+
+.settings-info dt {
+  color: var(--muted);
+}
+
+.settings-info dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+/* Markdown 外链：文字 + 地址，不可点（架构 §13.3） */
+.external-address {
+  font-size: 12.5px;
 }

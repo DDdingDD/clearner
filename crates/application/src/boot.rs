@@ -16,9 +16,12 @@ use storage::{OpenOptions, RecoveryReport, Storage};
 use crate::code::CodeService;
 use crate::content_source::ContentTemplates;
 use crate::judge::{JudgeManager, Spawner, ToolchainState, ToolchainStatus};
+use crate::learning::LearningService;
 use crate::problems::ProblemService;
+use crate::settings::SettingsService;
 use crate::shutdown::ShutdownGate;
 use crate::toolchain;
+use crate::tutorials::TutorialService;
 use crate::user::{UserService, UserSummary};
 
 /// 组装完成的应用服务；桌面层把它放进 Tauri state。
@@ -32,6 +35,9 @@ pub struct AppServices {
     pub users: Arc<UserService>,
     pub code: Arc<CodeService>,
     pub problems: Arc<ProblemService>,
+    pub learning: Arc<LearningService>,
+    pub tutorials: Arc<TutorialService>,
+    pub settings: Arc<SettingsService>,
     pub judges: Arc<JudgeManager>,
     pub gate: Arc<ShutdownGate>,
     pub startup: StartupReport,
@@ -88,6 +94,24 @@ pub async fn bootstrap(
         content.clone(),
         session_id.clone(),
     ));
+    let learning = Arc::new(LearningService::new(
+        storage.clone(),
+        users.clone(),
+        content.clone(),
+        session_id.clone(),
+    ));
+    let tutorials = Arc::new(TutorialService::new(
+        storage.clone(),
+        users.clone(),
+        content.clone(),
+        gate.clone(),
+        session_id.clone(),
+    ));
+    let settings = Arc::new(SettingsService::new(
+        storage.clone(),
+        users.clone(),
+        session_id.clone(),
+    ));
     let judges = Arc::new(JudgeManager::new(
         storage.clone(),
         code.clone(),
@@ -103,6 +127,9 @@ pub async fn bootstrap(
         users,
         code,
         problems,
+        learning,
+        tutorials,
+        settings,
         judges,
         gate,
         startup,

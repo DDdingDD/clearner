@@ -1,0 +1,224 @@
+{
+  "address-and-dereference": [
+    "address-operator",
+    "dereference",
+    "read-and-write",
+    "complete-example",
+    "practice",
+    "mistakes"
+  ],
+  "arithmetic-and-remainder": [
+    "expressions",
+    "integer-division",
+    "remainder",
+    "packing-example",
+    "practice",
+    "mistakes"
+  ],
+  "array-index-and-traversal": [
+    "declaration",
+    "index",
+    "input",
+    "traversal",
+    "other-traversals",
+    "practice",
+    "mistakes"
+  ],
+  "array-min-max-and-bounds": [
+    "initialize",
+    "update",
+    "score-stats",
+    "bounds",
+    "practice",
+    "mistakes"
+  ],
+  "branches": [
+    "truth",
+    "relational",
+    "if-else",
+    "else-if",
+    "logical",
+    "nested",
+    "practice",
+    "mistakes"
+  ],
+  "char-array-and-null-terminator": [
+    "char-array",
+    "null-terminator",
+    "string-literal",
+    "index",
+    "traversal",
+    "complete-example",
+    "capacity-and-length",
+    "practice",
+    "mistakes"
+  ],
+  "compile-run-and-errors": [
+    "source-and-exe",
+    "sequence",
+    "comments",
+    "compile-errors",
+    "output-errors",
+    "mistakes",
+    "practice"
+  ],
+  "const-and-assignment": [
+    "initialize-assign",
+    "update",
+    "const",
+    "example",
+    "choose",
+    "mistakes",
+    "practice"
+  ],
+  "debug-wa-and-boundaries": [
+    "classify",
+    "hand-trace",
+    "input-contract",
+    "complete-example",
+    "loop-bounds",
+    "termination",
+    "array-bounds",
+    "observation",
+    "mistakes",
+    "practice"
+  ],
+  "first-c-program": [
+    "start",
+    "include",
+    "main",
+    "printf",
+    "return",
+    "check",
+    "mistakes",
+    "practice"
+  ],
+  "for-loop-and-control": [
+    "syntax",
+    "sequence",
+    "choose",
+    "break",
+    "continue",
+    "practice",
+    "mistakes"
+  ],
+  "function-declaration-and-scope": [
+    "declaration-and-definition",
+    "before-calls",
+    "complete-example",
+    "function-scope",
+    "block-scope",
+    "pass-by-value",
+    "practice",
+    "mistakes"
+  ],
+  "function-parameters-return": [
+    "why-functions",
+    "definition",
+    "arguments",
+    "return-value",
+    "complete-example",
+    "local-result",
+    "practice",
+    "mistakes"
+  ],
+  "pointer-parameters-swap": [
+    "pass-by-value",
+    "pointer-parameters",
+    "three-steps",
+    "complete-example",
+    "practice",
+    "mistakes"
+  ],
+  "precedence-and-type-conversion": [
+    "precedence",
+    "operand-types",
+    "casts",
+    "average-example",
+    "worked-expressions",
+    "practice",
+    "mistakes"
+  ],
+  "printf-and-variables": [
+    "variables",
+    "declare",
+    "literals",
+    "printf-basic",
+    "order",
+    "matching",
+    "mistakes",
+    "practice"
+  ],
+  "printf-formatting": [
+    "format-string",
+    "order-separators",
+    "precision",
+    "width",
+    "escapes",
+    "combined",
+    "mistakes",
+    "practice"
+  ],
+  "read-compiler-errors": [
+    "diagnostic-anatomy",
+    "first-error",
+    "warnings",
+    "runnable",
+    "recompile",
+    "mistakes",
+    "practice"
+  ],
+  "scanf-and-arithmetic": [
+    "scanf-basic",
+    "types",
+    "whitespace",
+    "multiple",
+    "sum",
+    "contract",
+    "mistakes",
+    "practice"
+  ],
+  "string-input-and-library": [
+    "bounded-input",
+    "strlen",
+    "strcmp",
+    "copy-and-concat",
+    "complete-example",
+    "practice",
+    "mistakes"
+  ],
+  "struct-array-basics": [
+    "declaration",
+    "element-members",
+    "input",
+    "total",
+    "complete-example",
+    "practice",
+    "mistakes"
+  ],
+  "struct-members": [
+    "definition",
+    "member-access",
+    "input",
+    "complete-example",
+    "practice",
+    "mistakes"
+  ],
+  "switch-statement": [
+    "syntax",
+    "break",
+    "weekday-example",
+    "char-cases",
+    "practice",
+    "mistakes"
+  ],
+  "while-loop-basics": [
+    "syntax",
+    "counter",
+    "accumulator",
+    "sentinel",
+    "do-while",
+    "practice",
+    "mistakes"
+  ]
+}

@@ -2,7 +2,7 @@
  * 根组件（架构 §9.1、§9.2、§11.4）：boot → 建档页（阻塞式必经页，USR-001）/ 路由。
  *
  * 窗口级的事情都挂在这里而不是页面里：判题事件订阅（页面切换不丢事件）、`get_current_judge`
- * 兜底恢复、工具链状态、关闭握手（决定权在 Rust，前端只负责刷盘后确认或中止）。
+ * 兜底恢复、工具链状态、每用户设置加载、关闭握手（决定权在 Rust，前端只负责刷盘后确认或中止）。
  */
 
 import { useEffect, useMemo, useState } from "react";
@@ -17,6 +17,7 @@ import { ProfilePage } from "./pages/ProfilePage";
 import { useBootStore } from "./stores/bootStore";
 import { useJudgeStore } from "./stores/judgeStore";
 import { useSaveStore } from "./stores/saveStore";
+import { useSettingsStore } from "./stores/settingsStore";
 
 export function Root() {
   const status = useBootStore((state) => state.status);
@@ -50,6 +51,15 @@ export function Root() {
       .current(userContext)
       .then((current) => useJudgeStore.getState().restore(current))
       .catch(() => undefined);
+  }, [userContext]);
+
+  // 每用户设置（EDT-003）：随当前用户加载，不阻塞首屏；失败由 settingsStore 记录。
+  useEffect(() => {
+    if (userContext) {
+      void useSettingsStore.getState().load(userContext);
+    } else {
+      useSettingsStore.getState().reset();
+    }
   }, [userContext]);
 
   // 关闭握手（TBD-22）：决定权在 Rust；前端只负责刷保存队列后确认或中止。

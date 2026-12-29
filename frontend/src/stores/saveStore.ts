@@ -6,7 +6,8 @@
  * - `STALE_REVISION` / `STALE_GENERATION` → `needsReload`（不是系统故障，需用户刷新编辑器），
  *   其余失败 → `failed`（可重试，下一次保存成功即恢复）；
  * - `flush(problemId)` / `flushAll()` 等待队列清空，最近一次失败则抛出 `IpcError`，
- *   运行/提交与关闭握手据此阻止（SAV-004）。
+ *   运行/提交与关闭握手据此阻止（SAV-004）；`flushAll` 先逐个 `await` 页面级刷盘钩子
+ *   （编辑器去抖、教程阅读位置），钩子失败同样算刷盘失败。
  */
 
 import { create } from "zustand";
@@ -50,10 +51,11 @@ interface SaveStoreState {
   snapshots: Record<string, SaveSnapshot>;
   configure(deps: SaveDeps): void;
   /**
-   * 页面级刷盘钩子（编辑器的去抖 → 入队）：`flushAll` 先逐个调用，再等待队列清空。
-   * 返回取消注册函数；关闭握手与路由离开都依赖它把尚在去抖中的文本送进队列。
+   * 页面级刷盘钩子（编辑器的去抖 → 入队、教程阅读位置写回）：`flushAll` 按注册顺序
+   * 逐个 `await`，再等待队列清空。返回取消注册函数；关闭握手与路由离开都依赖它把
+   * 尚在去抖中的内容送出去。钩子抛出视为刷盘失败（需要「失败不阻止」的调用方自行捕获）。
    */
-  registerFlushHook(hook: () => void): () => void;
+  registerFlushHook(hook: () => void | Promise<void>): () => void;
   bind(problemId: string, userContext: UserContext, generation: number, revision: number): void;
   /** 由 `AutosaveController.onSave` 调用；永不抛出，失败记在快照里。 */
   enqueue(problemId: string, source: string): void;
@@ -72,7 +74,7 @@ const STALE_CODES = new Set(["STALE_REVISION", "STALE_GENERATION"]);
 export const useSaveStore = create<SaveStoreState>()((set, get) => {
   let deps: SaveDeps | null = null;
   const entries = new Map<string, Entry>();
-  const flushHooks = new Set<() => void>();
+  const flushHooks = new Set<() => void | Promise<void>>();
 
   const publish = (problemId: string, patch: Partial<SaveSnapshot>) => {
     set((state) => {
@@ -197,11 +199,16 @@ export const useSaveStore = create<SaveStoreState>()((set, get) => {
     flush: flushEntry,
 
     flushAll: async () => {
-      // 先让各页面把去抖中的文本入队，再等待队列；顺序不能反，否则会漏掉最后的修改。
-      for (const hook of flushHooks) {
-        hook();
-      }
+      // 先让各页面把去抖中的文本 / 阅读位置送出去（异步钩子逐个等待），再等待队列；
+      // 顺序不能反，否则会漏掉最后的修改。
       let firstError: IpcError | null = null;
+      for (const hook of flushHooks) {
+        try {
+          await hook();
+        } catch (error) {
+          firstError ??= toIpcError(error);
+        }
+      }
       for (const problemId of entries.keys()) {
         try {
           await flushEntry(problemId);

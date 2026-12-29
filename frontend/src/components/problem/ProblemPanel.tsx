@@ -11,6 +11,7 @@ import remarkGfm from "remark-gfm";
 
 import type { ProblemDetail } from "../../gateways/types";
 import { formatDuration } from "../../lib/format";
+import { MarkdownLink } from "../markdown/MarkdownLink";
 
 interface ProblemPanelProps {
   problem: ProblemDetail;
@@ -55,7 +56,7 @@ export function ProblemPanel({ problem }: ProblemPanelProps) {
         </span>
       </header>
       <div className="statement markdown">
-        <ReactMarkdown remarkPlugins={[remarkGfm]} components={{ pre: CodeBlock }}>
+        <ReactMarkdown remarkPlugins={[remarkGfm]} components={{ pre: CodeBlock, a: MarkdownLink }}>
           {problem.statement}
         </ReactMarkdown>
       </div>

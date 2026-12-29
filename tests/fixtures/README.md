@@ -128,3 +128,26 @@ tests/fixtures/content/valid-minimal/
 
 `content-lint` 的 ① 用 `schemas/*.json` 校验内容包；`schema-negative/` 里放的是**必须被拒绝**的文档。
 目录约定与命名规则见 `schema-negative/README.md`。
+
+## 双解析器夹具（`markdown-headings/`）
+
+教程标题锚点有两套独立实现：Rust `content::parse_headings`（加载期校验、目录、阅读位置）与前端
+`remarkExplicitAnchors` 插件（渲染出 `<hN id>`）。它们必须对同一份 Markdown 得到同一组 `(level, text, anchor)`，
+否则前端渲染的 `id` 与后端记录的锚点对不上。两边各读一次这里的文件，不改内容就不要动它们：
+
+```text
+tests/fixtures/markdown-headings/
+├─ anchors.md         覆盖约定的全部边界（见文内说明）：有/无锚点、非法 ID、非行尾、围栏内 `#`、缩进、Tab、行尾空格、`{#a} {#b}` 取最后一个、未闭合围栏
+├─ expected.json      anchors.md 的解析结果 [{ level, text, anchor }]，text 为去掉 `{#id}` 的原始 Markdown 文字
+└─ repo-anchors.json  24 篇真实教程的锚点快照 { <tutorialId>: [anchor…] }（按 tutorialId 排序）
+```
+
+- Rust：`crates/content/tests/content.rs` 的 `parse_headings_matches_the_shared_fixture` 与
+  `repository_tutorial_anchors_match_the_snapshot`。
+- 前端：`frontend/src/lib/remarkExplicitAnchors.test.ts` 用同一个 `anchors.md` 过 remark 并渲染，比对
+  `expected.json` 与 `repo-anchors.json`。
+- 教程标题改动后快照会过期：`CLEARNER_UPDATE_SNAPSHOTS=1 cargo test -p content --test content` 重新生成，
+  再不带环境变量跑一次，并让前端测试也过。
+- 已知、被约定排除的差异（内容里不要写）：Setext 下划线标题（Rust 不识别）、闭合井号 `## x ##`
+  （remark 剥掉、Rust 当文字）、`~~~` 波浪线围栏（Rust 只认反引号围栏）、≥ 4 空格缩进的 `#` 行
+  （remark 视为缩进代码、Rust 仍当标题）。

@@ -4,7 +4,8 @@
  *
  * - 进入：`load_code` 与 `get_problem` 并行；离开前 `flush(problemId)`，失败则阻止跳转（§7.3 第 10 条）；
  * - 参考解答 / 重置都经二次确认（store 只在 `confirming` 状态下才允许调用网关）；
- *   重置后用返回的行重新绑定并重建编辑器（RST-007、SAV-005）。
+ *   重置后用返回的行重新绑定并重建编辑器（RST-007、SAV-005）；
+ * - 字号来自 `settingsStore`（EDT-003）：编辑器 `Ctrl+=` / `Ctrl+-` 经这里回到 store，与设置页同步。
  */
 
 import { App as AntdApp } from "antd";
@@ -19,13 +20,14 @@ import { SolutionModal } from "../components/problem/SolutionModal";
 import { ResultPanel } from "../components/result/ResultPanel";
 import { gateways, toIpcError, type IpcError } from "../gateways";
 import type { CodeSnapshot, JudgeMode, UserContext } from "../gateways/types";
-import { ROUTES } from "../lib/router";
+import { ROUTES } from "../lib/routes";
 import { AutosaveController } from "../lib/autosave";
 import { markStartup } from "../lib/marks";
 import { useBootStore, currentUserContext } from "../stores/bootStore";
 import { useJudgeStore } from "../stores/judgeStore";
 import { useProblemStore } from "../stores/problemStore";
 import { useSaveStore } from "../stores/saveStore";
+import { useSettingsStore } from "../stores/settingsStore";
 
 export function WorkspacePage() {
   const { problemId = "" } = useParams<"problemId">();
@@ -45,6 +47,7 @@ export function WorkspacePage() {
   const judgePhase = useJudgeStore((state) => state.phase);
   const judgeTaskId = useJudgeStore((state) => state.taskId);
   const judgeRunning = judgeTaskId !== null && judgePhase !== null;
+  const fontSize = useSettingsStore((state) => state.fontSize);
   const { modal } = AntdApp.useApp();
 
   const [snapshot, setSnapshot] = useState<CodeSnapshot | null>(null);
@@ -166,6 +169,14 @@ export function WorkspacePage() {
   }, []);
 
   const jumpTo = useCallback((line: number, column: number) => editorRef.current?.jumpTo(line, column), []);
+
+  // Ctrl+= / Ctrl+-：字号经 settingsStore 乐观更新并持久化（EDT-003），与设置页共用。
+  const changeFontSize = useCallback((size: number) => {
+    const ctx = currentUserContext();
+    if (ctx) {
+      void useSettingsStore.getState().setFontSize(ctx, size);
+    }
+  }, []);
 
   const handleReady = useCallback(() => {
     if (readyReported.current === problemId) {
@@ -300,6 +311,8 @@ export function WorkspacePage() {
               key={`${problemId}:${reloadToken}`}
               ref={editorRef}
               initialSource={snapshot.source}
+              fontSize={fontSize}
+              onFontSizeChange={changeFontSize}
               onChange={(source, composing) => {
                 if (composing !== autosave.isComposing) {
                   if (composing) {

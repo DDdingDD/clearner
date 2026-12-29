@@ -11,7 +11,10 @@ export type {
   CodeGateway,
   Gateways,
   JudgeGateway,
+  LearningGateway,
   ProblemGateway,
+  ProgressGateway,
+  TutorialGateway,
   UserGateway,
 } from "./local-gateway";
 export { createEventListeners } from "./events";

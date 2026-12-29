@@ -366,6 +366,116 @@ export interface BootContext {
   startupWarnings: string[];
 }
 
+// ------------------------------------------------------------------ 学习路径（LRN-001～014）
+
+/** 小单元：`COMPLETED` = 教程已读 ∧ 全部 LESSON 练习完成（LRN-012）。 */
+export type LessonStatus = "NOT_STARTED" | "IN_PROGRESS" | "COMPLETED";
+
+/** 大单元：`COMPLETED` = 全部小单元完成 ∧ 至少一道综合练习完成 ∧ 测验通过（LRN-013）。 */
+export type UnitStatus = "NOT_STARTED" | "IN_PROGRESS" | "COMPLETED";
+
+export type QuizStatus = "NOT_PASSED" | "PASSED";
+
+/** 路径上的测验节点（LRN-003）：只有标题与成绩摘要，不含题目。 */
+export interface QuizNode {
+  quizId: string;
+  title: string;
+  status: QuizStatus;
+  lastScore: number | null;
+  bestScore: number | null;
+  totalScore: number;
+  passingScore: number;
+}
+
+export interface TutorialRef {
+  tutorialId: string;
+  title: string;
+  readingMinutes: number;
+  read: boolean;
+  lastAnchor: string | null;
+}
+
+export interface LessonNode {
+  lessonId: string;
+  title: string;
+  status: LessonStatus;
+  tutorial: TutorialRef;
+  /** 该小单元的 LESSON 练习，按内容包顺序（LRN-006）。 */
+  problems: ProblemListItem[];
+}
+
+export interface UnitNode {
+  unitId: string;
+  title: string;
+  summary: string;
+  status: UnitStatus;
+  lessons: LessonNode[];
+  comprehensiveProblems: ProblemListItem[];
+  quiz: QuizNode;
+}
+
+/** 推荐项（LRN-014，按单元推进）：`type` 判别名，字段 camelCase。 */
+export type RecommendedItem =
+  | { type: "LESSON"; lessonId: string }
+  | { type: "COMPREHENSIVE_PROBLEM"; problemId: string }
+  | { type: "QUIZ"; quizId: string };
+
+export interface LearningPath {
+  /** manifest 顺序（LRN-001）。 */
+  units: UnitNode[];
+  recommendedItem: RecommendedItem | null;
+  /** 全部大单元完成；此时 `recommendedItem` 为 null。 */
+  allCompleted: boolean;
+}
+
+// ------------------------------------------------------------------ 教程阅读进度（LRN-004/010/011）
+
+/** 标题锚点（架构 §13.3）：`anchor` 即正文 `<hN id>`，目录与阅读位置都指向它。 */
+export interface HeadingDto {
+  level: number;
+  text: string;
+  anchor: string;
+}
+
+export interface TutorialDetail {
+  tutorialId: string;
+  lessonId: string;
+  unitId: string;
+  title: string;
+  readingMinutes: number;
+  /** Markdown 原文，由前端渲染（无 rehype-raw）。 */
+  markdown: string;
+  headings: HeadingDto[];
+  read: boolean;
+  lastAnchor: string | null;
+  /** 该小单元的 LESSON 练习入口（LRN-007）。 */
+  problems: ProblemListItem[];
+  contentVersion: string;
+}
+
+/** `update_tutorial_progress` 的请求：已读只升不降；`anchorId` 为 null 表示不动阅读位置。 */
+export interface TutorialProgressUpdate {
+  readState: boolean;
+  anchorId: string | null;
+}
+
+export interface TutorialProgressResult {
+  tutorialId: string;
+  read: boolean;
+  lastAnchor: string | null;
+}
+
+// ------------------------------------------------------------------ 每用户设置（EDT-003）
+
+export interface UserSettings {
+  fontSize: number;
+}
+
+/** `set_settings` 的 patch：省略的键不改。 */
+export interface SettingsPatch {
+  fontSize?: number;
+}
+
 // ------------------------------------------------------------------ 桌面层 DTO（apps/desktop/src-tauri/src/dto.rs）
 
 export interface CloseRequestedPayload {

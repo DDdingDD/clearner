@@ -5,8 +5,8 @@ use std::path::{Path, PathBuf};
 
 use judge_core::{JudgeMode, TaskStatus};
 use storage::{
-    CODE_FILE_NAME, Completion, NewSubmission, OpenOptions, ProblemTemplates, RecoveryReport,
-    SUBMISSIONS_KEEP, Storage, StorageError,
+    CODE_FILE_NAME, Completion, NewSubmission, NewTutorialProgress, OpenOptions, ProblemTemplates,
+    RecoveryReport, SUBMISSIONS_KEEP, Storage, StorageError, USER_SETTING_FONT_SIZE,
 };
 
 /// 两个内置题的模板源，用于恢复流程。
@@ -58,13 +58,13 @@ async fn open_applies_migrations_and_pragmas() {
     assert!(dir.path().join("clearner.db").is_file());
     assert_eq!(storage.journal_mode().await.expect("journal_mode"), "wal");
     assert!(storage.foreign_keys_enabled().await.expect("foreign_keys"));
-    assert_eq!(storage.applied_migration_count().await.expect("迁移数"), 2);
+    assert_eq!(storage.applied_migration_count().await.expect("迁移数"), 3);
 
     // 重开不应重复迁移，也不应丢数据。
     let user_id = create_user(&storage).await;
     drop(storage);
     let reopened = open(dir.path()).await;
-    assert_eq!(reopened.applied_migration_count().await.expect("迁移数"), 2);
+    assert_eq!(reopened.applied_migration_count().await.expect("迁移数"), 3);
     assert_eq!(
         reopened
             .get_user(&user_id)
@@ -380,6 +380,174 @@ async fn settings_round_trip() {
 }
 
 #[tokio::test]
+async fn tutorial_progress_upsert_merges_read_and_anchor() {
+    let dir = tempfile::tempdir().expect("临时目录");
+    let storage = open(dir.path()).await;
+    let user_id = create_user(&storage).await;
+
+    assert!(
+        storage
+            .tutorial_progress_row(&user_id, "intro")
+            .await
+            .expect("查行")
+            .is_none()
+    );
+
+    let progress = |read_state: bool, last_anchor: Option<&str>| NewTutorialProgress {
+        tutorial_id: "intro".to_string(),
+        lesson_id: "lesson-1".to_string(),
+        read_state,
+        last_anchor: last_anchor.map(str::to_string),
+    };
+
+    // 首写：只记位置，未读。
+    let first = storage
+        .upsert_tutorial_progress(&user_id, &progress(false, Some("vars")))
+        .await
+        .expect("首写");
+    assert_eq!(
+        (first.read_state, first.last_anchor.as_deref()),
+        (false, Some("vars"))
+    );
+    assert_eq!(first.lesson_id, "lesson-1");
+    assert!(!first.last_read_at.is_empty());
+
+    // 不带锚点的写：位置保留。
+    let kept = storage
+        .upsert_tutorial_progress(&user_id, &progress(false, None))
+        .await
+        .expect("不带锚点");
+    assert_eq!(kept.last_anchor.as_deref(), Some("vars"));
+
+    // 标记已读：read_state 升为 true，位置更新。
+    let read = storage
+        .upsert_tutorial_progress(&user_id, &progress(true, Some("loops")))
+        .await
+        .expect("标记已读");
+    assert_eq!(
+        (read.read_state, read.last_anchor.as_deref()),
+        (true, Some("loops"))
+    );
+
+    // 之后的 read=false 不会撤销已读。
+    let still_read = storage
+        .upsert_tutorial_progress(&user_id, &progress(false, Some("end")))
+        .await
+        .expect("位置写");
+    assert_eq!(
+        (still_read.read_state, still_read.last_anchor.as_deref()),
+        (true, Some("end"))
+    );
+
+    // 同用户另一篇教程独立成行。
+    storage
+        .upsert_tutorial_progress(
+            &user_id,
+            &NewTutorialProgress {
+                tutorial_id: "pointers".to_string(),
+                lesson_id: "lesson-2".to_string(),
+                read_state: false,
+                last_anchor: None,
+            },
+        )
+        .await
+        .expect("第二篇");
+    let rows = storage
+        .tutorial_progress_rows(&user_id)
+        .await
+        .expect("列表");
+    assert_eq!(rows.len(), 2);
+    assert_eq!(rows[0].tutorial_id, "intro", "按 tutorial_id 排序");
+    assert_eq!(rows[1].lesson_id, "lesson-2");
+}
+
+#[tokio::test]
+async fn tutorial_progress_and_settings_are_per_user_and_cascade() {
+    let dir = tempfile::tempdir().expect("临时目录");
+    let storage = open(dir.path()).await;
+    let alice = create_user(&storage).await;
+    let bob = create_user(&storage).await;
+
+    storage
+        .upsert_tutorial_progress(
+            &alice,
+            &NewTutorialProgress {
+                tutorial_id: "intro".to_string(),
+                lesson_id: "lesson-1".to_string(),
+                read_state: true,
+                last_anchor: Some("vars".to_string()),
+            },
+        )
+        .await
+        .expect("alice 进度");
+    storage
+        .set_user_setting(&alice, USER_SETTING_FONT_SIZE, "20")
+        .await
+        .expect("alice 字号");
+    storage
+        .set_user_setting(&alice, "other_key", "x")
+        .await
+        .expect("alice 其它键");
+
+    // bob 看不到 alice 的进度和设置。
+    assert!(
+        storage
+            .tutorial_progress_rows(&bob)
+            .await
+            .expect("bob 进度")
+            .is_empty()
+    );
+    assert_eq!(
+        storage
+            .get_user_setting(&bob, USER_SETTING_FONT_SIZE)
+            .await
+            .expect("bob 字号"),
+        None
+    );
+
+    // 覆盖写只改值与 updated_at，不新增行。
+    let before = storage
+        .get_user_setting(&alice, USER_SETTING_FONT_SIZE)
+        .await
+        .expect("读");
+    assert_eq!(before.as_deref(), Some("20"));
+    storage
+        .set_user_setting(&alice, USER_SETTING_FONT_SIZE, "18")
+        .await
+        .expect("覆盖");
+    assert_eq!(
+        storage
+            .get_user_setting(&alice, USER_SETTING_FONT_SIZE)
+            .await
+            .expect("再读")
+            .as_deref(),
+        Some("18")
+    );
+    let rows: i64 =
+        sqlx::query_scalar("SELECT COUNT(*) FROM user_settings WHERE user_id = ? AND key = ?")
+            .bind(&alice)
+            .bind(USER_SETTING_FONT_SIZE)
+            .fetch_one(storage.pool())
+            .await
+            .expect("计数");
+    assert_eq!(rows, 1);
+
+    // 删用户：进度与设置级联删除。
+    sqlx::query("DELETE FROM users WHERE user_id = ?")
+        .bind(&alice)
+        .execute(storage.pool())
+        .await
+        .expect("删用户");
+    let remaining: i64 = sqlx::query_scalar(
+        "SELECT (SELECT COUNT(*) FROM tutorial_progress) + (SELECT COUNT(*) FROM user_settings)",
+    )
+    .fetch_one(storage.pool())
+    .await
+    .expect("计数");
+    assert_eq!(remaining, 0);
+}
+
+#[tokio::test]
 async fn pending_cleanup_is_drained_once() {
     let dir = tempfile::tempdir().expect("临时目录");
     let storage = open(dir.path()).await;
@@ -547,7 +715,7 @@ async fn migration_0002_keeps_rows_created_under_0001() {
     pool.close().await;
 
     let storage = open(dir.path()).await;
-    assert_eq!(storage.applied_migration_count().await.expect("迁移数"), 2);
+    assert_eq!(storage.applied_migration_count().await.expect("迁移数"), 3);
     let row = storage
         .load_code_row("u1", "hello-sum")
         .await
@@ -561,6 +729,125 @@ async fn migration_0002_keeps_rows_created_under_0001() {
     assert_eq!(progress.len(), 1);
     assert_eq!(progress[0].completed_at, None, "旧行的完成事实为空");
     assert_eq!(progress[0].last_task_id, None);
+}
+
+#[tokio::test]
+async fn migration_0003_keeps_rows_created_under_0002() {
+    use std::borrow::Cow;
+
+    let dir = tempfile::tempdir().expect("临时目录");
+    // 只应用 0001/0002 建库并写入旧数据，再用 Storage::open 触发 0003（只新增表，不改旧表）。
+    let options = sqlx::sqlite::SqliteConnectOptions::new()
+        .filename(dir.path().join("clearner.db"))
+        .create_if_missing(true)
+        .foreign_keys(true);
+    let pool = sqlx::sqlite::SqlitePoolOptions::new()
+        .connect_with(options)
+        .await
+        .expect("裸连接");
+    let mut migrator = sqlx::migrate!("./migrations");
+    let up_to_0002: Vec<sqlx::migrate::Migration> = migrator
+        .migrations
+        .iter()
+        .filter(|migration| migration.version <= 2)
+        .cloned()
+        .collect();
+    assert_eq!(up_to_0002.len(), 2);
+    migrator.migrations = Cow::Owned(up_to_0002);
+    migrator.run(&pool).await.expect("只应用 0001/0002");
+    sqlx::query(
+        "INSERT INTO users (user_id, display_name, created_at, updated_at) VALUES ('u1', '旧用户', 't', 't')",
+    )
+    .execute(&pool)
+    .await
+    .expect("旧用户");
+    sqlx::query(
+        "INSERT INTO problem_progress \
+         (user_id, problem_id, code_path, generation, revision, content_version, updated_at, \
+          completed_at, completed_content_version, last_task_id) \
+         VALUES ('u1', 'hello-sum', 'x', 1, 5, '2026.11', 't', 't2', '2026.11', 'judge-old')",
+    )
+    .execute(&pool)
+    .await
+    .expect("旧进度行");
+    sqlx::query(
+        "INSERT INTO submission_summaries \
+         (task_id, user_id, problem_id, mode, status, duration_ms, content_version, created_at) \
+         VALUES ('judge-old', 'u1', 'hello-sum', 'SUBMIT', 'AC', 7, '2026.11', 't')",
+    )
+    .execute(&pool)
+    .await
+    .expect("旧摘要");
+    pool.close().await;
+
+    let storage = open(dir.path()).await;
+    assert_eq!(storage.applied_migration_count().await.expect("迁移数"), 3);
+    let row = storage
+        .load_code_row("u1", "hello-sum")
+        .await
+        .expect("查行")
+        .expect("旧行仍在");
+    assert_eq!(
+        (row.generation, row.revision, row.content_version.as_str()),
+        (1, 5, "2026.11")
+    );
+    let progress = storage.list_progress_rows().await.expect("进度列表");
+    assert_eq!(progress.len(), 1);
+    assert_eq!(progress[0].completed_at.as_deref(), Some("t2"));
+    assert_eq!(progress[0].last_task_id.as_deref(), Some("judge-old"));
+    assert!(
+        storage
+            .get_submission("u1", "judge-old")
+            .await
+            .expect("查摘要")
+            .is_some(),
+        "旧摘要仍在"
+    );
+
+    // 新表可写且按用户隔离。
+    assert_new_tables_writable(&storage, "u1").await;
+}
+
+/// 0003 新增的两张表在升级后的库里可写、可读。
+async fn assert_new_tables_writable(storage: &Storage, user_id: &str) {
+    assert!(
+        storage
+            .tutorial_progress_rows(user_id)
+            .await
+            .expect("教程进度")
+            .is_empty()
+    );
+    storage
+        .upsert_tutorial_progress(
+            user_id,
+            &NewTutorialProgress {
+                tutorial_id: "intro".to_string(),
+                lesson_id: "lesson-1".to_string(),
+                read_state: true,
+                last_anchor: Some("first".to_string()),
+            },
+        )
+        .await
+        .expect("写教程进度");
+    assert_eq!(
+        storage
+            .get_user_setting(user_id, "font_size")
+            .await
+            .expect("读设置"),
+        None,
+        "升级前没有字号行，由应用层补默认值"
+    );
+    storage
+        .set_user_setting(user_id, "font_size", "16")
+        .await
+        .expect("写设置");
+    assert_eq!(
+        storage
+            .get_user_setting(user_id, "font_size")
+            .await
+            .expect("读设置"),
+        Some("16".to_string())
+    );
 }
 
 #[tokio::test]

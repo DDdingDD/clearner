@@ -11,9 +11,11 @@ use std::time::{Duration, Instant};
 
 use application::shutdown::{abort_shutdown, begin_shutdown, mark_shutdown};
 use application::{
-    AppServices, CompletionFilter, ProblemFilter, ResetCodeResult, SaveCodeRequest,
-    StartJudgeRequest, TaskPhase, UserContext, boot_context, bootstrap, check_toolchain,
-    load_content, repo_content_dir, tokio_spawner,
+    AppServices, CompletionFilter, FONT_SIZE_DEFAULT, FONT_SIZE_MAX, FONT_SIZE_MIN, LessonNode,
+    LessonStatus, ProblemFilter, RecommendedItem, ResetCodeResult, SaveCodeRequest, SettingsPatch,
+    StartJudgeRequest, TaskPhase, TutorialProgressResult, TutorialProgressUpdate, UserContext,
+    UserSettings, boot_context, bootstrap, check_toolchain, load_content, repo_content_dir,
+    tokio_spawner,
 };
 use common::{MockExecutor, MockProgram, by_name};
 use content::ProblemType;
@@ -1338,4 +1340,404 @@ async fn judge_manager_reports_toolchain_missing_without_factory() {
         .expect_err("工具链缺失时不得启动");
     assert_eq!(err.code, OperationErrorCode::ToolchainUnavailable);
     assert_eq!(err.message, "未找到 GCC");
+}
+
+// ------------------------------------------------------------------ 学习路径 / 教程阅读 / 设置（阶段 1b）
+
+/// 小单元 `input-arithmetic` 的教程（大单元 `formatted-io`），练习即 [`PROBLEM`]。
+const TUTORIAL: &str = "scanf-and-arithmetic";
+const LESSON: &str = "input-arithmetic";
+
+fn lesson<'a>(path: &'a application::LearningPath, lesson_id: &str) -> &'a LessonNode {
+    path.units
+        .iter()
+        .flat_map(|u| u.lessons.iter())
+        .find(|l| l.lesson_id == lesson_id)
+        .unwrap_or_else(|| panic!("路径里没有小单元 {lesson_id}"))
+}
+
+#[tokio::test]
+async fn learning_path_reflects_tutorial_reading_and_submit_ac() {
+    let temp = tempfile::tempdir().expect("临时目录");
+    let services = boot(temp.path()).await;
+    let ctx = create_user(&services).await;
+    install_mock(&services, |_| sum_program());
+
+    // 空进度：推荐第一个大单元的首个小单元（LRN-014）；input-arithmetic 尚未开始。
+    let path = services.learning.path(&ctx).await.expect("learning path");
+    assert!(!path.all_completed);
+    assert_eq!(
+        path.recommended_item,
+        Some(RecommendedItem::Lesson {
+            lesson_id: "first-program".to_string()
+        })
+    );
+    let input = lesson(&path, LESSON);
+    assert_eq!(input.status, LessonStatus::NotStarted);
+    assert_eq!(input.tutorial.tutorial_id, TUTORIAL);
+    assert!(!input.tutorial.read);
+    assert_eq!(input.problems[0].problem_id, PROBLEM);
+    assert!(!input.problems[0].completed);
+    // 线上形状：推荐项按 type 打标签；测验节点 1(b) 恒未通过、成绩为 null。
+    let json = serde_json::to_value(&path).expect("序列化");
+    assert_eq!(json["recommendedItem"]["type"], "LESSON");
+    assert_eq!(json["recommendedItem"]["lessonId"], "first-program");
+    let unit = path
+        .units
+        .iter()
+        .find(|u| u.unit_id == "formatted-io")
+        .unwrap();
+    assert_eq!(unit.status, application::UnitStatus::NotStarted);
+    assert_eq!(
+        serde_json::to_value(&unit.quiz).unwrap(),
+        json!({
+            "quizId": "formatted-io-quiz",
+            "title": unit.quiz.title,
+            "status": "NOT_PASSED",
+            "lastScore": null,
+            "bestScore": null,
+            "totalScore": unit.quiz.total_score,
+            "passingScore": unit.quiz.passing_score,
+        })
+    );
+
+    // 只读教程（LRN-012 的一侧）：小单元 IN_PROGRESS，路径带已读与最近锚点。
+    services
+        .tutorials
+        .update_progress(
+            &ctx,
+            TUTORIAL,
+            &TutorialProgressUpdate {
+                read_state: true,
+                anchor_id: Some("scanf-basic".to_string()),
+            },
+        )
+        .await
+        .expect("标记已读");
+    let path = services.learning.path(&ctx).await.expect("learning path");
+    let input = lesson(&path, LESSON);
+    assert_eq!(input.status, LessonStatus::InProgress);
+    assert!(input.tutorial.read);
+    assert_eq!(input.tutorial.last_anchor.as_deref(), Some("scanf-basic"));
+    assert!(!input.problems[0].completed);
+
+    // SUBMIT + AC（JDG-009）：练习完成 → 小单元 COMPLETED；推荐仍留在本大单元内。
+    judge_to_completion(&services, &ctx, CORRECT_C, JudgeMode::Submit, 1, 0).await;
+    let path = services.learning.path(&ctx).await.expect("learning path");
+    let input = lesson(&path, LESSON);
+    assert_eq!(input.status, LessonStatus::Completed);
+    assert!(input.problems[0].completed);
+    assert!(!input.problems[0].content_updated);
+    let unit = path
+        .units
+        .iter()
+        .find(|u| u.unit_id == "formatted-io")
+        .unwrap();
+    assert_eq!(unit.status, application::UnitStatus::InProgress);
+    assert!(matches!(
+        path.recommended_item,
+        Some(RecommendedItem::Lesson { .. } | RecommendedItem::ComprehensiveProblem { .. })
+    ));
+}
+
+#[tokio::test]
+async fn tutorial_detail_has_headings_markdown_and_lesson_problems() {
+    let temp = tempfile::tempdir().expect("临时目录");
+    let services = boot(temp.path()).await;
+    let ctx = create_user(&services).await;
+
+    let record = services.content.tutorial(TUTORIAL).unwrap();
+    let detail = services
+        .tutorials
+        .get(&ctx, TUTORIAL)
+        .await
+        .expect("tutorial");
+    assert_eq!(detail.title, record.meta.title);
+    assert_eq!(detail.lesson_id, LESSON);
+    assert_eq!(detail.unit_id, "formatted-io");
+    assert_eq!(detail.reading_minutes, 7);
+    assert!(!detail.read);
+    assert_eq!(detail.last_anchor, None);
+    assert_eq!(
+        detail.markdown,
+        services.content.tutorial_markdown(TUTORIAL).unwrap()
+    );
+    assert_eq!(
+        detail
+            .headings
+            .iter()
+            .map(|h| h.anchor.as_str())
+            .collect::<Vec<_>>(),
+        record.anchors
+    );
+    assert_eq!(detail.problems.len(), 1);
+    assert_eq!(detail.problems[0].problem_id, PROBLEM);
+    assert_eq!(detail.content_version, "2026.12.1");
+    // 目录 DTO 不带行号，`{#id}` 已从标题文字剥离；教程页不下发解答与隐藏用例。
+    let json = serde_json::to_value(&detail).expect("序列化");
+    assert!(json["headings"][0].get("line").is_none());
+    assert!(!json["headings"][0]["text"].as_str().unwrap().contains("{#"));
+    assert!(json.get("solution").is_none() && json.get("hiddenCases").is_none());
+    assert!(json.get("lastAnchor").unwrap().is_null());
+}
+
+#[tokio::test]
+async fn tutorial_progress_round_trip_rejects_unknown_anchor_and_missing_tutorial() {
+    let temp = tempfile::tempdir().expect("临时目录");
+    let services = boot(temp.path()).await;
+    let ctx = create_user(&services).await;
+
+    // 只存位置不标已读；回读的是合并后的整行。
+    let saved = services
+        .tutorials
+        .update_progress(
+            &ctx,
+            TUTORIAL,
+            &TutorialProgressUpdate {
+                read_state: false,
+                anchor_id: Some("types".to_string()),
+            },
+        )
+        .await
+        .expect("保存阅读位置");
+    assert_eq!(
+        saved,
+        TutorialProgressResult {
+            tutorial_id: TUTORIAL.to_string(),
+            read: false,
+            last_anchor: Some("types".to_string()),
+        }
+    );
+    // 标记已读但不带锚点：已读升级、位置不动。
+    let saved = services
+        .tutorials
+        .update_progress(
+            &ctx,
+            TUTORIAL,
+            &TutorialProgressUpdate {
+                read_state: true,
+                anchor_id: None,
+            },
+        )
+        .await
+        .expect("标记已读");
+    assert!(saved.read);
+    assert_eq!(saved.last_anchor.as_deref(), Some("types"));
+    let detail = services
+        .tutorials
+        .get(&ctx, TUTORIAL)
+        .await
+        .expect("tutorial");
+    assert!(detail.read);
+    assert_eq!(detail.last_anchor.as_deref(), Some("types"));
+
+    // 未知锚点：内容与请求对不上 → CONTENT_CORRUPT，且不写入。
+    let err = services
+        .tutorials
+        .update_progress(
+            &ctx,
+            TUTORIAL,
+            &TutorialProgressUpdate {
+                read_state: false,
+                anchor_id: Some("no-such-heading".to_string()),
+            },
+        )
+        .await
+        .expect_err("未知锚点");
+    assert_eq!(err.code, OperationErrorCode::ContentCorrupt);
+    assert_eq!(err.detail["reason"], "unknown-anchor");
+    assert_eq!(err.detail["anchorId"], "no-such-heading");
+    let detail = services
+        .tutorials
+        .get(&ctx, TUTORIAL)
+        .await
+        .expect("tutorial");
+    assert_eq!(detail.last_anchor.as_deref(), Some("types"));
+
+    // 不存在的教程是调用方的 bug：CONTENT_NOT_FOUND{field}，不借错误码。
+    for err in [
+        services
+            .tutorials
+            .get(&ctx, "no-such-tutorial")
+            .await
+            .expect_err("不存在"),
+        services
+            .tutorials
+            .update_progress(&ctx, "no-such-tutorial", &TutorialProgressUpdate::default())
+            .await
+            .expect_err("不存在"),
+    ] {
+        assert_eq!(err.code, OperationErrorCode::ContentNotFound);
+        assert_eq!(err.detail["field"], "tutorialId");
+    }
+}
+
+#[tokio::test]
+async fn learning_progress_and_settings_are_per_user_and_reject_stale_sessions() {
+    let temp = tempfile::tempdir().expect("临时目录");
+    let services = boot(temp.path()).await;
+    let alice = create_user(&services).await;
+    let bob_row = services.users.create("第二用户").await.expect("建档");
+    let bob = UserContext {
+        user_id: bob_row.user_id,
+        session_id: services.session_id.clone(),
+    };
+
+    services
+        .tutorials
+        .update_progress(
+            &alice,
+            TUTORIAL,
+            &TutorialProgressUpdate {
+                read_state: true,
+                anchor_id: None,
+            },
+        )
+        .await
+        .expect("标记已读");
+    services
+        .settings
+        .update(
+            &alice,
+            &SettingsPatch {
+                font_size: Some(20),
+            },
+        )
+        .await
+        .expect("设置字号");
+
+    // 按用户隔离（DAT-001/008）。
+    let path = services.learning.path(&bob).await.expect("bob 的路径");
+    assert!(!lesson(&path, LESSON).tutorial.read);
+    assert!(!services.tutorials.get(&bob, TUTORIAL).await.unwrap().read);
+    assert_eq!(
+        services.settings.get(&bob).await.unwrap(),
+        UserSettings {
+            font_size: FONT_SIZE_DEFAULT
+        }
+    );
+
+    // 旧 session 的请求一律 SESSION_EXPIRED（架构 §7.3）。
+    let stale = UserContext {
+        user_id: alice.user_id.clone(),
+        session_id: "previous-process".to_string(),
+    };
+    let err = services
+        .learning
+        .path(&stale)
+        .await
+        .expect_err("旧 session");
+    assert_eq!(err.code, OperationErrorCode::SessionExpired);
+    let err = services
+        .tutorials
+        .update_progress(&stale, TUTORIAL, &TutorialProgressUpdate::default())
+        .await
+        .expect_err("旧 session");
+    assert_eq!(err.code, OperationErrorCode::SessionExpired);
+    let err = services
+        .settings
+        .update(
+            &stale,
+            &SettingsPatch {
+                font_size: Some(16),
+            },
+        )
+        .await
+        .expect_err("旧 session");
+    assert_eq!(err.code, OperationErrorCode::SessionExpired);
+
+    // 重开（新 session）：进度与设置都还在。
+    drop(services);
+    let services = boot(temp.path()).await;
+    let alice_again = UserContext {
+        user_id: alice.user_id,
+        session_id: services.session_id.clone(),
+    };
+    let path = services
+        .learning
+        .path(&alice_again)
+        .await
+        .expect("重开后的路径");
+    assert!(lesson(&path, LESSON).tutorial.read);
+    assert_eq!(
+        services.settings.get(&alice_again).await.unwrap(),
+        UserSettings { font_size: 20 }
+    );
+}
+
+#[tokio::test]
+async fn settings_round_trip_validate_range_and_ignore_untouched_keys() {
+    let temp = tempfile::tempdir().expect("临时目录");
+    let services = boot(temp.path()).await;
+    let ctx = create_user(&services).await;
+
+    assert_eq!(
+        services.settings.get(&ctx).await.unwrap(),
+        UserSettings {
+            font_size: FONT_SIZE_DEFAULT
+        }
+    );
+    // 空 patch：不改。
+    let untouched = services
+        .settings
+        .update(&ctx, &SettingsPatch::default())
+        .await
+        .unwrap();
+    assert_eq!(untouched.font_size, FONT_SIZE_DEFAULT);
+
+    let out = services
+        .settings
+        .update(
+            &ctx,
+            &SettingsPatch {
+                font_size: Some(FONT_SIZE_MAX),
+            },
+        )
+        .await
+        .unwrap();
+    assert_eq!(out.font_size, FONT_SIZE_MAX);
+    assert_eq!(serde_json::to_value(out).unwrap(), json!({"fontSize": 28}));
+
+    // 越界（EDT-003 的 12–28）：INTERNAL_ERROR 带 reason，且不写入。
+    for bad in [FONT_SIZE_MIN - 1, FONT_SIZE_MAX + 1] {
+        let err = services
+            .settings
+            .update(
+                &ctx,
+                &SettingsPatch {
+                    font_size: Some(bad),
+                },
+            )
+            .await
+            .expect_err("越界字号");
+        assert_eq!(err.code, OperationErrorCode::InternalError);
+        assert_eq!(err.detail["reason"], "invalid-font-size");
+        assert_eq!(err.detail["value"], bad);
+        assert_eq!(
+            services.settings.get(&ctx).await.unwrap().font_size,
+            FONT_SIZE_MAX
+        );
+    }
+}
+
+#[tokio::test]
+async fn tutorial_progress_write_is_rejected_after_shutdown_begins() {
+    let temp = tempfile::tempdir().expect("临时目录");
+    let services = boot(temp.path()).await;
+    let ctx = create_user(&services).await;
+    begin_shutdown(&services).await;
+
+    let err = services
+        .tutorials
+        .update_progress(&ctx, TUTORIAL, &TutorialProgressUpdate::default())
+        .await
+        .expect_err("关闭中不得写进度");
+    assert_eq!(err.detail["reason"], "shutting-down");
+    // 只读查询不受闸门影响：关闭握手期间前端仍可渲染。
+    services
+        .tutorials
+        .get(&ctx, TUTORIAL)
+        .await
+        .expect("读不受闸门限制");
+    services.learning.path(&ctx).await.expect("读不受闸门限制");
 }

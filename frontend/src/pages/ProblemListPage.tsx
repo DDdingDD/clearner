@@ -1,12 +1,12 @@
 /**
  * 练习列表（PRB-001/002）：按学习路径顺序（后端已排好）分组展示，筛选透传给 `list_problems`。
- * 分组只用 `unitId` / `lessonId` 做标签：大单元与小单元的标题在阶段 1b 的学习路径接口里给出。
+ * 这是带筛选的扁平列表，分组只用 `unitId` / `lessonId` 做标签；带标题与进度的树形视图是学习路径页。
  */
 
 import { Empty, Select } from "antd";
 import { useEffect, useMemo } from "react";
-import { Link } from "react-router";
 
+import { ProblemLink } from "../components/problem/ProblemLink";
 import type {
   CompletionFilter,
   Difficulty,
@@ -14,7 +14,6 @@ import type {
   UserContext,
 } from "../gateways/types";
 import { groupProblems } from "../lib/problemGroups";
-import { ROUTES } from "../lib/router";
 import { useBootStore } from "../stores/bootStore";
 import { useProblemStore } from "../stores/problemStore";
 
@@ -88,23 +87,14 @@ export function ProblemListPage() {
           <ul className="problem-items">
             {group.items.map((item) => (
               <li key={item.problemId} className="problem-item">
-                <Link
-                  to={ROUTES.problem(item.problemId)}
-                  data-problem-id={item.problemId}
-                  data-completed={item.completed ? "true" : "false"}
-                  className="problem-link"
-                >
-                  <span className="problem-title">{item.title}</span>
-                  <span className="muted problem-meta">
-                    {TYPE_LABEL[item.problemType]} · {DIFFICULTY_LABEL[item.difficulty]}
-                  </span>
-                </Link>
-                <span className="problem-tags">
-                  {item.completed ? <span className="tag tag-ok">已完成</span> : <span className="tag">未完成</span>}
-                  {item.contentUpdated ? (
-                    <span className="tag tag-warn" title="完成时的内容版本与当前不同，建议重做一次">内容有更新</span>
-                  ) : null}
-                </span>
+                <ProblemLink
+                  problem={item}
+                  meta={
+                    <span className="muted problem-meta">
+                      {TYPE_LABEL[item.problemType]} · {DIFFICULTY_LABEL[item.difficulty]}
+                    </span>
+                  }
+                />
               </li>
             ))}
           </ul>

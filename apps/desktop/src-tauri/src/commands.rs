@@ -4,8 +4,9 @@
 
 use application::{
     BootContext, CancelOutcome, CodeRow, CodeSnapshot, CompletionFilter, CurrentJudge, JudgeResult,
-    ProblemDetail, ProblemFilter, ProblemListItem, ResetCodeResult, SaveCodeRequest, Solution,
-    StartJudgeResult, UserContext, UserSummary, boot_context,
+    LearningPath, ProblemDetail, ProblemFilter, ProblemListItem, ResetCodeResult, SaveCodeRequest,
+    SettingsPatch, Solution, StartJudgeResult, TutorialDetail, TutorialProgressResult,
+    TutorialProgressUpdate, UserContext, UserSettings, UserSummary, boot_context,
 };
 use content::{Difficulty, ProblemType};
 use judge_core::{OperationError, protocol::JudgeMode};
@@ -84,6 +85,69 @@ pub async fn get_solution(
         .problems
         .solution(&user_context, &problem_id)
         .await
+}
+
+/// 学习路径（LRN-001～014）：整棵路径树 + 推荐项，全部由后端派生，前端只展示。
+#[tauri::command]
+pub async fn get_learning_path(
+    state: State<'_, AppState>,
+    user_context: UserContext,
+) -> Result<LearningPath, OperationError> {
+    state.services.learning.path(&user_context).await
+}
+
+/// 教程正文与目录（LRN-002/003）；已读状态与最近锚点一并返回。
+#[tauri::command]
+pub async fn get_tutorial(
+    state: State<'_, AppState>,
+    user_context: UserContext,
+    tutorial_id: String,
+) -> Result<TutorialDetail, OperationError> {
+    state
+        .services
+        .tutorials
+        .get(&user_context, &tutorial_id)
+        .await
+}
+
+/// 阅读进度写入（LRN-004/010/011）：`readState=false` 且只带 `anchorId` 即「保存位置」；
+/// `anchorId` 为 `null` 表示不改变已有位置。锚点不属于该教程 → `CONTENT_CORRUPT`，不写入。
+#[tauri::command]
+pub async fn update_tutorial_progress(
+    state: State<'_, AppState>,
+    user_context: UserContext,
+    tutorial_id: String,
+    read_state: bool,
+    anchor_id: Option<String>,
+) -> Result<TutorialProgressResult, OperationError> {
+    let update = TutorialProgressUpdate {
+        read_state,
+        anchor_id,
+    };
+    state
+        .services
+        .tutorials
+        .update_progress(&user_context, &tutorial_id, &update)
+        .await
+}
+
+#[tauri::command]
+pub async fn get_settings(
+    state: State<'_, AppState>,
+    user_context: UserContext,
+) -> Result<UserSettings, OperationError> {
+    state.services.settings.get(&user_context).await
+}
+
+/// 只接收白名单键（1(b) 只有 `fontSize`，范围 12–28 由后端校验）；`null` 等于不改。
+#[tauri::command]
+pub async fn set_settings(
+    state: State<'_, AppState>,
+    user_context: UserContext,
+    font_size: Option<u32>,
+) -> Result<UserSettings, OperationError> {
+    let patch = SettingsPatch { font_size };
+    state.services.settings.update(&user_context, &patch).await
 }
 
 #[tauri::command]

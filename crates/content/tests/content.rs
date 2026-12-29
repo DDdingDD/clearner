@@ -4,7 +4,7 @@
 //! 「非法内容包」不单独入库：每个用例把 `tests/fixtures/content/valid-minimal` 复制到临时目录后
 //! 只改一处，期望因此与变形方式放在一起，不会出现夹具与断言各说各话。
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::path::{Path, PathBuf};
 
@@ -399,6 +399,79 @@ fn several_kinds_are_reported_at_once() {
     for kind in [IssueKind::Id, IssueKind::Link, IssueKind::Encoding] {
         assert!(found.contains(&kind), "缺少 {kind:?}，实际 {found:?}");
     }
+}
+
+// ---------------------------------------------------------------- 双解析器夹具（markdown-headings/）
+//
+// 前端 `remarkExplicitAnchors` 与 Rust `parse_headings` 是两套独立实现，靠
+// `tests/fixtures/markdown-headings/` 保持同一锚点集合：Rust 这边读 `expected.json` 与
+// 24 篇真实教程的快照 `repo-anchors.json`；vitest 读同一份文件比对 remark 的输出。
+// 内容改动让快照过期时，用 `CLEARNER_UPDATE_SNAPSHOTS=1` 重跑本文件重新生成，
+// 然后不带环境变量再跑一次确认。
+
+fn headings_fixture_dir() -> PathBuf {
+    repo_root()
+        .join("tests")
+        .join("fixtures")
+        .join("markdown-headings")
+}
+
+fn headings_tuple(heading: content::Heading) -> (u8, String, Option<String>) {
+    (heading.level, heading.text, heading.anchor)
+}
+
+/// `expected.json` 的条目：`text` 是去掉 `{#id}` 的原始 Markdown 文字（不解析行内标记）。
+#[derive(serde::Deserialize)]
+struct ExpectedHeading {
+    level: u8,
+    text: String,
+    anchor: Option<String>,
+}
+
+#[test]
+fn parse_headings_matches_the_shared_fixture() {
+    let dir = headings_fixture_dir();
+    let markdown = fs::read_to_string(dir.join("anchors.md")).expect("读取 anchors.md");
+    let expected: Vec<(u8, String, Option<String>)> =
+        serde_json::from_slice::<Vec<ExpectedHeading>>(
+            &fs::read(dir.join("expected.json")).expect("读取 expected.json"),
+        )
+        .expect("解析 expected.json（[{level, text, anchor}]）")
+        .into_iter()
+        .map(|h| (h.level, h.text, h.anchor))
+        .collect();
+    let actual: Vec<_> = content::parse_headings(&markdown)
+        .into_iter()
+        .map(headings_tuple)
+        .collect();
+    assert_eq!(
+        actual, expected,
+        "anchors.md 的解析结果与 expected.json 不一致"
+    );
+}
+
+#[test]
+fn repository_tutorial_anchors_match_the_snapshot() {
+    let pack = ContentPack::load(&repo_content_dir()).expect("仓库内容包应能加载");
+    let mut actual: BTreeMap<String, Vec<String>> = BTreeMap::new();
+    for tutorial in pack.tutorials() {
+        actual.insert(tutorial.meta.tutorial_id.clone(), tutorial.anchors.clone());
+    }
+    let snapshot = headings_fixture_dir().join("repo-anchors.json");
+    if std::env::var_os("CLEARNER_UPDATE_SNAPSHOTS").is_some() {
+        write_json(
+            &snapshot,
+            &serde_json::to_value(&actual).expect("序列化快照"),
+        );
+    }
+    let expected: BTreeMap<String, Vec<String>> =
+        serde_json::from_slice(&fs::read(&snapshot).expect("读取 repo-anchors.json"))
+            .expect("解析 repo-anchors.json；内容改动后用 CLEARNER_UPDATE_SNAPSHOTS=1 重新生成");
+    assert_eq!(
+        actual, expected,
+        "教程锚点与快照不一致；内容改动后用 CLEARNER_UPDATE_SNAPSHOTS=1 重新生成"
+    );
+    assert_eq!(actual.len(), 24, "首版 24 篇教程都在快照里");
 }
 
 // ---------------------------------------------------------------- NotFound

@@ -1,0 +1,16 @@
+[
+  { "level": 2, "text": "二级标题", "anchor": "level-two" },
+  { "level": 3, "text": "三级标题", "anchor": "level-three" },
+  { "level": 2, "text": "两个空格缩进", "anchor": "indented" },
+  { "level": 2, "text": "行内 `code` 与 **粗体**", "anchor": "inline" },
+  { "level": 2, "text": "参见 [链接](https://example.com)", "anchor": "with-link" },
+  { "level": 2, "text": "大写 {#Bad_Id}", "anchor": null },
+  { "level": 2, "text": "非行尾 {#mid} 文字", "anchor": null },
+  { "level": 2, "text": "无锚点", "anchor": null },
+  { "level": 2, "text": "标题", "anchor": "attached" },
+  { "level": 2, "text": "标签页隔开", "anchor": "tab-separated" },
+  { "level": 2, "text": "行尾空格", "anchor": "trailing-space" },
+  { "level": 2, "text": "标题 {#first}", "anchor": "second" },
+  { "level": 2, "text": "", "anchor": null },
+  { "level": 2, "text": "最后一个", "anchor": "last" }
+]
