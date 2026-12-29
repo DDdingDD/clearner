@@ -1,7 +1,7 @@
 /**
  * CodeMirror 6 编辑器（EDT-001~004）。
  *
- * - 不用 `basicSetup`：手工组合扩展，便于按 TBD-21 的实测结论单独关掉 `closeBrackets`；
+ * - 不用 `basicSetup`：手工组合扩展，便于在组合态出现问题时单独关掉 `closeBrackets`（TBD-21 人工验证通过，当前保持开启）；
  * - IME：`contentDOM` 上的 compositionstart/end 转报给父组件，组合态中文本只更新不调度保存（§7.3 第 11 条）；
  * - `Ctrl+S` 与失焦请求立即保存；`Ctrl+=` / `Ctrl+-` 调整字号（仅内存，EDT-003 的持久化留阶段 1）。
  */
@@ -56,7 +56,7 @@ interface CodeEditorProps {
   ref?: Ref<CodeEditorHandle>;
 }
 
-/** TBD-21 人工验证若发现组合态丢字，改为 false（`closeBrackets` 会在组合期间插入括号）。 */
+/** 2026-12-29 人工验证（WebView2 + 微软拼音连续 200 字）无丢字，保持 true；若其它输入法 / 运行时版本出现组合态丢字，改为 false（`closeBrackets` 会在组合期间插入括号）。 */
 const IME_SAFE_CLOSE_BRACKETS = true;
 const FONT_MIN = 12;
 const FONT_MAX = 28;

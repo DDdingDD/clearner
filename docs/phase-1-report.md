@@ -1,6 +1,6 @@
 # 阶段 1 六题学习与测验垂直切片 — 实施报告
 
-> 状态：**1(a) 已完成**（2026-12-28，基线提交 `188df20`，分支 `fix/phase0-judge-review`；本次内容审核修正未提交）。1(b) 学习路径 + 教程阅读 + 设置、1(c) 测验 + 用户切换 + Playwright E2E 尚未开始；未完成的章节标「待 1b / 待 1c」，本报告随子阶段递增。结构沿用 `phase-0b-report.md`。
+> 状态：**1(a) 已完成**（2026-12-28，基线提交 `188df20`，分支 `fix/phase0-judge-review`；内容审核修正与首版内容扩充已提交 `bee4fe6`，分支 `feat/initial-content-pack`）。1(b) 学习路径 + 教程阅读 + 设置、1(c) 测验 + 用户切换 + Playwright E2E 尚未开始；未完成的章节标「待 1b / 待 1c」，本报告随子阶段递增。结构沿用 `phase-0b-report.md`。
 
 ## 1. 范围与产出
 
@@ -76,11 +76,11 @@
 
 | TBD | 状态 | 说明 |
 |---|---|---|
-| TBD-05 产品名 / 视觉 / 排版 | **待用户确认** | 产品名仍 Clearner；视觉 = antd 6 默认主题 + 手写卡片（`--bg / --panel / --border / --accent` 等少量 token）；题面排版：`## 公开样例` + 成对围栏、`### 样例 N`。请在审核内容时一并给意见 |
-| TBD-06a 内容负责人 / 审核 | **待用户终审（Claude 已复核修正）** | 2026-12-28 Claude 复核目录、元数据、3 教程、6 题和 1 测验，修正教程失效引用 / 术语 / 知识衔接、两组标题、`hello-again` 空格说明、`mini-calculator` 非除零分支覆盖及 q2 解析；content 15/15、content-lint 21/21、coverage ①–⑨ PASS（6/6/12）。`hello-again` 的 5 条相同隐藏用例是无输入题在现有数量规则下的必要冗余，`bmi-report` 的未舍入分类与两位小数输出说明可保留；最终内容验收仍待用户 |
+| TBD-05 产品名 / 视觉 / 排版 | **已关闭（用户确认 2026-12-29）** | 产品名定为 Clearner C 语言学习助手（SRS / 架构封面去掉「暂定名」）；视觉 = antd 6 默认主题 + 手写卡片（`--bg / --panel / --border / --accent` 等少量 token）；题面排版：`## 公开样例` + 成对围栏、`### 样例 N`。用户在工作区人工确认通过 |
+| TBD-06a 内容负责人 / 审核 | **已关闭（用户终审通过 2026-12-29）** | 分工：Claude 起草并复核、用户本人终审；排期随 1(a) 六题切片与首版内容扩充完成。2026-12-28 Claude 复核目录、元数据、3 教程、6 题和 1 测验，修正教程失效引用 / 术语 / 知识衔接、两组标题、`hello-again` 空格说明、`mini-calculator` 非除零分支覆盖及 q2 解析；content 15/15、content-lint 21/21、coverage ①–⑨ PASS（6/6/12）。`hello-again` 的 5 条相同隐藏用例是无输入题在现有数量规则下的必要冗余，`bmi-report` 的未舍入分类与两位小数输出说明可保留；2026-12-29 用户人工终审首版 12 大单元内容通过 |
 | TBD-20 首屏体积与冷启动 | **部分关闭（1a 数据）** | 见 §5.1：首屏 = 入口 613 kB / 200 kB gzip + 列表分包 92 kB / 31 kB；工作区分包 686 kB / 219 kB（CodeMirror + Markdown 只在这里）。首屏比 0(b) 单包 747 kB / 241 kB 小；1b 加学习路径、1c 加测验后再复测 |
-| TBD-21 IME 200 字 | 仍开放（人工） | 建议在审核内容时顺手做 |
-| TBD-03 / TBD-05 等 0(b) 人工项 | 仍开放 | 见 `phase-0b-report.md` §8 |
+| TBD-21 IME 200 字 | **已关闭（人工 2026-12-29）** | 用户在工作区用微软拼音连续输入 200 字中文无丢字 / 错位，`closeBrackets` 保持开启（`IME_SAFE_CLOSE_BRACKETS = true`），快捷键与滚动正常；详见 `phase-0b-report.md` §4 |
+| 0(b) 遗留人工项（不含已关闭的 TBD-21） | 仍开放 | 见 `phase-0b-report.md` §8 |
 
 ## 5. 实测数据
 
@@ -182,24 +182,24 @@ tauri-driver 2.2.0 + msedgedriver 159 + `webdriver` 9.32.0；数据目录 `targe
 
 | 项 | 说明 | 何时 |
 |---|---|---|
-| 内容最终验收（TBD-06a） | Claude 已复核并修正 6 题 / 3 教程 / 1 测验，三项内容验证通过；待用户最终确认教程难度梯度、`hello-again` 隐藏用例冗余和 `bmi-report` 输出格式说明 | 本机人工 |
-| TBD-05 视觉确认 | antd 默认主题 + 手写卡片；题面「公开样例」排版 | 本机人工 |
 | 人工走一遍 1a 流程 | 建档 → 列表筛选 → 进题 → 提示逐级 → 查看解答（二次确认）→ 重置（二次确认）→ 旧页面再保存提示重载 | 本机人工 |
-| 0(b) 遗留人工项 | IME 200 字（TBD-21）、保存失败中止关闭、8 s 超时、kill 瞬间、冷启动 ×5、超限路径 | 本机人工 |
+| 0(b) 遗留人工项 | 保存失败中止关闭、8 s 超时、kill 瞬间、冷启动 ×5、超限路径 | 本机人工 |
 | `get_judge_result` 前端接线 | 网关与 store 已有；「历史摘要」展示待 1c 成绩历史页一起做 | 1c |
 | 安装包下的 `content/` 布局 | 与 TBD-08 一起关 | 阶段 2 |
+
+TBD-05（视觉 / 排版）、TBD-06a（内容终审）、TBD-21（IME 200 字）三项人工项已于 2026-12-29 由用户确认通过，记录见 §4。
 
 ## 9. 下一步
 
 1b：迁移 0003（`tutorial_progress` + `user_settings`）、`learning.rs` 派生纯函数、`tutorials.rs`、`settings.rs`、`lib/readingProgress.ts` + remark 锚点插件（双解析器测试）、学习路径页 / 教程页 / 设置页、`learning-path-ready` 打点、冒烟加「进教程 → 标记已读 → 返回路径」。1c：`quiz-core`、迁移 0004、`session`/`switch`、测验页与成绩历史、Playwright + MockGateway、CI 增量；完成后补齐本报告 §1–§9 的对应条目并更新 `CLAUDE.md`。
 
-## 10. 首版内容扩充复验（2026-12-28，工作树未提交）
+## 10. 首版内容扩充复验（2026-12-28，已提交 `bee4fe6`）
 
 §1–§9 保留 1(a) 六题切片当时的实现与实测。本次只扩充内容、同步相关断言和文档，没有改判题核心、Schema、数据库迁移或桌面 UI。
 
-- 内容版本升级为 `2026.12.1`，达到 **12 大单元 / 24 小单元 / 24 教程 / 36 编程练习（24 LESSON + 12 UNIT_COMPREHENSIVE）/ 12 测验**。最终顺序和边界设计见 `docs/content-outline.md`；learn-c.org 仅作主题与练习形式参考，原创边界及 Apache-2.0 核查见 `docs/content-sources.md`。SRS TBD-06b 已确定，TBD-06a 用户终审仍开放。
+- 内容版本升级为 `2026.12.1`，达到 **12 大单元 / 24 小单元 / 24 教程 / 36 编程练习（24 LESSON + 12 UNIT_COMPREHENSIVE）/ 12 测验**。最终顺序和边界设计见 `docs/content-outline.md`；learn-c.org 仅作主题与练习形式参考，原创边界及 Apache-2.0 核查见 `docs/content-sources.md`。SRS TBD-06b 已确定；TBD-06a 用户终审已于 2026-12-29 通过（§4）。
 - 六个旧 problemId 全部保留；`mini-calculator` 改为 `switch-branch` 的 LESSON，`bmi-report` 移至分支单元综合题，`arithmetic-expression` 移至运算符单元综合题。新增 `content_reorganization_preserves_old_code_and_completion`：用存储层公开接口构造 `2026.12` 的六题代码和 `mini-calculator` 旧 AC，重启后代码逐字保留、完成事实不撤销，只有该项显示 `contentUpdated=true`。
-- 独立复核第 10–12 单元后，补齐 `debug-loop-and-array` 隐藏用例的 `n=1` / `n=2`，并修正两道结构体题对模板分工的描述。自动检查与 Claude 复核不代替用户内容终审。
+- 独立复核第 10–12 单元后，补齐 `debug-loop-and-array` 隐藏用例的 `n=1` / `n=2`，并修正两道结构体题对模板分工的描述。自动检查与 Claude 复核不代替用户内容终审（用户已于 2026-12-29 终审通过）。
 
 | 验证 | 结果 |
 |---|---|
@@ -212,4 +212,4 @@ tauri-driver 2.2.0 + msedgedriver 159 + `webdriver` 9.32.0；数据目录 `targe
 | 前端 typecheck / Vitest / build | 类型检查通过、25/25 通过、Vite 构建通过 |
 | dev exe + Vite 桌面冒烟 | **36/36 通过**；列表恰好 36 题、首项 `hello-clearner`，`sum-two-numbers` 自动保存、WA→AC、2 公开 + 7 隐藏、完成状态、关闭握手、重启恢复和单实例均通过；数据目录 `target/smoke-data` |
 
-本次桌面冒烟只跑 dev 形态，没有重复旧记录的 release exe 冒烟；未提交 commit。
+本次桌面冒烟只跑 dev 形态，没有重复旧记录的 release exe 冒烟；已随 `bee4fe6` 提交到 `feat/initial-content-pack`。

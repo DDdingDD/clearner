@@ -42,7 +42,7 @@ cargo build --release --locked --features tauri/custom-protocol -p clearner-desk
 | 验证点 | 结果 | 证据 |
 |---|---|---|
 | 本地 IPC 一次往返、CodeMirror 挂载与编辑 | 通过（自动） | 冒烟：`get_boot_context` → 建档 → `.cm-content` 挂载 1.27–1.55 s；键入、粘贴、`Ctrl+End` 都生效；运行/提交经 IPC 往返并收到事件 |
-| CodeMirror 在 WebView2 中的中文输入法组合输入（200 字）、括号补全、撤销重做、滚动 | **部分**：括号补全 / 历史 / 查找 / 折叠已开启；组合态守卫有单测；**连续 200 字 IME 输入是人工项**（TBD-21 未关闭） | `CodeEditor.tsx` 手工组合扩展；`autosave.test.ts` 组合态不入队、`compositionend` 重新计时。WebDriver 不能驱动 IME 组合输入，冒烟里用剪贴板粘贴绕开了 `closeBrackets` |
+| CodeMirror 在 WebView2 中的中文输入法组合输入（200 字）、括号补全、撤销重做、滚动 | **通过**：括号补全 / 历史 / 查找 / 折叠已开启；组合态守卫有单测；连续 200 字 IME 输入由用户人工验证通过（2026-12-29，微软拼音，TBD-21 已关闭，见 §4） | `CodeEditor.tsx` 手工组合扩展；`autosave.test.ts` 组合态不入队、`compositionend` 重新计时。WebDriver 不能驱动 IME 组合输入，冒烟里用剪贴板粘贴绕开了 `closeBrackets` |
 | 单实例插件注册后第二个实例的行为 | 通过（自动） | 运行中再启动一份 exe：**42–65 ms 退出，退出码 0**，日志不新增「Clearner 启动」（第二实例在插件初始化阶段退出，不进 `setup`、不打开数据库）；主实例仍在运行。「聚焦主窗口」为人工目视项 |
 | 关闭事件与自动保存队列的协作 | 通过（自动） | `WM_CLOSE` → `close-requested` → 前端 `flushAll` → `confirm_close` → `clean=true` 退出；**关闭前最后一次键入已落盘**；请求关闭到前端确认 2.5–17.5 ms；重开后再关闭同样干净（§5.4） |
 | WebView2 三种分发方案的权限/离线/体积矩阵 | **未做**（用户决定只做 dev 构建） | TBD-08 保持开放，约束推导（NFR-PKG-009 → Fixed Version）不变；本机已有 WebView2 159.0.4402.78，dev 态依赖系统运行时 |
@@ -54,7 +54,7 @@ cargo build --release --locked --features tauri/custom-protocol -p clearner-desk
 |---|---|---|
 | 冷启动 ≤ 3 s（实测） | 通过（热态） | §5.1；开机后首次冷启动为人工项 |
 | 单实例生效 | 通过 | 上表 |
-| 编辑器可编辑中文（IME 正常） | 人工项 | 挂载/编辑/粘贴自动通过；IME 200 字待人工（TBD-21） |
+| 编辑器可编辑中文（IME 正常） | 通过（人工） | 挂载/编辑/粘贴自动通过；IME 200 字人工通过（2026-12-29，微软拼音，TBD-21 已关闭） |
 | 自动保存 → 原子替换 → 重启后内容一致 | 通过 | 冒烟：停手约 800 ms 后 `main.c` 含键入内容；重开同一数据目录直接进工作区，编辑器内容 = 关闭前内容（`scanf` 正确程序 + `// before-close`）；`storage` 测试覆盖 tmp → rename → 事务、无残留 `*.tmp`、三条恢复规则 |
 | `tauri-driver` 冒烟跑通 | 通过 | §5.5 |
 
@@ -74,17 +74,17 @@ cargo build --release --locked --features tauri/custom-protocol -p clearner-desk
 | 启动度量 | Rust 侧 `main` 入口 `Instant` → 「Clearner 启动」（到 `setup`）→ 「setup 完成」（含迁移与清扫）→ 「boot_context 已返回」；前端 `performance.mark` → `report_startup` 命令回传 `boot-context` 与 `workspace-ready`（相对页面 `timeOrigin`） | NFR-PERF-002 |
 | 判题链路 | `start_judge`：`check_session` → 单任务临界区 → `Idle→Active` → 临界区内校验版本并用请求 `source` 保存推进 revision → 用**请求字节**构造 `JudgeRequest`（`memory_limit_bytes = 256 MiB` 由桌面层注入）→ `tauri::async_runtime::spawn`；`lastReport` 仅存内存，不落 `submission_summaries`（阶段 1） | §8.2、JDG-016、SAV-004、ADR-017 |
 | 工具链 | `application::toolchain` 从 `judge-cli` 移植 `base_env / plain_path / looks_like_toolchain / build_service`；定位顺序显式 → `CLEARNER_TOOLCHAIN_DIR` → 从 `current_exe()` 向上找 `.toolchain/ucrt64` → 从 cwd 向上；只认绝对路径；(a) 级自检（`bin/gcc.exe` 存在）在 `tokio::spawn` 里做，不阻塞首屏 | INS-003、ADR-017 |
-| CodeMirror | 不用 `basicSetup`，手工组合扩展便于按 TBD-21 结论单独关 `closeBrackets`（当前开，`IME_SAFE_CLOSE_BRACKETS = true`）；`EditorView.lineWrapping` 是静态属性；compositionstart/end 手工接到 `AutosaveController`；`Ctrl+S` 与失焦立即保存；字号 `Ctrl+=/-` 仅内存（EDT-003 持久化留阶段 1） | §7.3 第 11 条、EDT-001~004 |
+| CodeMirror | 不用 `basicSetup`，手工组合扩展便于按 TBD-21 结论单独关 `closeBrackets`（TBD-21 人工验证后保持开，`IME_SAFE_CLOSE_BRACKETS = true`）；`EditorView.lineWrapping` 是静态属性；compositionstart/end 手工接到 `AutosaveController`；`Ctrl+S` 与失焦立即保存；字号 `Ctrl+=/-` 仅内存（EDT-003 持久化留阶段 1） | §7.3 第 11 条、EDT-001~004 |
 | Vite 8 | `minify: "oxc"`（`esbuild` 需另装包）、`chunkSizeWarningLimit: 900`（桌面从本地磁盘加载，0(b) 不做代码分割）、`build.target = chrome105`、`envPrefix` 含 `TAURI_ENV_*`、`watch.ignored` 排除 `src-tauri` | 首屏体积单文件可接受 |
 | `beforeDevCommand.cwd` 基准 | **相对 `src-tauri`**（`../../../frontend`），实测 `tauri dev` 日志「Running BeforeDevCommand (`npm run dev`)」后 Vite 在 1420 就绪 | 风险 R5 |
 | 冒烟测试钩子 | `button[data-judge=RUN|SUBMIT]`、`.workspace-header .display-name`、`.save-state-*`、`.toolchain-*`、`#display-name`；`CLEARNER_SMOKE_EXE` 指定被测 exe，`CLEARNER_SMOKE_EMBEDDED=1` 跳过 vite | 稳定选择器，不依赖文案 |
 
 ## 4. TBD 逐项
 
-### TBD-21 CodeMirror 6 中文输入法 — 部分关闭
+### TBD-21 CodeMirror 6 中文输入法 — 已关闭（2026-12-29 人工）
 
 - 已验证（自动）：WebView2 159 上 CodeMirror 6.44.5 挂载、键入、`Ctrl+End`、全选粘贴、历史与查找快捷键；组合态期间 `onChange` 不入保存队列、`compositionend` 重新去抖（Vitest）。
-- **未验证（人工）**：连续中文输入 200 字无丢字/错位、滚动流畅性。WebDriver 无法驱动 IME 组合输入；若人工发现组合态丢字，`CodeEditor.tsx` 里 `IME_SAFE_CLOSE_BRACKETS = false` 即关掉括号补全（风险 R8 的第一档回退）。
+- **人工验证（2026-12-29，用户）**：WebView2 159 + 微软拼音连续输入 200 字中文无丢字 / 错位，快捷键与滚动正常；`closeBrackets` 保持开启（`IME_SAFE_CLOSE_BRACKETS = true`），风险 R8 的第一档回退不需要。WebDriver 无法驱动 IME 组合输入，此项不在自动化里；若后续输入法 / 运行时版本出现组合态丢字，`CodeEditor.tsx` 里 `IME_SAFE_CLOSE_BRACKETS = false` 即关掉括号补全。
 - 附带发现：冒烟里逐字键入含括号的 C 代码会被 `closeBrackets` 补全干扰（这是预期行为，不是缺陷），因此 AC 场景改用剪贴板整体替换。CodeMirror 6.44 没有 `dom.cmView`，无法从页面外脚本替换文档，只能走剪贴板或 `view.dispatch`。
 
 ### TBD-22 关闭事件与自动保存队列 — 已关闭
@@ -191,14 +191,13 @@ tauri-driver 2.2.0 + msedgedriver 159.0.4402.78（= 本机 WebView2 运行时）
 | `start_judge` 返回 `{ taskId, mode, code }` | 一致；`code.revision` 是推进后的版本，前端据此 `adopt` | — |
 | 计划的 `basicSetup` | 手工组合扩展 | 便于按 TBD-21 单独关 `closeBrackets` |
 | 关闭方案第 5 步「`cancel_close` 清 `shutting_down`」 | 关闸只在 `confirm_close` 里发生，`cancel_close` 无需清 | 同一时刻只有一个 attempt，`take_close` 保证幂等 |
-| 风险 R8 第一档「关 `closeBrackets`」 | 保持开启（`IME_SAFE_CLOSE_BRACKETS = true`） | 自冒烟未发现组合态问题；真正结论待人工 IME 测试 |
+| 风险 R8 第一档「关 `closeBrackets`」 | 保持开启（`IME_SAFE_CLOSE_BRACKETS = true`） | 自冒烟未发现组合态问题；2026-12-29 人工 IME 200 字验证通过 |
 | 日志只记启动分段 | 增加「判题任务已受理 / 判题阶段（debug）/ 判题完成（status、durationMs）」 | 人工项「日志含任务 ID / 阶段 / 耗时」需要 |
 
 ## 8. 遗留与人工项
 
 | 项 | 说明 | 何时 |
 |---|---|---|
-| IME 连续中文 200 字（TBD-21） | WebDriver 无法驱动 IME；若丢字则关 `closeBrackets` 或改 `compositionend` 触发 | 本机人工 |
 | 单实例聚焦主窗口 | 已验证第二实例 42–65 ms 退出且不写日志；「主窗口被拉到前台」需目视 | 本机人工 |
 | 保存失败中止关闭 | 把 `users\<id>\code` 设只读 → 关窗应被中止并显示「已取消关闭」 | 本机人工 |
 | 8 s 关闭超时 | 前端无响应（如 DevTools 断点）→ 非 clean 退出 → 下次启动提示「上次未正常退出」 | 本机人工 |
