@@ -21,7 +21,7 @@ pub fn environment_block(env: &[(String, String)]) -> Vec<u16> {
         }
         entries.push((key.clone(), value.clone()));
     }
-    entries.sort_by(|a, b| a.0.to_uppercase().cmp(&b.0.to_uppercase()));
+    entries.sort_by_key(|a| a.0.to_uppercase());
 
     let mut block = Vec::new();
     for (key, value) in &entries {
