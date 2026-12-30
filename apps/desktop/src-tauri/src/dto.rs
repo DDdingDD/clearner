@@ -3,7 +3,13 @@
 //!
 //! 全部 `camelCase`。前端 `gateways/types.ts` 是这些类型的手写镜像，改一处必改另一处。
 
+use std::collections::BTreeMap;
+
 use serde::{Deserialize, Serialize};
+
+/// 测验答案的线上形状（架构 §8.3）：`{ "<questionId>": ["<optionId>", …] }`；未答的题可以缺席或为空数组。
+/// 与 `quiz_core::Answers` / `application::SubmitQuizRequest.answers` 是同一类型，这里不另引 quiz-core。
+pub type QuizAnswers = BTreeMap<String, Vec<String>>;
 
 /// `close-requested` 事件载荷。
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]

@@ -3,13 +3,17 @@
 //! 这些测试固定的是 IPC 线上实际出现的 JSON 形状（camelCase、`type` 判别名、
 //! 隐藏用例不含 I/O），改 `protocol.rs` / `dto.rs` / application DTO 而不同步 TS 类型会在这里先失败。
 
+use std::collections::BTreeMap;
+
 use application::{
     BootContext, CodeRow, CodeSnapshot, CompletionFilter, HeadingDto, JudgeResult, LearningPath,
-    LessonNode, LessonStatus, ProblemDetail, ProblemFilter, ProblemListItem, QuizNode, QuizStatus,
-    RecommendedItem, ResetCodeResult, Solution, ToolchainState, ToolchainStatus, TutorialDetail,
-    TutorialProgressResult, TutorialRef, UnitNode, UnitStatus, UserSettings,
+    LessonNode, LessonStatus, ProblemDetail, ProblemFilter, ProblemListItem, QuizAttemptDetail,
+    QuizAttemptSummary, QuizDraft, QuizNode, QuizOptionView, QuizQuestionOutcome, QuizQuestionView,
+    QuizStatus, QuizView, RecommendedItem, ResetCodeResult, Solution, ThirdPartyNotices,
+    ToolchainState, ToolchainStatus, TutorialDetail, TutorialProgressResult, TutorialRef, UnitNode,
+    UnitStatus, UserSettings, UserSummary,
 };
-use clearner_desktop::dto::{CloseRequestedPayload, StartupMetrics};
+use clearner_desktop::dto::{CloseRequestedPayload, QuizAnswers, StartupMetrics};
 use content::{CaseSpec, Difficulty, ProblemType};
 use judge_core::protocol::{
     CaseResult, CaseStatus, JudgeEvent, JudgeMode, JudgeReport, JudgeStage, TaskStatus, TestCase,
@@ -352,8 +356,9 @@ fn problem_detail_carries_public_cases_but_no_hidden_cases_or_solution() {
         case_timeout_ms: 2000,
         memory_limit_mib: 256,
         content_version: "2026.12".to_string(),
-        completed: false,
+        completed: true,
         content_updated: false,
+        last_task_id: Some("judge-abc".to_string()),
     };
     let json = serde_json::to_value(&detail).expect("序列化");
     assert_eq!(
@@ -372,9 +377,20 @@ fn problem_detail_carries_public_cases_but_no_hidden_cases_or_solution() {
             "caseTimeoutMs": 2000,
             "memoryLimitMiB": 256,
             "contentVersion": "2026.12",
-            "completed": false,
+            "completed": true,
             "contentUpdated": false,
+            "lastTaskId": "judge-abc",
         })
+    );
+    // 从未判题的练习：`lastTaskId` 为 null，前端据此决定是否去取历史摘要（JDG-011）。
+    let fresh = ProblemDetail {
+        completed: false,
+        last_task_id: None,
+        ..detail.clone()
+    };
+    assert_eq!(
+        serde_json::to_value(&fresh).expect("序列化")["lastTaskId"],
+        Value::Null
     );
     // 隐藏用例、参考解答与解析只能经 get_solution 单独取（PRB-003、RST-008）。
     for key in ["hiddenCases", "solution", "explanation", "tests"] {
@@ -708,4 +724,212 @@ fn user_settings_are_camel_case() {
         serde_json::to_value(UserSettings { font_size: 15 }).expect("序列化"),
         json!({ "fontSize": 15 })
     );
+}
+
+// ------------------------------------------------------------ 阶段 1c：测验 / 成绩历史
+
+fn question_outcome() -> QuizQuestionOutcome {
+    QuizQuestionOutcome {
+        question_id: "q1".to_string(),
+        kind: content::QuestionKind::SingleChoice,
+        points: 10,
+        earned: 10,
+        selected: vec!["A".to_string()],
+        correct: vec!["A".to_string()],
+        explanation: "`printf` 的声明由 `<stdio.h>` 提供。".to_string(),
+    }
+}
+
+#[test]
+fn quiz_view_has_no_correct_or_explanation() {
+    let view = QuizView {
+        quiz_id: "intro-c-quiz".to_string(),
+        unit_id: "intro-c".to_string(),
+        title: "第一个 C 程序单元测验".to_string(),
+        instructions: "共 10 题，满分 100 分。".to_string(),
+        content_version: "2026.12".to_string(),
+        total_score: 100,
+        passing_score: 60,
+        questions: vec![QuizQuestionView {
+            question_id: "q1".to_string(),
+            kind: content::QuestionKind::MultipleChoice,
+            text: "下列哪些说法正确？".to_string(),
+            options: vec![
+                QuizOptionView {
+                    id: "A".to_string(),
+                    text: "`/* ... */` 会被忽略".to_string(),
+                },
+                QuizOptionView {
+                    id: "B".to_string(),
+                    text: "语句自上而下执行".to_string(),
+                },
+            ],
+            points: 10,
+        }],
+        draft: Some(QuizDraft {
+            answers: BTreeMap::from([("q1".to_string(), vec!["A".to_string()])]),
+            content_version: "2026.12".to_string(),
+        }),
+    };
+    let json = serde_json::to_value(&view).expect("序列化");
+    assert_eq!(json["quizId"], "intro-c-quiz");
+    assert_eq!(json["passingScore"], 60);
+    assert_eq!(json["draft"]["answers"]["q1"], json!(["A"]));
+    assert_eq!(json["draft"]["contentVersion"], "2026.12");
+    let question = &json["questions"][0];
+    assert_eq!(question["questionId"], "q1");
+    assert_eq!(question["kind"], "MULTIPLE_CHOICE");
+    assert_eq!(question["options"][0]["id"], "A");
+    assert_eq!(question["points"], 10);
+    // 提交前不得出现正确答案与解析（QUIZ-003）。
+    for key in ["correct", "explanation"] {
+        assert!(question.get(key).is_none(), "QuizView 不得包含 {key}");
+    }
+    assert!(!json.to_string().contains("`<stdio.h>` 提供"));
+
+    // 没有草稿（或草稿属于旧内容版本）：`draft` 是显式 null，不是省略。
+    let no_draft = QuizView {
+        draft: None,
+        ..view.clone()
+    };
+    assert_eq!(
+        serde_json::to_value(&no_draft).expect("序列化")["draft"],
+        Value::Null
+    );
+}
+
+#[test]
+fn quiz_attempt_detail_exposes_answers_and_explanations() {
+    let detail = QuizAttemptDetail {
+        attempt_id: "7f3c".to_string(),
+        quiz_id: "intro-c-quiz".to_string(),
+        content_version: "2026.12".to_string(),
+        score: 90,
+        total_score: 100,
+        passing_score: 60,
+        passed: true,
+        submitted_at: "2026-12-29T10:00:00Z".to_string(),
+        questions: vec![question_outcome()],
+    };
+    assert_eq!(
+        serde_json::to_value(&detail).expect("序列化"),
+        json!({
+            "attemptId": "7f3c",
+            "quizId": "intro-c-quiz",
+            "contentVersion": "2026.12",
+            "score": 90,
+            "totalScore": 100,
+            "passingScore": 60,
+            "passed": true,
+            "submittedAt": "2026-12-29T10:00:00Z",
+            "questions": [{
+                "questionId": "q1",
+                "kind": "SINGLE_CHOICE",
+                "points": 10,
+                "earned": 10,
+                "selected": ["A"],
+                "correct": ["A"],
+                "explanation": "`printf` 的声明由 `<stdio.h>` 提供。",
+            }],
+        })
+    );
+    // 不存在或非本人：`get_quiz_result` 返回 `None` → 线上是 `null`（与 get_judge_result 一致）。
+    assert_eq!(
+        serde_json::to_value(Option::<QuizAttemptDetail>::None).expect("序列化"),
+        Value::Null
+    );
+}
+
+#[test]
+fn quiz_attempt_summary_shape() {
+    let summary = QuizAttemptSummary {
+        attempt_id: "7f3c".to_string(),
+        quiz_id: "intro-c-quiz".to_string(),
+        content_version: "2026.11".to_string(),
+        score: 50,
+        total_score: 100,
+        passed: false,
+        submitted_at: "2026-12-29T10:00:00Z".to_string(),
+    };
+    let json = serde_json::to_value(&summary).expect("序列化");
+    assert_eq!(
+        json,
+        json!({
+            "attemptId": "7f3c",
+            "quizId": "intro-c-quiz",
+            "contentVersion": "2026.11",
+            "score": 50,
+            "totalScore": 100,
+            "passed": false,
+            "submittedAt": "2026-12-29T10:00:00Z",
+        })
+    );
+    // 历史条目只有摘要：逐题答案与解析经 get_quiz_result 单独取（QUIZ-008）。
+    assert!(json.get("questions").is_none());
+}
+
+#[test]
+fn quiz_answers_deserialize_from_object() {
+    let answers: QuizAnswers = serde_json::from_value(json!({
+        "q1": ["A"],
+        "q5": ["B", "A"],
+        "q9": []
+    }))
+    .expect("反序列化");
+    assert_eq!(answers.len(), 3);
+    assert_eq!(answers["q5"], vec!["B".to_string(), "A".to_string()]);
+    assert!(answers["q9"].is_empty());
+
+    // 空对象表示一道题都没答（前端提交前会禁用按钮，后端仍接受）。
+    let none: QuizAnswers = serde_json::from_value(json!({})).expect("反序列化");
+    assert!(none.is_empty());
+    // 单个选项不是数组：形状错误直接拒绝，不猜测。
+    assert!(serde_json::from_value::<QuizAnswers>(json!({ "q1": "A" })).is_err());
+}
+
+// ------------------------------------------------------------ 阶段 1c：用户切换 / 清空进度 / 许可
+
+#[test]
+fn user_summary_and_third_party_notices_shape() {
+    assert_eq!(
+        serde_json::to_value(UserSummary {
+            user_id: "u1".to_string(),
+            display_name: "小明".to_string(),
+        })
+        .expect("序列化"),
+        json!({ "userId": "u1", "displayName": "小明" })
+    );
+    // `list_users` 返回该形状的数组；`switch_user` / `clear_progress` 返回与 get_boot_context 同形的 BootContext。
+    assert_eq!(
+        serde_json::to_value(vec![UserSummary {
+            user_id: "u1".to_string(),
+            display_name: "小明".to_string(),
+        }])
+        .expect("序列化")[0]["displayName"],
+        "小明"
+    );
+
+    let unavailable = ThirdPartyNotices {
+        available: false,
+        text: None,
+        app_version: "0.1.0".to_string(),
+        content_version: "2026.12".to_string(),
+    };
+    assert_eq!(
+        serde_json::to_value(&unavailable).expect("序列化"),
+        json!({
+            "available": false,
+            "text": null,
+            "appVersion": "0.1.0",
+            "contentVersion": "2026.12",
+        })
+    );
+    let available = ThirdPartyNotices {
+        available: true,
+        text: Some("== mingw-w64-ucrt-x86_64-gcc ==".to_string()),
+        ..unavailable
+    };
+    let json = serde_json::to_value(&available).expect("序列化");
+    assert_eq!(json["available"], true);
+    assert!(json["text"].is_string());
 }

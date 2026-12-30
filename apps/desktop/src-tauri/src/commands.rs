@@ -4,15 +4,17 @@
 
 use application::{
     BootContext, CancelOutcome, CodeRow, CodeSnapshot, CompletionFilter, CurrentJudge, JudgeResult,
-    LearningPath, ProblemDetail, ProblemFilter, ProblemListItem, ResetCodeResult, SaveCodeRequest,
-    SettingsPatch, Solution, StartJudgeResult, TutorialDetail, TutorialProgressResult,
+    LearningPath, ProblemDetail, ProblemFilter, ProblemListItem, QuizAttemptDetail,
+    QuizAttemptSummary, QuizView, ResetCodeResult, SaveCodeRequest, SettingsPatch, Solution,
+    StartJudgeResult, SubmitQuizRequest, ThirdPartyNotices, TutorialDetail, TutorialProgressResult,
     TutorialProgressUpdate, UserContext, UserSettings, UserSummary, boot_context,
+    third_party_notices,
 };
 use content::{Difficulty, ProblemType};
 use judge_core::{OperationError, protocol::JudgeMode};
 use tauri::{AppHandle, State};
 
-use crate::dto::StartupMetrics;
+use crate::dto::{QuizAnswers, StartupMetrics};
 use crate::state::AppState;
 use crate::{events, window};
 
@@ -35,6 +37,52 @@ pub async fn create_user(
     let user = state.services.users.create(&display_name).await?;
     tracing::info!(user_id = %user.user_id, "用户已建档");
     Ok(user)
+}
+
+/// 档案列表（USR-005 的切换菜单），按建档时间排序。
+#[tauri::command]
+pub async fn list_users(
+    state: State<'_, AppState>,
+    user_context: UserContext,
+) -> Result<Vec<UserSummary>, OperationError> {
+    state.services.users.list(&user_context).await
+}
+
+/// 切换当前用户（USR-005；架构 §9.3）：判题进行中 → `USER_SWITCH_BLOCKED`，当前上下文照常可用；
+/// 成功返回带新 `sessionId` 的完整 `BootContext`，前端与 `SESSION_EXPIRED` 重引导共用一条路径。
+#[tauri::command]
+pub async fn switch_user(
+    state: State<'_, AppState>,
+    user_context: UserContext,
+    user_id: String,
+) -> Result<BootContext, OperationError> {
+    application::switch_user(
+        &state.services,
+        &user_context,
+        &user_id,
+        env!("CARGO_PKG_VERSION"),
+    )
+    .await
+}
+
+/// 清空当前用户的学习进度（DAT-003/004）：前端二次确认后调用；同样返回带新 `sessionId` 的 `BootContext`。
+#[tauri::command]
+pub async fn clear_progress(
+    state: State<'_, AppState>,
+    user_context: UserContext,
+) -> Result<BootContext, OperationError> {
+    application::clear_progress(&state.services, &user_context, env!("CARGO_PKG_VERSION")).await
+}
+
+/// 第三方许可（INS-006）：内置工具链的许可清单；不可用时 `available = false`，不返回错误。
+#[tauri::command]
+pub async fn get_third_party_notices(
+    state: State<'_, AppState>,
+) -> Result<ThirdPartyNotices, OperationError> {
+    Ok(third_party_notices(
+        state.services.content.content_version(),
+        env!("CARGO_PKG_VERSION"),
+    ))
 }
 
 /// 练习列表（PRB-001/002）：筛选项平铺为独立参数，全部可选；`null` 等于不筛。
@@ -249,6 +297,87 @@ pub async fn get_current_judge(
     user_context: UserContext,
 ) -> Result<CurrentJudge, OperationError> {
     state.services.judges.current(&user_context).await
+}
+
+/// 题面与草稿（QUIZ-001/003/011）：返回里没有 `correct` / `explanation`，草稿只在内容版本一致时非空。
+#[tauri::command]
+pub async fn get_quiz(
+    state: State<'_, AppState>,
+    user_context: UserContext,
+    quiz_id: String,
+) -> Result<QuizView, OperationError> {
+    state.services.quizzes.get(&user_context, &quiz_id).await
+}
+
+/// 提交测验（QUIZ-004～010）：`client_attempt_id` 是前端一次提交动作的幂等键；参数平铺（§8.3）。
+#[tauri::command]
+pub async fn submit_quiz(
+    state: State<'_, AppState>,
+    user_context: UserContext,
+    quiz_id: String,
+    client_attempt_id: String,
+    answers: QuizAnswers,
+) -> Result<QuizAttemptDetail, OperationError> {
+    let request = SubmitQuizRequest {
+        quiz_id,
+        client_attempt_id,
+        answers,
+    };
+    let detail = state
+        .services
+        .quizzes
+        .submit(&user_context, &request)
+        .await?;
+    tracing::info!(
+        attempt_id = %detail.attempt_id,
+        score = detail.score,
+        passed = detail.passed,
+        "测验提交已受理"
+    );
+    Ok(detail)
+}
+
+/// 成绩历史（QUIZ-008）：跨内容版本、最新在前。
+#[tauri::command]
+pub async fn get_quiz_history(
+    state: State<'_, AppState>,
+    user_context: UserContext,
+    quiz_id: String,
+) -> Result<Vec<QuizAttemptSummary>, OperationError> {
+    state
+        .services
+        .quizzes
+        .history(&user_context, &quiz_id)
+        .await
+}
+
+/// 按成绩 ID 取详情（QUIZ-006/008）：`None` 序列化为 `null`，表示不存在或不属于当前用户。
+#[tauri::command]
+pub async fn get_quiz_result(
+    state: State<'_, AppState>,
+    user_context: UserContext,
+    attempt_id: String,
+) -> Result<Option<QuizAttemptDetail>, OperationError> {
+    state
+        .services
+        .quizzes
+        .result(&user_context, &attempt_id)
+        .await
+}
+
+/// 作答草稿（QUIZ-011）：前端去抖写；提交时在同一事务内消费。
+#[tauri::command]
+pub async fn save_quiz_draft(
+    state: State<'_, AppState>,
+    user_context: UserContext,
+    quiz_id: String,
+    answers: QuizAnswers,
+) -> Result<(), OperationError> {
+    state
+        .services
+        .quizzes
+        .save_draft(&user_context, &quiz_id, &answers)
+        .await
 }
 
 /// 按任务 ID 取判题结果（JDG-011）：`None` 序列化为 `null`，表示任务不存在或不属于当前用户。
