@@ -1,10 +1,10 @@
 /**
  * 学习路径页（LRN-001～015；架构 §9.1）：整棵树与推荐项由后端派生，这里只展示与导航。
  *
- * - 推荐卡 `data-recommended-type / data-recommended-id`：按单元推进（LRN-014）；全部完成显示完成文案。
- *   推荐项落在测验时不可点（1c 接入），显示「后续版本提供」；
+ * - 推荐卡 `data-recommended-type / data-recommended-id`：按单元推进（LRN-014）；全部完成显示完成文案；
  * - 大单元 `section[data-unit-id][data-unit-status]` → 小单元 `li[data-lesson-id][data-lesson-status][data-tutorial-read]`
- *   （教程链接 `data-tutorial-id`）→ 综合练习 → 测验行 `.quiz-node[data-quiz-id][data-quiz-status]`；
+ *   （教程链接 `data-tutorial-id`）→ 综合练习 → 测验行 `.quiz-node[data-quiz-id][data-quiz-status]`
+ *   （内含指向 `/quizzes/:quizId` 的链接；通过状态与分数来自 `quiz_attempts`，1c）；
  * - 用户可自由进入任一单元（LRN-005），推荐只是提示；
  * - 本页不得 import react-markdown / ProblemPanel（首屏体积，TBD-20）。
  */
@@ -39,7 +39,6 @@ const RECOMMENDED_LABEL: Record<RecommendedItem["type"], string> = {
   COMPREHENSIVE_PROBLEM: "综合练习",
   QUIZ: "单元测验",
 };
-const QUIZ_COMING_SOON = "测验将在后续版本提供；可以先复习本单元的教程与练习。";
 
 function StatusTag({ status }: { status: LessonStatus | UnitStatus }) {
   const className = status === "COMPLETED" ? "tag tag-ok" : status === "IN_PROGRESS" ? "tag tag-info" : "tag";
@@ -58,24 +57,22 @@ function recommendedId(item: RecommendedItem): string {
 
 interface Recommendation {
   title: string;
-  /** 不可点（测验）时为 null。 */
-  to: string | null;
-  hint: string | null;
+  to: string;
 }
 
-/** 在树里找到推荐项：小单元优先去读教程，已读则去第一道未完成练习。 */
+/** 在树里找到推荐项：小单元优先去读教程，已读则去第一道未完成练习；测验直接去测验页。 */
 function resolveRecommendation(path: LearningPath, item: RecommendedItem): Recommendation | null {
   for (const unit of path.units) {
     if (item.type === "QUIZ") {
       if (unit.quiz.quizId === item.quizId) {
-        return { title: unit.quiz.title, to: null, hint: QUIZ_COMING_SOON };
+        return { title: unit.quiz.title, to: ROUTES.quiz(unit.quiz.quizId) };
       }
       continue;
     }
     if (item.type === "COMPREHENSIVE_PROBLEM") {
       const problem = unit.comprehensiveProblems.find((candidate) => candidate.problemId === item.problemId);
       if (problem) {
-        return { title: problem.title, to: ROUTES.problem(problem.problemId), hint: null };
+        return { title: problem.title, to: ROUTES.problem(problem.problemId) };
       }
       continue;
     }
@@ -83,9 +80,9 @@ function resolveRecommendation(path: LearningPath, item: RecommendedItem): Recom
     if (lesson) {
       const nextProblem = lesson.tutorial.read ? lesson.problems.find((problem) => !problem.completed) : undefined;
       if (nextProblem) {
-        return { title: `${lesson.title} · ${nextProblem.title}`, to: ROUTES.problem(nextProblem.problemId), hint: null };
+        return { title: `${lesson.title} · ${nextProblem.title}`, to: ROUTES.problem(nextProblem.problemId) };
       }
-      return { title: `${lesson.title} · 教程`, to: ROUTES.tutorial(lesson.tutorial.tutorialId), hint: null };
+      return { title: `${lesson.title} · 教程`, to: ROUTES.tutorial(lesson.tutorial.tutorialId) };
     }
   }
   return null;
@@ -158,21 +155,16 @@ function UnitSection({ unit }: { unit: UnitNode }) {
         ))}
       </ul>
       <ComprehensiveProblems problems={unit.comprehensiveProblems} />
-      <div
-        className="quiz-node"
-        data-quiz-id={quiz.quizId}
-        data-quiz-status={quiz.status}
-        aria-disabled="true"
-        title={QUIZ_COMING_SOON}
-      >
-        <span className="problem-title">单元测验：{quiz.title}</span>
-        <span className="muted problem-meta">
-          满分 {quiz.totalScore} · 及格 {quiz.passingScore}
-          {quiz.lastScore !== null ? ` · 最近 ${quiz.lastScore}` : ""}
-          {quiz.bestScore !== null ? ` · 最好 ${quiz.bestScore}` : ""}
-        </span>
-        <span className={quiz.status === "PASSED" ? "tag tag-ok" : "tag"}>{QUIZ_LABEL[quiz.status]}</span>
-        <span className="muted">后续版本提供</span>
+      <div className="quiz-node" data-quiz-id={quiz.quizId} data-quiz-status={quiz.status}>
+        <Link to={ROUTES.quiz(quiz.quizId)} className="quiz-link" aria-label={`单元测验：${quiz.title}`}>
+          <span className="problem-title">单元测验：{quiz.title}</span>
+          <span className="muted problem-meta">
+            满分 {quiz.totalScore} · 及格 {quiz.passingScore}
+            {quiz.lastScore !== null ? ` · 最近 ${quiz.lastScore}` : ""}
+            {quiz.bestScore !== null ? ` · 最好 ${quiz.bestScore}` : ""}
+          </span>
+          <span className={quiz.status === "PASSED" ? "tag tag-ok" : "tag"}>{QUIZ_LABEL[quiz.status]}</span>
+        </Link>
       </div>
     </section>
   );
@@ -256,12 +248,7 @@ export function LearningPathPage() {
             ) : recommendation ? (
               <>
                 <span className="tag">{RECOMMENDED_LABEL[path.recommendedItem.type]}</span>
-                {recommendation.to ? (
-                  <Link to={recommendation.to} className="recommended-target">{recommendation.title}</Link>
-                ) : (
-                  <span className="recommended-target">{recommendation.title}</span>
-                )}
-                {recommendation.hint ? <span className="muted">{recommendation.hint}</span> : null}
+                <Link to={recommendation.to} className="recommended-target">{recommendation.title}</Link>
               </>
             ) : (
               <span className="muted">推荐项暂不可用</span>

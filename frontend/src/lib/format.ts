@@ -52,6 +52,19 @@ export function formatBytes(bytes: number): string {
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 }
 
+/**
+ * RFC 3339 时间戳（后端 `now_rfc3339`，UTC）→ 本地「YYYY-MM-DD HH:mm」。
+ * 解析失败时原样返回，不抛出：成绩历史的时间只是辅助信息。
+ */
+export function formatDateTime(iso: string): string {
+  const parsed = new Date(iso);
+  if (Number.isNaN(parsed.getTime())) {
+    return iso;
+  }
+  const pad = (value: number) => String(value).padStart(2, "0");
+  return `${parsed.getFullYear()}-${pad(parsed.getMonth() + 1)}-${pad(parsed.getDate())} ${pad(parsed.getHours())}:${pad(parsed.getMinutes())}`;
+}
+
 /** 字符数按 UTF-16 码元计；仅用于提示，后端按 UTF-8 字节判上限。 */
 export function sourceSizeHint(source: string): string {
   return `${new TextEncoder().encode(source).length} 字节`;

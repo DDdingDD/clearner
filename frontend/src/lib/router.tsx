@@ -2,11 +2,11 @@
  * 路由表（架构 §7.2、§11.4）。用 hash 路由：Tauri 从自定义协议加载单页，
  * 不依赖服务器对任意路径回退到 index.html。
  *
- * 阶段 1b 实装 `/profile`、`/`（学习路径）、`/tutorials/:tutorialId`、`/problems/*`、`/settings`；
- * `/quizzes/*` 留 1c。未知路径回学习路径。
+ * 阶段 1 实装 `/profile`、`/`（学习路径）、`/tutorials/:tutorialId`、`/problems/*`、
+ * `/quizzes/:quizId`（1c）、`/settings`。未知路径回学习路径。
  *
  * 页面按路由懒加载（TBD-20）：首屏（学习路径页）不引 react-markdown / CodeMirror，
- * Markdown 渲染只在教程与工作区分包里（react-markdown 由二者共享）。
+ * Markdown 渲染只在教程、测验与工作区分包里（react-markdown 由三者共享）。
  */
 
 import { lazy, Suspense, type ReactNode } from "react";
@@ -21,6 +21,7 @@ const LearningPathPage = lazy(() =>
 const TutorialPage = lazy(() =>
   import("../pages/TutorialPage").then((module) => ({ default: module.TutorialPage })),
 );
+const QuizPage = lazy(() => import("../pages/QuizPage").then((module) => ({ default: module.QuizPage })));
 const SettingsPage = lazy(() =>
   import("../pages/SettingsPage").then((module) => ({ default: module.SettingsPage })),
 );
@@ -50,6 +51,7 @@ export const router = createHashRouter([
       { path: "problems", element: <LazyPage><ProblemListPage /></LazyPage> },
       { path: "problems/:problemId", element: <LazyPage><WorkspacePage /></LazyPage> },
       { path: "tutorials/:tutorialId", element: <LazyPage><TutorialPage /></LazyPage> },
+      { path: "quizzes/:quizId", element: <LazyPage><QuizPage /></LazyPage> },
       { path: "settings", element: <LazyPage><SettingsPage /></LazyPage> },
       { path: "*", element: <Navigate to="/" replace /> },
     ],

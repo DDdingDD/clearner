@@ -251,6 +251,8 @@ export interface ProblemDetail {
   contentVersion: string;
   completed: boolean;
   contentUpdated: boolean;
+  /** 最近一次判题任务（任意模式）；重启后前端据它经 `get_judge_result` 取历史摘要（JDG-011）。 */
+  lastTaskId: string | null;
 }
 
 export interface Solution {
@@ -474,6 +476,93 @@ export interface UserSettings {
 /** `set_settings` 的 patch：省略的键不改。 */
 export interface SettingsPatch {
   fontSize?: number;
+}
+
+// ------------------------------------------------------------------ 测验（QUIZ-001～011；阶段 1c）
+
+/** 题型（SRS 8.6）：单选 / 多选 / 判断；判断题选项固定 `T` / `F`。 */
+export type QuestionKind = "SINGLE_CHOICE" | "MULTIPLE_CHOICE" | "TRUE_FALSE";
+
+/** 作答（`quiz-core::Answers`）：题号 → 已选选项 ID；多选可多个，顺序无关。 */
+export type QuizAnswers = Record<string, string[]>;
+
+export interface QuizOption {
+  id: string;
+  text: string;
+}
+
+/** `get_quiz` 的题：没有 `correct` / `explanation`（QUIZ-003），二者只在提交后的结果里出现。 */
+export interface QuizQuestion {
+  questionId: string;
+  kind: QuestionKind;
+  /** Markdown 原文。 */
+  text: string;
+  options: QuizOption[];
+  points: number;
+}
+
+export interface QuizDraft {
+  answers: QuizAnswers;
+  contentVersion: string;
+}
+
+export interface QuizView {
+  quizId: string;
+  unitId: string;
+  title: string;
+  /** Markdown 原文（答题说明）。 */
+  instructions: string;
+  contentVersion: string;
+  totalScore: number;
+  passingScore: number;
+  questions: QuizQuestion[];
+  /** 草稿只在内容版本与当前一致时非 null（QUIZ-011）。 */
+  draft: QuizDraft | null;
+}
+
+/** 成绩历史项（QUIZ-008）：跨内容版本、最新在前。 */
+export interface QuizAttemptSummary {
+  attemptId: string;
+  quizId: string;
+  contentVersion: string;
+  score: number;
+  totalScore: number;
+  passed: boolean;
+  submittedAt: string;
+}
+
+/** 提交后的逐题结果（QUIZ-006）：含正确答案与解析。 */
+export interface QuizQuestionOutcome {
+  questionId: string;
+  kind: QuestionKind;
+  points: number;
+  earned: number;
+  selected: string[];
+  correct: string[];
+  /** Markdown 原文。 */
+  explanation: string;
+}
+
+export interface QuizAttemptDetail {
+  attemptId: string;
+  quizId: string;
+  contentVersion: string;
+  score: number;
+  totalScore: number;
+  passingScore: number;
+  passed: boolean;
+  submittedAt: string;
+  questions: QuizQuestionOutcome[];
+}
+
+// ------------------------------------------------------------------ 第三方许可（INS-006）
+
+export interface ThirdPartyNotices {
+  /** `false` 表示本次构建没有随附清单（工具链缺失 / 文件不可读），此时 `text` 为 null。 */
+  available: boolean;
+  text: string | null;
+  appVersion: string;
+  contentVersion: string;
 }
 
 // ------------------------------------------------------------------ 桌面层 DTO（apps/desktop/src-tauri/src/dto.rs）

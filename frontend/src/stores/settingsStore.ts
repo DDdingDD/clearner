@@ -10,6 +10,7 @@ import { create } from "zustand";
 
 import { toIpcError, type IpcError } from "../gateways/ipc";
 import type { SettingsPatch, UserContext, UserSettings } from "../gateways/types";
+import { notifySessionExpired } from "../lib/session";
 import type { LoadStatus } from "./problemStore";
 
 export const FONT_MIN = 12;
@@ -99,6 +100,7 @@ export const useSettingsStore = create<SettingsStoreState>()((set, get) => {
       } catch (error) {
         // 期间又有新的字号请求时不回滚，以新请求的结果为准。
         if (seq === setSeq) {
+          notifySessionExpired(error);
           set({ fontSize: previous, error: toIpcError(error) });
         }
         return false;

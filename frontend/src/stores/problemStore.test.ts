@@ -36,6 +36,7 @@ const DETAIL: ProblemDetail = {
   contentVersion: "2026.12",
   completed: false,
   contentUpdated: false,
+  lastTaskId: null,
 };
 
 describe("problemStore", () => {

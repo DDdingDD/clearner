@@ -2,28 +2,32 @@
  * 根组件（架构 §9.1、§9.2、§11.4）：boot → 建档页（阻塞式必经页，USR-001）/ 路由。
  *
  * 窗口级的事情都挂在这里而不是页面里：判题事件订阅（页面切换不丢事件）、`get_current_judge`
- * 兜底恢复、工具链状态、每用户设置加载、关闭握手（决定权在 Rust，前端只负责刷盘后确认或中止）。
+ * 兜底恢复、工具链状态、每用户设置加载、关闭握手（决定权在 Rust，前端只负责刷盘后确认或中止）、
+ * 会话变化时清空用户范围 store（切换用户 / 清空进度 / `SESSION_EXPIRED` 都走这一条路）。
  */
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useState } from "react";
 import { RouterProvider } from "react-router";
 
 import { eventListeners, gateways, toIpcError, type IpcError } from "./gateways";
 import type { UserContext } from "./gateways/types";
 import { markStartup } from "./lib/marks";
 import { router } from "./lib/router";
+import { onSessionExpired } from "./lib/session";
 import { useTauriEvent } from "./lib/useTauriEvent";
 import { ProfilePage } from "./pages/ProfilePage";
 import { useBootStore } from "./stores/bootStore";
 import { useJudgeStore } from "./stores/judgeStore";
 import { useSaveStore } from "./stores/saveStore";
 import { useSettingsStore } from "./stores/settingsStore";
+import { resetUserScopedStores } from "./stores/reset";
 
 export function Root() {
   const status = useBootStore((state) => state.status);
   const error = useBootStore((state) => state.error);
   const context = useBootStore((state) => state.context);
   const needsProfile = useBootStore((state) => state.context?.needsProfile ?? true);
+  const sessionId = context?.sessionId;
   const userContext = useMemo<UserContext | null>(
     () => (context?.user ? { userId: context.user.userId, sessionId: context.sessionId } : null),
     [context],
@@ -35,6 +39,18 @@ export function Root() {
   useEffect(() => {
     void useBootStore.getState().load().then(() => markStartup("boot-context"));
   }, []);
+
+  // 会话失效的集中处理：重新拉取 boot context；下面按 sessionId 的 effect 负责清空与重载。
+  useEffect(() => onSessionExpired(() => void useBootStore.getState().refresh()), []);
+
+  // 会话变了（切换用户 / 清空进度 / 刷新拿到新 sessionId）：用户范围的 store 全部清空。
+  // 必须是 layout effect：页面自己的 `useEffect`（载入路径 / 题面 / 设置）在被动 effect 阶段才跑，
+  // 若在它们之后清空，被清掉序号的载入结果会被丢弃，页面停在空白。
+  useLayoutEffect(() => {
+    if (sessionId !== undefined) {
+      resetUserScopedStores();
+    }
+  }, [sessionId]);
 
   useTauriEvent(eventListeners.onToolchainStatus, (toolchain) =>
     useBootStore.getState().setToolchain(toolchain),

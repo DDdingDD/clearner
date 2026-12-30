@@ -1,9 +1,11 @@
 /**
- * 结果面板（RST-002~006）：运行/提交/取消、阶段提示、用例结果表、诊断列表。
+ * 结果面板（RST-002~006、JDG-011）：运行/提交/取消、阶段提示、用例结果表、诊断列表。
  *
  * - 公开用例显示输入 / 期望 / 实际与首个差异；隐藏用例只显示编号、状态、耗时（架构 §8.3）；
  * - 任务级状态用 `TaskStatus`（中文名与 SRS 7.6 一致），用例级用 `CaseStatus`；
- * - 工具链未就绪时禁用运行/提交并说明原因（INS-003）。
+ * - 工具链未就绪时禁用运行/提交并说明原因（INS-003）；
+ * - 重启后只剩摘要的任务（`judgeStore.restoredSummary`，来自 `get_judge_result`）显示
+ *   `section[data-summary="history"]`：状态 / 模式 / 耗时 / 时间，没有逐用例详情。
  */
 
 import type { IpcError } from "../../gateways/ipc";
@@ -14,7 +16,7 @@ import type {
   TaskStatus,
   ToolchainState,
 } from "../../gateways/types";
-import { caseStatusName, formatBytes, formatDuration, taskStatusName } from "../../lib/format";
+import { caseStatusName, formatBytes, formatDateTime, formatDuration, taskStatusName } from "../../lib/format";
 import { isJudgeRunning, useJudgeStore } from "../../stores/judgeStore";
 
 interface ResultPanelProps {
@@ -118,11 +120,14 @@ export function ResultPanel({ problemId, toolchainState, toolchainSummary, onJud
   const phase = useJudgeStore((state) => state.phase);
   const events = useJudgeStore((state) => state.events);
   const restoredReport = useJudgeStore((state) => state.lastReport);
+  const restoredSummary = useJudgeStore((state) => state.restoredSummary);
   const error = useJudgeStore((state) => state.error);
   // 运行中任务或上次报告属于别的题：不在本页展示（多题路由后 judgeStore 是全局的）。
   const foreign = taskId !== null && taskProblemId !== null && taskProblemId !== problemId;
   const lastReport = restoredReport?.problemId === problemId ? restoredReport : null;
   const running = !foreign && isJudgeRunning({ taskId, phase });
+  // 历史摘要只在既无完整报告也不在运行时显示；新任务一开始（start 成功）store 已清掉它。
+  const summary = !lastReport && !running && restoredSummary?.problemId === problemId ? restoredSummary : null;
   const ready = toolchainState === "ready";
   const cases = lastReport?.caseResults ?? (foreign ? [] : events.flatMap((event) => (event.type === "CaseFinished" ? [event.caseResult] : [])));
 
@@ -158,6 +163,20 @@ export function ResultPanel({ problemId, toolchainState, toolchainSummary, onJud
       </header>
 
       {!ready ? <div className="notice muted">{toolchainSummary}（运行/提交不可用）</div> : null}
+      {summary ? (
+        <section className="history-summary" data-summary="history" aria-label="上次提交摘要">
+          <div className="summary-rows">
+            <span className={`status status-${STATUS_CLASS[summary.status]}`} data-summary-status={summary.status}>
+              {taskStatusName(summary.status)}
+            </span>
+            <span className="muted">
+              · {summary.mode === "RUN" ? "运行" : "提交"} · {formatDuration(summary.durationMs)} · {formatDateTime(summary.createdAt)}
+            </span>
+            {summary.failedCaseNumber !== null ? <span className="muted"> · 首个失败用例 #{summary.failedCaseNumber}</span> : null}
+          </div>
+          <div className="muted">这是上次会话留下的提交摘要；逐用例详情只在当次会话可见，重新运行 / 提交可再看完整结果。</div>
+        </section>
+      ) : null}
       {notice ? <div className="error" role="alert">{notice.message}</div> : null}
       {error ? (
         <div className="error" role="alert">

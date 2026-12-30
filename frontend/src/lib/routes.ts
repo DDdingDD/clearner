@@ -9,5 +9,6 @@ export const ROUTES = {
   problems: "/problems",
   problem: (problemId: string) => `/problems/${encodeURIComponent(problemId)}`,
   tutorial: (tutorialId: string) => `/tutorials/${encodeURIComponent(tutorialId)}`,
+  quiz: (quizId: string) => `/quizzes/${encodeURIComponent(quizId)}`,
   settings: "/settings",
 } as const;

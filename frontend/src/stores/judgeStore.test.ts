@@ -66,10 +66,10 @@ function result(taskId: string): StartJudgeResult {
   };
 }
 
-function configure(start?: JudgeDeps["start"]) {
+function configure(start?: JudgeDeps["start"], cancel?: JudgeDeps["cancel"]) {
   useJudgeStore.getState().configure({
     start: start ?? vi.fn(async () => result("t1")),
-    cancel: vi.fn(async (): Promise<CancelOutcome> => "cancelled"),
+    cancel: cancel ?? vi.fn(async (): Promise<CancelOutcome> => "cancelled"),
   });
 }
 
@@ -202,5 +202,30 @@ describe("judgeStore", () => {
 
     expect(await useJudgeStore.getState().cancel(CTX)).toBe("cancelled");
     expect(useJudgeStore.getState().phase).toBe("cancelling");
+  });
+
+  it("JudgeFinished 先于 cancel 的返回到达时，不把已结束的任务标回「取消中」", async () => {
+    configure();
+    await useJudgeStore.getState().start(CTX, "RUN", {
+      problemId: "sum-two-numbers",
+      source: "int main(){}",
+      generation: 1,
+      revision: 0,
+    });
+    // 事件与命令是两条通道：终态报告在 cancel 命令返回之前就已送达。
+    configure(undefined, vi.fn(async (): Promise<CancelOutcome> => {
+      useJudgeStore.getState().accept({
+        type: "JudgeFinished",
+        taskId: "t1",
+        sequence: 2,
+        finalReport: { ...report("t1"), status: "CANCELLED" },
+      });
+      return "cancelled";
+    }));
+    expect(await useJudgeStore.getState().cancel(CTX)).toBe("cancelled");
+    const state = useJudgeStore.getState();
+    expect(state.lastReport?.status).toBe("CANCELLED");
+    expect(state.phase).toBeNull();
+    expect(isJudgeRunning(state)).toBe(false);
   });
 });

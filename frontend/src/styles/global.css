@@ -234,6 +234,21 @@ button.link {
   background: #fffbeb;
 }
 
+.tag-fail {
+  color: var(--fail);
+  border-color: #fecaca;
+  background: #fef2f2;
+}
+
+button.danger {
+  color: var(--fail);
+  border-color: #fecaca;
+}
+
+button.danger:hover {
+  background: #fef2f2;
+}
+
 /* 进行中（学习路径的小单元 / 大单元） */
 .tag-info {
   color: var(--accent);
@@ -742,16 +757,31 @@ a.tutorial-link {
   border-left: 3px solid #bfdbfe;
 }
 
+/* 测验行：整行是指向 /quizzes/:quizId 的链接（1c），通过状态与分数来自 quiz_attempts */
 .quiz-node {
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--panel-inset);
+}
+
+a.quiz-link {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
   gap: 10px;
   padding: 6px 10px;
-  border: 1px dashed var(--border);
   border-radius: 8px;
-  background: var(--panel-inset);
-  opacity: 0.85;
+  color: inherit;
+  text-decoration: none;
+}
+
+a.quiz-link:hover {
+  background: #eff6ff;
+}
+
+a.quiz-link:hover .problem-title {
+  color: var(--accent);
 }
 
 /* ---------- 教程阅读 ---------- */
@@ -927,4 +957,323 @@ a.tutorial-link {
 /* Markdown 外链：文字 + 地址，不可点（架构 §13.3） */
 .external-address {
   font-size: 12.5px;
+}
+
+/* 许可清单：整段文本（来自工具链目录旁的 licenses.txt），可滚动 */
+pre.notices {
+  max-height: 360px;
+  overflow: auto;
+  margin-top: 8px;
+  padding: 10px 12px;
+  background: var(--panel-inset);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+}
+
+/* 清空进度确认（antd modal.confirm）：两次确认各自一个类名，便于冒烟定位 */
+.confirm-clear-step-2 .ant-modal-confirm-title {
+  color: var(--fail);
+}
+
+/* ---------- 头部用户菜单 ---------- */
+
+.user-menu-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border: 1px solid transparent;
+  background: none;
+  color: var(--muted);
+}
+
+.user-menu-trigger:hover {
+  border-color: var(--border);
+  background: var(--panel);
+  color: var(--accent);
+}
+
+.user-menu-caret {
+  font-size: 11px;
+}
+
+.user-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.user-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+
+.user-item[data-current="true"] {
+  border-color: #bfdbfe;
+  background: #eff6ff;
+}
+
+.user-name {
+  flex: 1;
+  font-weight: 600;
+}
+
+.user-create-title {
+  margin: 14px 0 6px;
+  font-size: 14px;
+}
+
+/* ---------- 测验页 ---------- */
+
+.quiz-page {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: 8px 12px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.quiz-toolbar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.quiz-toolbar a.link {
+  text-decoration: none;
+  color: var(--accent);
+}
+
+.quiz-title {
+  margin: 0;
+  font-size: 18px;
+}
+
+.quiz-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 240px;
+  align-items: start;
+  gap: 8px;
+}
+
+.quiz-main {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+.quiz-instructions .markdown p {
+  margin: 2px 0;
+}
+
+.quiz-form {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+fieldset {
+  min-inline-size: 0;
+  margin: 0;
+}
+
+.quiz-questions,
+.quiz-outcomes {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+fieldset.quiz-question {
+  gap: 6px;
+}
+
+fieldset.quiz-question:disabled {
+  opacity: 0.85;
+}
+
+.question-text {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.question-text .markdown {
+  flex: 1;
+  min-width: 0;
+}
+
+.question-text .markdown p,
+.quiz-option .markdown p,
+.outcome-explanation .markdown p {
+  margin: 0;
+}
+
+.question-number {
+  font-weight: 600;
+}
+
+.quiz-options {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding-left: 4px;
+}
+
+.quiz-option {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  padding: 4px 8px;
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+.quiz-option:hover {
+  background: #eff6ff;
+}
+
+.quiz-option input {
+  margin: 0;
+  transform: translateY(1px);
+}
+
+.option-id {
+  font-weight: 600;
+}
+
+.option-text {
+  flex: 1;
+  min-width: 0;
+}
+
+.quiz-actions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.quiz-result .panel-header h2 {
+  font-size: 18px;
+}
+
+.quiz-result-missing {
+  gap: 8px;
+}
+
+/* 逐题结果 */
+fieldset.quiz-outcome {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--panel);
+}
+
+fieldset.quiz-outcome[data-correct="false"] {
+  border-color: #fecaca;
+}
+
+.outcome-summary {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  font-size: 13px;
+}
+
+.outcome-explanation {
+  display: flex;
+  gap: 8px;
+  font-size: 13px;
+}
+
+.outcome-explanation .label {
+  flex: 0 0 auto;
+  color: var(--muted);
+}
+
+.outcome-explanation .markdown {
+  flex: 1;
+  min-width: 0;
+}
+
+/* 成绩历史侧栏：随页面滚动时固定在顶部 */
+.quiz-history {
+  position: sticky;
+  top: 0;
+  gap: 4px;
+}
+
+.attempt-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.attempt-button {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  flex-wrap: wrap;
+  gap: 8px;
+  width: 100%;
+  padding: 6px 8px;
+  border: none;
+  background: none;
+  text-align: left;
+  font-size: 13px;
+  color: inherit;
+}
+
+.attempt-button:hover,
+.attempt-button[aria-current="true"] {
+  background: #eff6ff;
+}
+
+.attempt-score {
+  font-weight: 600;
+}
+
+.quiz-history-empty {
+  margin: 4px 0;
+  font-size: 13px;
+}
+
+/* ---------- 历史摘要（重启后只剩摘要的任务） ---------- */
+
+.history-summary {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 8px 10px;
+  border: 1px dashed var(--border);
+  border-radius: 8px;
+  background: var(--panel-inset);
+  font-size: 13px;
+}
+
+.history-summary .summary-rows {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
 }

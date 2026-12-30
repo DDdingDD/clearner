@@ -8,6 +8,7 @@ import { Root } from "./Root";
 import { useJudgeStore } from "./stores/judgeStore";
 import { useLearningStore } from "./stores/learningStore";
 import { useProblemStore } from "./stores/problemStore";
+import { useQuizStore } from "./stores/quizStore";
 import { useSaveStore } from "./stores/saveStore";
 import { useSettingsStore } from "./stores/settingsStore";
 import { useTutorialStore } from "./stores/tutorialStore";
@@ -26,6 +27,13 @@ useLearningStore.getState().configure({ getLearningPath: gateways.learning.getLe
 useTutorialStore.getState().configure({
   getTutorial: gateways.tutorial.getTutorial,
   saveReadingPosition: gateways.tutorial.saveReadingPosition,
+});
+useQuizStore.getState().configure({
+  getQuiz: gateways.quiz.getQuiz,
+  getQuizHistory: gateways.quiz.getQuizHistory,
+  submitQuiz: gateways.quiz.submitQuiz,
+  getQuizResult: gateways.quiz.getQuizResult,
+  saveQuizDraft: gateways.quiz.saveQuizDraft,
 });
 useSettingsStore.getState().configure({
   getSettings: gateways.progress.getSettings,

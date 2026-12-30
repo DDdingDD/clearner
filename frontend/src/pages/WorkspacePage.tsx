@@ -3,6 +3,7 @@
  * 题目来自路由参数；自动保存、判题（运行/提交/取消）在这里接线，状态分别在 boot/save/judge/problem store。
  *
  * - 进入：`load_code` 与 `get_problem` 并行；离开前 `flush(problemId)`，失败则阻止跳转（§7.3 第 10 条）；
+ *   重启后上一任务只剩摘要时经 `lastTaskId → get_judge_result` 恢复到结果面板（JDG-011）；
  * - 参考解答 / 重置都经二次确认（store 只在 `confirming` 状态下才允许调用网关）；
  *   重置后用返回的行重新绑定并重建编辑器（RST-007、SAV-005）；
  * - 字号来自 `settingsStore`（EDT-003）：编辑器 `Ctrl+=` / `Ctrl+-` 经这里回到 store，与设置页同步。
@@ -23,6 +24,7 @@ import type { CodeSnapshot, JudgeMode, UserContext } from "../gateways/types";
 import { ROUTES } from "../lib/routes";
 import { AutosaveController } from "../lib/autosave";
 import { markStartup } from "../lib/marks";
+import { notifySessionExpired } from "../lib/session";
 import { useBootStore, currentUserContext } from "../stores/bootStore";
 import { useJudgeStore } from "../stores/judgeStore";
 import { useProblemStore } from "../stores/problemStore";
@@ -102,6 +104,29 @@ export function WorkspacePage() {
     }
     void loadCode();
   }, [userContext, problemId, loadCode, loadDetail]);
+
+  // 重启后较早的任务只剩摘要（JDG-011）：题面的 lastTaskId → get_judge_result → restoreSummary；
+  // 已有完整报告（本次会话 / get_current_judge 兜底）或任务进行中时不取。
+  const lastTaskId = detail?.lastTaskId ?? null;
+  const lastReportTaskId = useJudgeStore((state) => state.lastReport?.taskId ?? null);
+  const restoredTaskId = useJudgeStore((state) => state.restoredSummary?.taskId ?? null);
+  useEffect(() => {
+    if (!userContext || !lastTaskId || judgeRunning || lastReportTaskId === lastTaskId || restoredTaskId === lastTaskId) {
+      return;
+    }
+    let cancelled = false;
+    gateways.judge
+      .result(userContext, lastTaskId)
+      .then((result) => {
+        if (!cancelled && result && result.report === null) {
+          useJudgeStore.getState().restoreSummary(result);
+        }
+      })
+      .catch((caught: unknown) => notifySessionExpired(caught));
+    return () => {
+      cancelled = true;
+    };
+  }, [userContext, lastTaskId, lastReportTaskId, restoredTaskId, judgeRunning]);
 
   // 离开路由前刷盘：失败阻止跳转并保留页面（架构 §7.3 第 10 条）。
   const blocker = useBlocker(({ currentLocation, nextLocation }) => currentLocation.pathname !== nextLocation.pathname);

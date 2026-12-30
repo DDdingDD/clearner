@@ -17,6 +17,10 @@ import type {
   ProblemDetail,
   ProblemFilter,
   ProblemListItem,
+  QuizAttemptDetail,
+  QuizAttemptSummary,
+  QuizAnswers,
+  QuizView,
   ResetCodeResult,
   SaveCodeRequest,
   SettingsPatch,
@@ -24,6 +28,7 @@ import type {
   StartJudgeRequest,
   StartJudgeResult,
   StartupMetrics,
+  ThirdPartyNotices,
   TutorialDetail,
   TutorialProgressResult,
   TutorialProgressUpdate,
@@ -39,6 +44,29 @@ export interface BootGateway {
 
 export interface UserGateway {
   create(displayName: string): Promise<UserSummary>;
+  /** 已有档案（USR-005 的切换菜单）。 */
+  list(userContext: UserContext): Promise<UserSummary[]>;
+  /**
+   * 切换当前用户（USR-005）：成功返回带新 `sessionId` 的完整 `BootContext`；
+   * 判题进行中 → `USER_SWITCH_BLOCKED`，当前上下文照常可用。
+   */
+  switch(userContext: UserContext, userId: string): Promise<BootContext>;
+}
+
+/** 测验（QUIZ-001～011）：提交与草稿都是写路径，后端在协调区内串行。 */
+export interface QuizGateway {
+  getQuiz(userContext: UserContext, quizId: string): Promise<QuizView>;
+  /** `clientAttemptId` 是一次提交动作的幂等键（QUIZ-009）：重试复用，换答案则换新 id。 */
+  submitQuiz(
+    userContext: UserContext,
+    quizId: string,
+    clientAttemptId: string,
+    answers: QuizAnswers,
+  ): Promise<QuizAttemptDetail>;
+  getQuizHistory(userContext: UserContext, quizId: string): Promise<QuizAttemptSummary[]>;
+  /** `null` 表示成绩不存在或不属于当前用户。 */
+  getQuizResult(userContext: UserContext, attemptId: string): Promise<QuizAttemptDetail | null>;
+  saveQuizDraft(userContext: UserContext, quizId: string, answers: QuizAnswers): Promise<void>;
 }
 
 export interface ProblemGateway {
@@ -66,6 +94,10 @@ export interface TutorialGateway {
 export interface ProgressGateway {
   getSettings(userContext: UserContext): Promise<UserSettings>;
   updateSettings(userContext: UserContext, patch: SettingsPatch): Promise<UserSettings>;
+  /** 清空当前用户的学习进度（DAT-003/004）：调用方负责双重确认；返回带新 `sessionId` 的 `BootContext`。 */
+  clearLearningProgress(userContext: UserContext): Promise<BootContext>;
+  /** 第三方许可（INS-006）：与用户无关；不可用时 `available = false`，不是错误。 */
+  getThirdPartyNotices(): Promise<ThirdPartyNotices>;
 }
 
 export interface CodeGateway {
@@ -101,6 +133,7 @@ export interface Gateways {
   progress: ProgressGateway;
   code: CodeGateway;
   judge: JudgeGateway;
+  quiz: QuizGateway;
   close: CloseGateway;
 }
 
@@ -113,6 +146,8 @@ export function createGateways(call: Invoke = invoke): Gateways {
     },
     user: {
       create: (displayName) => call<UserSummary>("create_user", { displayName }),
+      list: (userContext) => call<UserSummary[]>("list_users", { userContext }),
+      switch: (userContext, userId) => call<BootContext>("switch_user", { userContext, userId }),
     },
     problem: {
       list: (userContext, filter = {}) =>
@@ -148,6 +183,8 @@ export function createGateways(call: Invoke = invoke): Gateways {
       // 省略的键发 null：后端 `Option<u32>` 把 null 当「不改」。
       updateSettings: (userContext, patch) =>
         call<UserSettings>("set_settings", { userContext, fontSize: patch.fontSize ?? null }),
+      clearLearningProgress: (userContext) => call<BootContext>("clear_progress", { userContext }),
+      getThirdPartyNotices: () => call<ThirdPartyNotices>("get_third_party_notices"),
     },
     code: {
       load: (userContext, problemId) =>
@@ -178,6 +215,17 @@ export function createGateways(call: Invoke = invoke): Gateways {
       current: (userContext) => call<CurrentJudge>("get_current_judge", { userContext }),
       result: (userContext, taskId) =>
         call<JudgeResult | null>("get_judge_result", { userContext, taskId }),
+    },
+    quiz: {
+      getQuiz: (userContext, quizId) => call<QuizView>("get_quiz", { userContext, quizId }),
+      submitQuiz: (userContext, quizId, clientAttemptId, answers) =>
+        call<QuizAttemptDetail>("submit_quiz", { userContext, quizId, clientAttemptId, answers }),
+      getQuizHistory: (userContext, quizId) =>
+        call<QuizAttemptSummary[]>("get_quiz_history", { userContext, quizId }),
+      getQuizResult: (userContext, attemptId) =>
+        call<QuizAttemptDetail | null>("get_quiz_result", { userContext, attemptId }),
+      saveQuizDraft: (userContext, quizId, answers) =>
+        call<void>("save_quiz_draft", { userContext, quizId, answers }),
     },
     close: {
       confirm: (attemptId) => call<void>("confirm_close", { attemptId }),

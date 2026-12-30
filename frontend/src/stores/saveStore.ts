@@ -14,6 +14,7 @@ import { create } from "zustand";
 
 import { toIpcError, type IpcError } from "../gateways/ipc";
 import type { CodeRow, SaveCodeRequest, UserContext } from "../gateways/types";
+import { notifySessionExpired } from "../lib/session";
 
 export type SaveState = "idle" | "saving" | "saved" | "failed" | "needsReload";
 
@@ -121,6 +122,8 @@ export const useSaveStore = create<SaveStoreState>()((set, get) => {
         });
       } catch (error) {
         const ipcError = toIpcError(error);
+        // 旧会话的保存在切换 / 清空后回来就是 SESSION_EXPIRED：交给集中处理刷新上下文。
+        notifySessionExpired(ipcError);
         entry.error = ipcError;
         // 失败后丢弃待保存文本：陈旧版本需要用户刷新，其它错误等待下一次修改再试。
         entry.pending = null;

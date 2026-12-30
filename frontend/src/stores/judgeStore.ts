@@ -3,7 +3,8 @@
  *
  * - 只接收当前 `taskId` 的事件，并按 `sequence` 去重/保证单调；
  * - 终态以 `JudgeFinished.finalReport` 为准；`JudgeFailed` 只是先行的系统错误提示；
- * - 重连/刷新后用 `get_current_judge` 兜底恢复 `lastReport`。
+ * - 重连/刷新后用 `get_current_judge` 兜底恢复 `lastReport`；
+ * - 重启后较早的任务只剩摘要：`ProblemDetail.lastTaskId` → `get_judge_result` → `restoreSummary`（JDG-011）。
  */
 
 import { create } from "zustand";
@@ -15,11 +16,14 @@ import type {
   JudgeEvent,
   JudgeMode,
   JudgeReport,
+  JudgeResult,
   StartJudgeRequest,
   StartJudgeResult,
+  SubmissionSummary,
   TaskPhase,
   UserContext,
 } from "../gateways/types";
+import { notifySessionExpired } from "../lib/session";
 
 export interface JudgeDeps {
   start(
@@ -39,6 +43,8 @@ interface JudgeStoreState {
   phase: TaskPhase | null;
   events: JudgeEvent[];
   lastReport: JudgeReport | null;
+  /** 重启后恢复的历史摘要（`get_judge_result` 只剩 `summary` 时）；本会话一旦有报告即清空。 */
+  restoredSummary: SubmissionSummary | null;
   /** 最近一次 `start` 的 `OperationError`（如 `TASK_IN_PROGRESS`），由 UI 按 code 提示。 */
   error: IpcError | null;
   configure(deps: JudgeDeps): void;
@@ -52,6 +58,8 @@ interface JudgeStoreState {
   accept(event: JudgeEvent): void;
   /** 重连兜底：`get_current_judge` 的结果。 */
   restore(current: CurrentJudge): void;
+  /** `get_judge_result` 的结果：有完整报告则当作 `lastReport`，只剩摘要则记 `restoredSummary`。 */
+  restoreSummary(result: JudgeResult | null): void;
   /** 回到初始状态（切换用户 / 测试）。 */
   reset(): void;
 }
@@ -79,6 +87,7 @@ export const useJudgeStore = create<JudgeStoreState>()((set, get) => ({
   phase: null,
   events: [],
   lastReport: null,
+  restoredSummary: null,
   error: null,
 
   configure: (deps) => set({ deps }),
@@ -95,9 +104,11 @@ export const useJudgeStore = create<JudgeStoreState>()((set, get) => ({
         phase: "compiling",
         events: [],
         lastReport: null,
+        restoredSummary: null,
       });
       return result;
     } catch (error) {
+      notifySessionExpired(error);
       set({ starting: false, error: toIpcError(error) });
       return null;
     }
@@ -111,10 +122,12 @@ export const useJudgeStore = create<JudgeStoreState>()((set, get) => ({
     try {
       const outcome = await get().deps.cancel(userContext, taskId);
       if (outcome === "cancelled") {
-        set({ phase: "cancelling" });
+        // 事件与命令走两条通道：`JudgeFinished` 可能先于 cancel 的返回到达，此时任务已结束，不能再标回「取消中」。
+        set((state) => (state.taskId === taskId && state.phase !== null ? { phase: "cancelling" } : {}));
       }
       return outcome;
     } catch (error) {
+      notifySessionExpired(error);
       set({ error: toIpcError(error) });
       return null;
     }
@@ -154,6 +167,14 @@ export const useJudgeStore = create<JudgeStoreState>()((set, get) => ({
     });
   },
 
+  restoreSummary: (result) => {
+    if (result?.report) {
+      set({ lastReport: result.report, restoredSummary: null });
+      return;
+    }
+    set({ restoredSummary: result?.summary ?? null });
+  },
+
   reset: () =>
     set({
       starting: false,
@@ -163,6 +184,7 @@ export const useJudgeStore = create<JudgeStoreState>()((set, get) => ({
       phase: null,
       events: [],
       lastReport: null,
+      restoredSummary: null,
       error: null,
     }),
 }));

@@ -16,6 +16,7 @@ import type {
   TutorialProgressUpdate,
   UserContext,
 } from "../gateways/types";
+import { notifySessionExpired } from "../lib/session";
 import type { LoadStatus } from "./problemStore";
 
 export interface TutorialDeps {
@@ -112,6 +113,7 @@ export const useTutorialStore = create<TutorialStoreState>()((set, get) => {
       });
       return true;
     } catch (error) {
+      notifySessionExpired(error);
       patchEntry(tutorialId, { saving: false, saveError: toIpcError(error) });
       return false;
     }
