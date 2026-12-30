@@ -4,16 +4,17 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## 当前范围与文档
 
-当前实现是 **阶段 0(a) Windows 判题命令行样机 + 阶段 0(b) 桌面最小骨架 + 阶段 1(a) 内容层与多题工作区 + 阶段 1(b) 学习路径 / 教程阅读进度 / 字号设置 + 阶段 1(c) 测验闭环 / 用户切换 / 清空学习进度 / 第三方许可 / Playwright E2E**，并已补齐首版内容包（Tauri 2 + React + CodeMirror 6 + SQLite；只读内容包 `content/`：12 个大单元、24 个小单元、24 篇教程、36 道练习、12 份测验），不是完整产品。`quiz-core`、测验页 / 成绩历史、用户切换、`clear_progress`、工具链许可清单都已是现有代码，路径页的测验节点可点；`docs/system-architecture.md` 中的 USR-006 重命名 / 删除档案、安装包、Rust/npm 全量许可清单、日志轮转、安装自检等仍是规划（阶段 2）。不要把设计文档中的规划当作现有代码。
+当前实现是 **阶段 0(a) Windows 判题命令行样机 + 阶段 0(b) 桌面最小骨架 + 阶段 1(a) 内容层与多题工作区 + 阶段 1(b) 学习路径 / 教程阅读进度 / 字号设置 + 阶段 1(c) 测验闭环 / 用户切换 / 清空学习进度 / 第三方许可 / Playwright E2E + 阶段 2(a) 档案重命名 / 删除、工具链三段自检、Rust / npm 许可清单、日志总大小上限**，并已补齐首版内容包（Tauri 2 + React + CodeMirror 6 + SQLite；只读内容包 `content/`：12 个大单元、24 个小单元、24 篇教程、36 道练习、12 份测验），不是完整产品。`quiz-core`、测验页 / 成绩历史、用户切换、`clear_progress`、`rename_user` / `delete_user`、`files.json` 三段自检（`Corrupt` 态 + 手动重新校验）、编译期内嵌的三组许可清单、启动期日志清扫都已是现有代码，路径页的测验节点可点；`docs/system-architecture.md` 中的安装包 / WebView2（TBD-08）、`content/` 与 `files.json` 的安装布局、代码签名（TBD-19）、许可全文（TBD-23）、稳定性与标准账户实测（2(c)）、Linux 桌面仍是规划。不要把设计文档中的规划当作现有代码。
 
 - `docs/software-requirements-specification.md`：需求、判题状态和错误码的规范来源。
 - `docs/system-architecture.md`：协议、判题顺序、结果优先级、桌面分层与持久化设计；§13 内容架构。
 - `docs/phase-0-report.md`：阶段 0(a) 已冻结的工具链参数、Windows 实测结论及未决人工项。
 - `docs/phase-0b-report.md`：阶段 0(b) 冻结的桌面决策（目录、IPC 形状、revision 契约、关闭握手、单实例、SQLite 参数）、实测数据及未决人工项。
 - `docs/phase-1-report.md`：阶段 1 决策与实测（1(a) 主体章节 + §11 子阶段 1(b) + §12 子阶段 1(c)）。
+- `docs/phase-2-report.md`：阶段 2(a) 决策 D16–D22、验收对照、工具链自检耗时 / 热态启动 / 篡改实测与遗留项。
 - `docs/content-outline.md`：首版 12 个大单元、24 个小单元、36 道编程练习与 12 份测验的最终清单及边界设计（TBD-06b）。
 - `docs/content-sources.md`：外部主题参考、许可证核查与原创边界；不要把来源文件放进 `content/` 白名单目录。
-- `tests/fixtures/README.md`：判题夹具格式与通用断言、内容包夹具 `content/valid-minimal`、Schema 反向夹具 `schema-negative/`、标题锚点双解析器夹具 `markdown-headings/`。
+- `tests/fixtures/README.md`：判题夹具格式与通用断言、内容包夹具 `content/valid-minimal`、Schema 反向夹具 `schema-negative/`、标题锚点双解析器夹具 `markdown-headings/`、工具链清单夹具 `toolchain-files/minimal/`（fetch-toolchain 与 application 同读）、许可清单夹具 `notices/`。
 
 修改行为时引用对应 SRS/架构编号。注释和提交信息使用中文，标识符使用英文；用户未要求时不要提交 commit。
 
@@ -26,9 +27,10 @@ Rust 使用 `rust-toolchain.toml` 指定的 stable 工具链，并安装 rustfmt
 ```powershell
 cargo run --locked -p fetch-toolchain -- fetch
 cargo run --locked -p fetch-toolchain -- probe
+cargo run --locked -p fetch-toolchain -- verify
 ```
 
-`fetch` 按已入库的 `packaging/toolchain.lock.json` 下载、校验 SHA-256、解包并裁剪到 `.toolchain/ucrt64/`。`probe` 验证 GCC 及含空格、中文路径下的编译运行。
+`fetch` 按已入库的 `packaging/toolchain.lock.json` 下载、校验 SHA-256、解包并裁剪到 `.toolchain/ucrt64/`，同时写出逐文件清单 `.toolchain/files.json`（大小 + SHA-256 + 指纹；与 `report.json` / `licenses.txt` 同层，`ucrt64/` 自身不含它）。`probe` 验证 GCC 及含空格、中文路径下的编译运行。`verify` 按 `files.json` 逐文件核对磁盘（任一不符退出码 1）；桌面应用启动期用同一清单做 (b) 级校验（SRS INS-003），CI 在 `fetch` 后跑它。
 
 只有需要更新依赖闭包和 lock 时才运行 `fetch-toolchain resolve`；它会重写 `packaging/toolchain.lock.json`，不是日常安装步骤。`fetch-toolchain info` 可查看当前 lock。
 
@@ -66,8 +68,11 @@ cargo test --locked -p judge-cli --test matrix
 cargo test --locked -p content --test content
 cargo test --locked -p content-lint --test lint
 cargo test --locked -p quiz-core                        # 纯评分 crate，无平台依赖
-cargo test --locked -p storage --test quiz              # 迁移 0004 的两张表 + clear_user_progress 事务
-cargo test --locked -p application --test quiz          # application 集成测试按主题分文件：application / account / quiz
+cargo test --locked -p storage --test quiz              # 迁移 0004 的两张表 + clear_user_progress 事务 + rename_user / delete_user
+cargo test --locked -p application --test quiz          # application 集成测试按主题分文件：application / account / quiz / toolchain
+cargo test --locked -p application --test toolchain     # INS-003 三段自检：首启校验 / 缓存 / 篡改 / 关闸中止（夹具工具链副本）
+cargo test --locked -p fetch-toolchain                  # files.rs 清单 / 指纹 / verify 四类不符
+cargo test --locked -p gen-notices                      # 解析三个 lock、确定性、覆盖文件
 ```
 
 平台无关核心的 Linux 可移植性检查（与 Linux CI 同一集合）：
@@ -91,6 +96,17 @@ cargo run --locked -p content-lint -- --json                               # 机
 ```
 
 退出码：`0` 通过，`1` 内容有问题，`2` 操作错误（内容目录缺 `manifest.json`、Schema 编译失败、`--toolchain` 不是 ucrt64 工具链）。`--toolchain`、`CLEARNER_TOOLCHAIN_DIR`、向上查找 `.toolchain/ucrt64` 的顺序与判题 CLI 相同。
+
+### 第三方许可清单（gen-notices）
+
+`tools/gen-notices` 从 `Cargo.lock`（经 `cargo metadata --locked --filter-platform x86_64-pc-windows-msvc`，只取 `source` 非空的包）、`frontend/package-lock.json`、`packaging/toolchain.lock.json` 生成确定性的 `packaging/third-party-notices.json`（三组：工具链 / Rust / npm，每条 `name / version / license / source`，`generatedFrom` 记三个 lock 的 SHA-256）。application 用 `include_str!` 把它内嵌进 exe，设置页按需展示（SRS INS-006 / NFR-PKG-003）。
+
+```powershell
+cargo run --locked -p gen-notices            # 重新生成 packaging/third-party-notices.json（改依赖后必跑）
+cargo run --locked -p gen-notices -- --check # 重新生成后与入库文件逐字节比对；CI Windows job 跑它
+```
+
+`--check` 退出码：`0` 一致，`1` 漂移或有 `license: null`（既无 `license` 也无 `license_file`）。缺许可证只能通过 `packaging/license-overrides.json` 补（每条必须写 `reason`；指向不存在 / 重复的条目报错）。`cargo metadata` 的字段是 snake_case（`license_file`）；同一包不同版本是两条。
 
 ### CLI
 
@@ -147,16 +163,16 @@ cargo build --locked -p clearner-desktop                                      # 
 cargo build --release --locked --features tauri/custom-protocol -p clearner-desktop   # 发布态 exe：内嵌 dist，改前端后必须先 npm run build
 ```
 
-tauri-driver 冒烟（手动，不进 CI；结论写入 `docs/phase-1-report.md` §5.5，0(b) 的记录在 `docs/phase-0b-report.md`）：
+tauri-driver 冒烟（手动，不进 CI；结论写入 `docs/phase-2-report.md` §5.5，历史记录在 `docs/phase-1-report.md` §5.5 与 `docs/phase-0b-report.md`）：
 
 ```powershell
 cargo install tauri-driver                      # 2.x
 # msedgedriver 与本机 WebView2 运行时同版本，解压到 target/msedgedriver/msedgedriver.exe（或设 MSEDGEDRIVER）
-cd frontend; npm run smoke                      # 70 项：建档 → 学习路径 → 练习列表 → 进题 → 键入/自动保存 → 运行/提交 → 路径反映完成 → 教程目录/标记已读 → 测验作答/提交/历史 → 用户切换 → 设置（许可 / 字号）→ 关闭握手 → 重开恢复（历史摘要）→ 清空进度 → 单实例 → 再次关闭
+cd frontend; npm run smoke                      # 76 项：建档 → 学习路径 → 练习列表 → 进题 → 键入/自动保存 → 运行/提交 → 路径反映完成 → 教程目录/标记已读 → 测验作答/提交/历史 → 用户切换 / 重命名 / 删除档案 → 设置（许可三组 / 工具链校验记录与重新校验 / 字号）→ 关闭握手 → 重开恢复（历史摘要）→ 清空进度 → 单实例 → 再次关闭
 $env:CLEARNER_SMOKE_EXE = "<repo>\target\release\clearner.exe"; $env:CLEARNER_SMOKE_EMBEDDED = "1"; npm run smoke   # 跑发布态 exe，不起 vite
 ```
 
-冒烟把数据目录隔离到 `target/smoke-data`、driver 日志写到 `target/smoke-driver.log`；退出码 0 表示全部断言通过。应用数据目录由 `CLEARNER_DATA_DIR` 覆盖（测试、冒烟、开发态都用它），默认 `%LOCALAPPDATA%\Clearner`；日志在 `<数据目录>\logs\clearner.log.<日期>`，debug 构建或设置 `CLEARNER_TRACE` 时同时写 stderr。
+冒烟把数据目录隔离到 `target/smoke-data`、driver 日志写到 `target/smoke-driver.log`；退出码 0 表示全部断言通过。应用数据目录由 `CLEARNER_DATA_DIR` 覆盖（测试、冒烟、开发态都用它），默认 `%LOCALAPPDATA%\Clearner`；日志在 `<数据目录>\logs\clearner.log.<日期>`（按天轮转、保留 7 份，启动期清扫到总量 ≤ 32 MiB，只认这个文件名形态），debug 构建或设置 `CLEARNER_TRACE` 时同时写 stderr。
 
 ## 核心架构与数据流
 
@@ -173,10 +189,13 @@ content-lint ──→ content / schemas/*.json + application::toolchain（回�
 clearner-desktop ──→ application ──→ storage ──→ judge-core（只复用 ResourceLimits）
                         │        └──────→ judge-core / judge-windows（组装 JudgeService，内存上限 256 MiB 由这里注入）
                         ├──→ quiz-core（只复用 score / canonical_answers；QuizMeta → QuizKey 与错误码映射在 application）
-                        └──→ content（只读索引；用例由 content_source 映射成 TestCase）
+                        ├──→ content（只读索引；用例由 content_source 映射成 TestCase）
+                        └──→ packaging/third-party-notices.json（include_str! 编译期内嵌，不读磁盘）
                         └── 不依赖 Tauri；桌面层只做参数转换、事件转发与窗口生命周期
 
-fetch-toolchain：独立工具，产出 .toolchain/ucrt64，不参与判题流程
+fetch-toolchain：独立工具，产出 .toolchain/ucrt64 + .toolchain/files.json，不参与判题流程
+gen-notices：独立工具，读 Cargo.lock / frontend/package-lock.json / packaging/toolchain.lock.json，
+             产出 packaging/third-party-notices.json；只在开发期运行，应用只内嵌它的产物
 ```
 
 - `judge-core` 是平台无关层，禁止依赖 Tauri、Windows API 或平台专用 crate。它也不读取内容仓库：源码、题目、用例和资源限制全部由调用方注入 `JudgeRequest`。
@@ -184,9 +203,9 @@ fetch-toolchain：独立工具，产出 .toolchain/ucrt64，不参与判题流�
 - `judge-windows` 实现 `judge-core::ProcessExecutor`，集中容纳 Win32 和 `unsafe`。workspace 默认 `unsafe_code = "forbid"`，不要为绕过该边界把 unsafe 扩散到其它 crate。
 - `judge-cli` 负责参数与文件适配、工具链定位和依赖组装；判题决策仍属于 `judge-core`，不要在 CLI 中另写一套分类逻辑。
 - `judge-core` 测试通过 mock executor 驱动编译/运行分支；`judge-windows` 和 CLI matrix 测试才执行真实 Windows 进程与 GCC。
-- `storage` 是唯一写 SQL 的 crate（sqlx + 迁移 + 代码文件原子写 + 崩溃恢复）；`application` 负责用例编排、`(userId, problemId)` 临界区、Task Manager、关闭闸门、学习路径派生（`learning::derive_learning_path` 纯函数）、教程进度与每用户设置，以及 1(c) 的会话轮换（`session::SessionRing`）、应用级协调区、`QuizService`、`account::{switch_user, clear_progress}` 与 `notices`；`clearner-desktop` 只有 Tauri 命令、事件转发和关闭握手，业务判断不要写在命令里。
+- `storage` 是唯一写 SQL 的 crate（sqlx + 迁移 + 代码文件原子写 + 崩溃恢复）；`application` 负责用例编排、`(userId, problemId)` 临界区、Task Manager、关闭闸门、学习路径派生（`learning::derive_learning_path` 纯函数）、教程进度与每用户设置，以及 1(c) 的会话轮换（`session::SessionRing`）、应用级协调区、`QuizService`、`account::{switch_user, clear_progress}` 与 `notices`，以及 2(a) 的 `account::{rename_user, delete_user}`、工具链自检（`boot::{check_toolchain, verify_toolchain}` + `toolchain::ToolchainFiles`，校验记录存 `app_settings` KV）与内嵌许可清单（`notices::ThirdPartyNotices`）；`clearner-desktop` 只有 Tauri 命令、事件转发和关闭握手，业务判断不要写在命令里。
 - `content` 只读内容包（结构 + 语义校验，不依赖平台、Tauri 或 JSON Schema）；`application::content_source` 负责定位目录、把 `CaseSpec` 映射成 `judge_core::TestCase`。运行期不做 Schema 校验，Schema 只给 `content-lint`。
-- 工具链定位逻辑同时存在于 `judge-cli` 与 `application::toolchain`（有意复制，避免 application 依赖 CLI）；改一处要同步另一处。`content-lint` 直接复用 `application::toolchain`，不要写第三份。
+- 工具链定位逻辑同时存在于 `judge-cli` 与 `application::toolchain`（有意复制，避免 application 依赖 CLI）；改一处要同步另一处。`content-lint` 直接复用 `application::toolchain`，不要写第三份。`files.json` 的结构体同样有两份同形定义（`tools/fetch-toolchain/src/files.rs` 的 `FileManifest` 与 `crates/application/src/toolchain.rs` 的 `ToolchainFiles`，都 `deny_unknown_fields`），由共享夹具 `tests/fixtures/toolchain-files/minimal/` 钉死；改字段或指纹算法两侧一起改。
 
 ### 一次判题
 
@@ -219,14 +238,14 @@ stdin EOF 依赖自定义 `StdinWriter`：先 `FlushFileBuffers`，再关闭服�
 ### 桌面骨架数据流
 
 ```text
-前端 gateways/ipc.ts ──invoke──▶ clearner-desktop commands.rs ──▶ application（CodeService / JudgeManager / UserService / ProblemService / LearningService / TutorialService / SettingsService / QuizService + account::{switch_user, clear_progress} + notices）──▶ storage / JudgeService / ContentPack / quiz-core
+前端 gateways/ipc.ts ──invoke──▶ clearner-desktop commands.rs（32 个命令）──▶ application（CodeService / JudgeManager / UserService / ProblemService / LearningService / TutorialService / SettingsService / QuizService + account::{switch_user, rename_user, delete_user, clear_progress} + boot::{check_toolchain, verify_toolchain} + notices）──▶ storage / JudgeService / ContentPack / quiz-core
 前端 gateways/events.ts ◀─listen── events.rs（judge-event / close-requested / toolchain-status；judge-core 事件原样透传）
 ```
 
 前端唯一装配点是 `frontend/src/gateways/index.ts`（`createGateways(call)` + `createEventListeners(listen)` → `{ gateways, eventListeners }`），store 一律从 `../gateways` 导入；Playwright E2E 的 MockGateway 通过 `vite --mode e2e` 的别名换成 `e2e/mock/index.ts`，不在业务代码里留分支。
 
 - 路由（`lib/router.tsx`，hash 路由，按路由 `lazy` 分包；路径常量在 `lib/routes.ts`，因为被 `router.tsx` 静态 import 的 `AppLayout` 也要用它们，放回 `router.tsx` 会循环 import）：`/profile` 建档页（`needsProfile` 时必经）→ `/` 学习路径（`get_learning_path`；`LearningPathPage` **不得 import react-markdown / ProblemPanel**，首屏体积）→ `/problems` 练习列表（`list_problems`，筛选透传后端，按 `(unitId, lessonId)` 分组）→ `/problems/:problemId` 工作区（`load_code` 与 `get_problem` 并行）→ `/tutorials/:tutorialId` 教程页 → `/quizzes/:quizId` 测验页（`get_quiz` 与 `get_quiz_history` 并行，打点 `quiz-ready`）→ `/settings` 设置页；`*` → `/`。`WorkspacePage` 用 `useBlocker` 在离开路由前 `flush(problemId)`，失败则阻止跳转。
-- 启动：`main` 记 `Instant` → 单实例插件（第一个注册）→ `setup`：初始化日志（`WorkerGuard` 放进 `AppState`）→ `application::bootstrap`（打开 DB、迁移、启动期清扫、读上次关闭标记、**严格加载内容包**，任一内容问题即 `CONTENT_CORRUPT` 不启动）→ 工具链自检在后台 `spawn` → 前端 `get_boot_context` 决定进建档页还是学习路径。前端打点 `boot-context` → `learning-path-ready`（首屏）→ `workspace-ready`（进题）。
+- 启动：`main` 记 `Instant` → 单实例插件（第一个注册）→ `setup`：初始化日志（`WorkerGuard` 放进 `AppState`，先 `sweep_logs` 清扫）→ `application::bootstrap`（打开 DB、迁移、启动期清扫、读上次关闭标记、**严格加载内容包**，任一内容问题即 `CONTENT_CORRUPT` 不启动）→ 工具链自检在后台 `spawn`（`check_toolchain` → 发 `toolchain-status` → 仍为 `Checking` 则 `verify_toolchain`，进度按同一事件推送）→ 前端 `get_boot_context` 决定进建档页还是学习路径。前端打点 `boot-context` → `learning-path-ready`（首屏）→ `workspace-ready`（进题）。
 - 保存：前端 `AutosaveController` 800 ms 去抖（组合态不入队）→ `saveStore.enqueue` 入队瞬间冻结 `{source, userContext, generation, revision}` → 每题串行 → `save_code` → 临界区内校验版本 → `storage.save_code`（写 tmp → fsync → rename → 事务推进 revision）。
 - 判题：运行/提交前前端先 `flush`（SAV-004，失败则阻止）→ `start_judge`（临界区内校验并用请求 `source` 保存推进 revision，再用请求字节 + 内容包用例构造 `JudgeRequest`）→ 事件驱动 `judgeStore`（按 `taskId` 过滤、`sequence` 去重、终态取 `finalReport`）→ 两个终态收口（`finish` / `force_finish`）都写 `submission_summaries`，SUBMIT + AC 另写 `completed_at`；落库失败只置 `persisted=false`，结果照常下发。
 - 关闭：`CloseRequested` → `prevent_close` → `close-requested{attemptId}` → 前端 `flushAll`（先 `await` `saveStore.registerFlushHook` 注册的异步钩子，如教程阅读位置、测验草稿；再等保存队列）→ 全部成功 `confirm_close`（关闸 → 取消任务 ≤5 s → 写 clean 标记 → 刷日志 → `exit(0)`）/ 任一失败 `cancel_close`（窗口保留）；前端 8 s 未响应按非 clean 退出。
@@ -255,7 +274,7 @@ stdin EOF 依赖自定义 `StdinWriter`：先 `FlushFileBuffers`，再关闭服�
 - 前端只做展示与编排：判题分类、结果优先级、错误码全部来自后端；前端不要自己推断 AC/WA。
 - 隐藏用例的 I/O 字段在 Rust 序列化时已省略；前端对隐藏用例永远不要读取 `input/expected/stdout/stderr/firstDiff`，日志同样不记用例内容。
 - `CLEARNER_DATA_DIR` 用于测试、冒烟与开发态隔离；不设时写 `%LOCALAPPDATA%\Clearner`。任何测试都不得碰真实数据目录。
-- 冒烟断言用 `data-judge`、`.display-name`、`.save-state-*`、`.toolchain-*`、`.cm-content`、`data-problem-id`（学习路径 / 列表 / 教程页的题目链接与题面面板都有，列表项另带 `data-completed`；跨页同名钩子用 `data-route="learning-path|problems|workspace|tutorial|quiz|settings"` 限定）、`data-recommended-type / data-recommended-id / data-all-completed`、`data-unit-id / data-unit-status`、`data-lesson-id / data-lesson-status / data-tutorial-read`、`data-tutorial-id`、`data-quiz-id / data-quiz-status`、`.toc button[data-anchor]`（当前项 `aria-current="location"`）、`[data-read]`、`button.mark-read`、`#font-size`、`pre[data-sample="input|expected"]`、测验页 `[data-route="quiz"][data-quiz-id][data-quiz-state="answering|result"]` / `data-quiz-score / -total / -passed / -history-count` / `fieldset[data-question-id] input[data-option-id]` / `button[data-quiz-submit]` / `[data-correct]` / `.outcome-explanation` / `[data-answered-count]` / `button[data-quiz-retake]`、用户菜单 `.workspace-header button[data-user-name]` / `.user-menu [role='menuitem'][data-menu-id$='-switch']`（antd 6 `Dropdown` 的 `classNames.root`）/ `[data-switch-user] li.user-item[data-user-id][data-current]` / `button[data-switch-to]` / `#display-name`、设置页 `[data-settings-section="notices"] button[data-notices-load]` / `pre.notices[data-notices-text]` / `[data-notices-unavailable]` / `[data-settings-section="clear"] [data-clear-user]` / `button[data-clear-start]` / `.ant-modal.confirm-clear-step-1 / -2`、工作区 `section[data-summary="history"] [data-summary-status]` 等稳定钩子，不依赖中文文案；改这些钩子要同步 `frontend/scripts/smoke.mjs`。WebDriver 的 `getText()` 会带上 CSS `::before` 的文字，比对前先剥掉标签。
+- 冒烟断言用 `data-judge`、`.display-name`、`.save-state-*`、`.toolchain-*`、`.cm-content`、`data-problem-id`（学习路径 / 列表 / 教程页的题目链接与题面面板都有，列表项另带 `data-completed`；跨页同名钩子用 `data-route="learning-path|problems|workspace|tutorial|quiz|settings"` 限定）、`data-recommended-type / data-recommended-id / data-all-completed`、`data-unit-id / data-unit-status`、`data-lesson-id / data-lesson-status / data-tutorial-read`、`data-tutorial-id`、`data-quiz-id / data-quiz-status`、`.toc button[data-anchor]`（当前项 `aria-current="location"`）、`[data-read]`、`button.mark-read`、`#font-size`、`pre[data-sample="input|expected"]`、测验页 `[data-route="quiz"][data-quiz-id][data-quiz-state="answering|result"]` / `data-quiz-score / -total / -passed / -history-count` / `fieldset[data-question-id] input[data-option-id]` / `button[data-quiz-submit]` / `[data-correct]` / `.outcome-explanation` / `[data-answered-count]` / `button[data-quiz-retake]`、用户菜单 `.workspace-header button[data-user-name]` / `.user-menu [role='menuitem'][data-menu-id$='-switch']`（antd 6 `Dropdown` 的 `classNames.root`）/ `[data-switch-user] li.user-item[data-user-id][data-current]` / `button[data-switch-to]` / `button[data-rename-user={id}]` / `form[data-rename-form={id}]` / `button[data-rename-submit]` / `button[data-rename-cancel]` / `[data-rename-error={code}]` / `button[data-delete-user={id}][data-delete-disabled-reason]` / `[data-delete-error={code}]` / `[data-switch-error]` / `.ant-modal.confirm-delete-user-step-1 / -2` / `#display-name`、设置页 `[data-settings-section="about|toolchain|notices|clear"]`（四个 `section` 各带一个值；「关于」与「工具链」区都有 `dl.settings-info`，选择器必须先限定 section）/ `[data-toolchain-state]` / `[data-toolchain-progress][data-done][data-total]` / `[data-toolchain-verified][data-verified-at][data-file-count]` / `ul[data-toolchain-detail] li[data-integrity-path]` / `[data-toolchain-repair]` / `button[data-toolchain-verify]` / `[data-notices-group="toolchain|rust|npm"][data-notice-count]` / `li[data-notice-name]` / `.notice-license-unknown` / `button[data-notices-expand]` / `[data-settings-section="notices"] button[data-notices-load]` / `pre.notices[data-notices-text]` / `[data-notices-unavailable]` / `[data-settings-section="clear"] [data-clear-user]` / `button[data-clear-start]` / `.ant-modal.confirm-clear-step-1 / -2`、工作区 `section[data-summary="history"] [data-summary-status]` 等稳定钩子，不依赖中文文案；改这些钩子要同步 `frontend/scripts/smoke.mjs`。WebDriver 的 `getText()` 会带上 CSS `::before` 的文字，比对前先剥掉标签。
 - 布局高度链 `html/body/#root → .app-shell{height:100%} → .app-body{flex:1;min-height:0} → main{flex:1;min-height:0}` 是工作区三栏、教程正文滚动、阅读进度判定的前提：antd `<App>` 必须写 `component={false}`（默认包裹层 `div.ant-app` 没有高度，会把整条链打断成整页滚动）；页面里再包任何无高度的 wrapper 也会同样打断。
 
 ## 内容包契约（阶段 1a）
@@ -299,12 +318,28 @@ stdin EOF 依赖自定义 `StdinWriter`：先 `FlushFileBuffers`，再关闭服�
 - 成绩 append-only：`storage::quiz` 只有 insert / select，**唯一**的 `DELETE FROM quiz_attempts` 在 `clear_user_progress` 事务内（架构 §12.2）。`result_json` 只存提交后可展示的快照（每题得分 / 正确答案 / 解析），不含 user_id / sessionId。
 - 学习路径成绩语义（`learning::quiz_outcome_map`）：`passed` = 任一版本曾通过；`lastScore` = 最新一条（任意版本）；`bestScore` = **仅当前 content_version** 内最高，无则 `null`。`get_quiz_history` 返回全部版本、`submitted_at DESC`；`get_quiz_result(attempt_id)` 不存在 / 非本人 → `null`。
 - `QuizView` 永不带 `correct` / `explanation`（QUIZ-003），两者只在提交后的 `QuizAttemptDetail` 出现；草稿只在 `content_version == 当前` 时回传，提交消费草稿。前端 `quizStore.writeDraft` 在 `view === null` 时不写（空答案会覆盖已存草稿）。
-- `get_third_party_notices` 不带 `user_context`，永远不返回错误：工具链缺失 / `licenses.txt` 不存在 / 读失败一律 `available = false`（INS-003）。清单路径由 `toolchain::locate()` 的父目录推出，不硬编码 `.toolchain`。
+- `get_third_party_notices` 不带 `user_context`，永远不返回错误：`available` / `text` 只描述 MSYS2 的 `licenses.txt`（工具链缺失 / 文件不存在 / 读失败一律 `available = false`，INS-003）；2(a) 起它还带编译期内嵌的 `toolchain / rust / npm` 三组结构化条目（见「阶段 2(a) 契约」）。清单路径由 `toolchain::locate()` 的父目录推出，不硬编码 `.toolchain`。
 - `judgeStore.cancel` 与 `JudgeFinished` 有竞争：终态事件先到时不得再把 `phase` 置回 `cancelling`（`state.taskId === taskId && state.phase !== null` 才置）。
-- Playwright E2E（`frontend/e2e/`，`npm run test:e2e`）跑的是 `vite --mode e2e` 下的浏览器页面 + MockGateway，不经过 Tauri IPC 与 GCC；真实 IPC 仍只有手动冒烟。别名正则必须锚定 `^(?:\.\.?\/)+gateways$`，否则 `gateways/types` / `gateways/ipc` 被劫持（表现为 `toIpcError` 为 undefined）。`baseURL` / `server.host` 用 `127.0.0.1`（本机 Vite 的 `localhost` 只听 `::1`）。用例一律用真实点击导航，`page.goto` 只用于刷新（hash 路由下直接改 `location.hash` 不触发路由重渲染）。故障 / 竞争场景由 `window.__clearnerMock.scenario(name)` 切换：`judge-active` / `switch-blocked` / `quiz-conflict` / `quiz-storage-fail` / `notices-unavailable`。mock 文件放 `e2e/`（`src/` 之外，生产包不可能包含），`check:offline` 再查一遍 dist 不含哨兵。
+- Playwright E2E（`frontend/e2e/`，`npm run test:e2e`）跑的是 `vite --mode e2e` 下的浏览器页面 + MockGateway，不经过 Tauri IPC 与 GCC；真实 IPC 仍只有手动冒烟。别名正则必须锚定 `^(?:\.\.?\/)+gateways$`，否则 `gateways/types` / `gateways/ipc` 被劫持（表现为 `toIpcError` 为 undefined）。`baseURL` / `server.host` 用 `127.0.0.1`（本机 Vite 的 `localhost` 只听 `::1`）。用例一律用真实点击导航，`page.goto` 只用于刷新（hash 路由下直接改 `location.hash` 不触发路由重渲染）。故障 / 竞争场景由 `window.__clearnerMock.scenario(name)` 切换：`judge-active` / `switch-blocked` / `quiz-conflict` / `quiz-storage-fail` / `notices-unavailable` / `toolchain-corrupt`。mock 文件放 `e2e/`（`src/` 之外，生产包不可能包含），`check:offline` 再查一遍 dist 不含哨兵。
 - `Root` 清空用户范围 store 的 effect 必须是 `useLayoutEffect`（按 `sessionId`）：页面载入数据的 `useEffect` 在被动 effect 阶段才跑，若在它们之后清空，载入结果会被当作旧序号丢弃、页面停在空白。
 - 冒烟 / E2E 点 antd `Modal` 内的按钮前先等动画停稳（`waitForStill`：连续两次轮询的 `getElementRect` 相同），zoom-in 期间 `elementClick` 会落到遮罩上；`Dropdown` 浮层挂 body，菜单项在 `body` 下找。
 - 改测验 / 会话 / 清空相关代码后必跑：`cargo test --locked -p quiz-core`、`cargo test --locked -p storage --test quiz`、`cargo test --locked -p application`、`cargo test --locked -p clearner-desktop`、`cd frontend; npm run test && npm run test:e2e`；冒烟第 37–45 / 54–65 项覆盖测验 / 切换 / 历史摘要 / 清空。
+
+## 阶段 2(a) 契约：工具链自检 / 档案管理 / 许可清单 / 日志
+
+- 工具链四态 `ToolchainState = Checking | Ready | Missing | Corrupt`，`ToolchainStatus{state, summary, dir, progress, verified, detail}`（`Option` 一律序列化为 `null`：`progress` 只在校验进行中有、`verified` 只在经真实 (b) 级通过的 `Ready` 有、`detail` 只在 `Corrupt` 有）。前端只认 `state === "ready"` 为可判题；`corrupt` 与 `missing` 都禁用运行 / 提交，提示「修复方法见设置 → 工具链」。
+- 启动期 (a) 级 `check_toolchain`（`boot.rs`）：定位 → `ToolchainFiles::read`（读 `<工具链目录>/../files.json`，即 `.toolchain/files.json`）→ `check_key_files`（清单里 `bin/` 下全部 + 文件名以 `cc1` 开头的条目，只查存在与大小，不枚举磁盘）→ 与 `app_settings` KV 里的 `IntegrityRecord` 比对**三元组**（`appVersion` + `lockSha256` + 指纹）→ 全同则 `Ready`（缓存命中，约几毫秒），否则停在 `Checking` 等 (b)。定位失败才是 `Missing`；**清单缺失 / 损坏 / 根目录名不符是 `Corrupt{stage: manifest, reason: missing|invalid|root-mismatch}`**，不是 `Missing`——目录在但清单不对，要按损坏处理。
+- (b) 级 `verify_toolchain`（`boot.rs`，`lib.rs` 在 `Checking` 时接着 `await`，设置页 `verify_toolchain` 命令手动触发）：全程持 `verify_lock`（同一时刻只有一次校验）；状态为 `Missing` 时先重跑一次 (a)（用户装好工具链后手动点）；`spawn_blocking` 跑 `verify_full` 全量 SHA-256（每 256 个文件查一次关闸），字节进度经 `on_progress` 推送整份状态、按 `PROGRESS_INTERVAL = 100 ms` 节流。`Intact` → 写 KV 缓存 + `Ready`（写失败只 warn，不影响本次可用）；`Damaged` → `Corrupt{stage: full}`；关闸 → `Aborted`，**不写缓存也不改状态**。debug 构建的 sha2 慢 ~7 倍（全量 10.7 s vs release 1.5 s），只是开发态现象。
+- `start_judge` 的门禁 `ensure_toolchain_ready`（`judge.rs`）：`Ready` 先过 `precheck`（重读清单算指纹与缓存记录比对，不符 → 置 `Corrupt{stage: manifest-changed}` 并返回 `TOOLCHAIN_INTEGRITY_FAILED`）；`Corrupt` → `TOOLCHAIN_INTEGRITY_FAILED{detail}`（`detail` 就是整份明细）；`Checking` → `TOOLCHAIN_UNAVAILABLE{state: verifying}`；`Missing` → `TOOLCHAIN_UNAVAILABLE{state: missing}`。严格模式：(b) 没过之前绝不启动判题。测试注入的 mock 工厂 `verified = None`，跳过 `precheck`。
+- `ToolchainIntegrityDetail{stage, reason, missing, unreadable, sizeMismatch[{path, expectedBytes, actualBytes}], hashMismatch, truncated}`：每个列表后端截到 `INTEGRITY_DETAIL_LIMIT = 50` 条、任一被截 `truncated = true`，前端只展示前 20 条。`stage ∈ manifest | manifest-changed | key-files | full | internal`。
+- `files.json` 由 `fetch-toolchain fetch` 写在 `.toolchain/`（与 `report.json` / `licenses.txt` 同层，`ucrt64/` 不含自身清单）；指纹 = 对 `files` 按 key 字节序拼接 `"{path}\0{sha256}\n"` 做 SHA-256；`root` 必须等于工具链目录名。两份同形结构体（`fetch-toolchain::files::FileManifest` / `application::toolchain::ToolchainFiles`，都 `deny_unknown_fields`）由 `tests/fixtures/toolchain-files/minimal/` 钉死，改字段两侧一起改。清单外多出的文件忽略（只打印）。
+- `rename_user`（`account.rs`）：协调区**读锁**，`gate.check → coordination.read → check_session → 存在 → validate_display_name → 落库`；不改 `userId` / `sessionId`，返回 `UserSummary`。前端 `bootStore.renameUser` 只在目标是当前用户时替换 `displayName`（sessionId 不变，不触发 `Root` reset）。
+- `delete_user`（`account.rs`）：协调区**写锁**（与 `switch_user` 的 `exists → set_current` 互斥，且让 `ensure_judge_idle` 与 `start_judge` 的读锁原子）。顺序固定 `gate.check → coordination.write → check_session → 判题必须 Idle → 非当前（`USER_DELETE_BLOCKED{reason: current-user}`）→ 至少留一个（`{reason: last-profile}`）→ 存在（`CONTENT_NOT_FOUND{userId}`）→ storage.delete_user → 返回剩余列表`。**判题进行中复用 `USER_SWITCH_BLOCKED{reason: judge-active}`**（可重试），`USER_DELETE_BLOCKED` 只表示两条不可重试的限制。物理删除：单事务逐表删并计数（FK `ON DELETE CASCADE` 只是兜底），提交后尽力删 `<root>/users/<uid>` 与 `<root>/tmp/<uid>`，失败只 warn。不轮换会话（删的永远不是当前用户）。删除 / 重命名前不需要 `flushAll`。
+- 许可清单（INS-006）：`packaging/third-party-notices.json` 由 `cargo run -p gen-notices` 对三个 lock 确定性生成（无时间戳，`generatedFrom` 记三个 lock 的 SHA-256；条目按 `(name, version)` 去重、按 name 排序；`licenseFile` / `repository` 为 `None` 时省略键），`application::notices` 用 `include_str!` 编译期内嵌、`OnceLock` 解析一次——安装包不需要另带文件，改清单必须重新编译。`--check` 逐字节比对入库文件且遇 `license: null` 退出码 1，CI 每次都跑；**改任何依赖（Cargo.lock / package-lock.json / toolchain.lock.json）后必须重新生成**，否则 CI 失败。缺 `license` 的包走 `packaging/license-overrides.json`（必须有 `reason`），指向不存在条目的过期覆盖会报错。`cargo metadata` 的字段是 snake_case（`license_file`），夹具 `tests/fixtures/notices/` 同形。`get_third_party_notices` 的三组条目永远可用（内嵌），`available / text` 只描述 MSYS2 `licenses.txt`。许可**全文**不在本阶段（TBD-23，2(b)）。
+- 日志（`logging.rs`）：按天轮转 `clearner.log.YYYY-MM-DD`，`tracing-appender` 保留 7 份，另在 `init()` 建 appender 前 `sweep_logs` 清扫到 **≤ 7 份且总量 ≤ 32 MiB**（只认该命名的普通文件，从最旧删起；其它文件 / 子目录不碰；失败只 `eprintln!` 不阻止启动）。只在启动期清扫，运行中不再查总量；只有真的删了文件才记「日志清扫」。
+- DTO 同步：`types.ts` 的 `ToolchainStatus` / `ToolchainProgress` / `IntegrityRecord` / `FileSizeMismatch` / `ToolchainIntegrityDetail` / `NoticeEntry` 是 `judge.rs` / `toolchain.rs` / `notices.rs` 与 `dto.rs` 的手工镜像；`apps/desktop/src-tauri/tests/dto.rs` 钉住线上形状。网关：`BootGateway.verifyToolchain()`、`UserGateway.rename / delete`。
+- 冒烟 76 项（用户菜单多出重命名 / 删除，设置页多出三组许可计数、校验记录、手动校验）；E2E 24 个用例（`e2e/toolchain.spec.ts` / `e2e/notices.spec.ts` 用 `toolchain-corrupt` / `notices-unavailable` 场景）。
+- 改自检 / 档案 / 许可 / 日志相关代码后必跑：`cargo test --locked -p application --test toolchain`、`cargo test --locked -p application --test account`、`cargo test --locked -p fetch-toolchain`、`cargo test --locked -p gen-notices`、`cargo test --locked -p clearner-desktop`（含 `logging` 与 `dto`）、`cd frontend; npm run test && npm run test:e2e`；改依赖后 `cargo run -q -p gen-notices -- --check`。
 
 ## 真实工具链回归
 

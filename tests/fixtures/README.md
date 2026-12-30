@@ -151,3 +151,37 @@ tests/fixtures/markdown-headings/
 - 已知、被约定排除的差异（内容里不要写）：Setext 下划线标题（Rust 不识别）、闭合井号 `## x ##`
   （remark 剥掉、Rust 当文字）、`~~~` 波浪线围栏（Rust 只认反引号围栏）、≥ 4 空格缩进的 `#` 行
   （remark 视为缩进代码、Rust 仍当标题）。
+
+## 工具链清单夹具（`toolchain-files/minimal/`）
+
+`.toolchain/files.json`（`fetch-toolchain fetch` 产出、`verify` 读取）与应用侧安装自检（`crates/application/src/toolchain.rs`，
+SRS INS-003）有两份同形结构：`tools/fetch-toolchain/src/files.rs` 与 application 各自解析同一个文件、各自复算指纹。
+改字段 / 路径分隔符 / 指纹算法（按 key 字节序拼接 `"{path}\0{sha256}\n"` 再 SHA-256）要同步两处，并让两侧测试都过：
+
+```text
+tests/fixtures/toolchain-files/minimal/
+├─ files.json        schema 1：profile "fixture"、root "ucrt64"、4 个文件 / 62 字节，指纹固定为 bb30c934…（两侧测试里钉死）
+└─ ucrt64/           四个公开 SHA-256 向量文件：bin/gcc.exe = "abc"、bin/cc1.exe = NIST 56 字节向量、
+                     lib/gcc/x86_64-w64-mingw32/15.2.0/cc1.exe = "abc"（不在 bin/ 下，覆盖按文件名挑关键文件的规则）、lib/libc.a = 空
+```
+
+- `fetch-toolchain`：`files::tests`（重建清单与夹具逐项相同、指纹钉死、`verify` 四类不符、坏清单被拒）。
+- application：`crates/application/src/toolchain.rs` 单元测试 + `tests/toolchain.rs` 集成测试把夹具复制到临时目录再变形。
+- 三个「exe / a」只是字节向量，不是可执行文件；不要用真实工具链二进制替换它们。
+
+## 许可清单夹具（`notices/`）
+
+`tools/gen-notices` 的测试输入（SRS INS-006）：三份精简的 lock 快照 + 一份覆盖样例，都是 JSON，字段名与真实来源一致：
+
+```text
+tests/fixtures/notices/
+├─ cargo-metadata.json     cargo metadata 的 packages 片段（snake_case）：workspace 成员（source null，应跳过）、
+│                          serde（去重）、windows-sys（license null 但有 license_file）、git 来源的包
+├─ package-lock.json       npm lock v3 片段：根 ""（跳过）、link: 依赖（跳过）、别名包 `string-width-cjs`（记真实名字
+│                          string-width）、无 version / resolved 的 peer 条目（跳过）
+├─ toolchain.lock.json     与 packaging/toolchain.lock.json 同形的两个 MSYS2 包（license 原样保留）
+└─ license-overrides.json  补缺示例：一条带 reason 的覆盖；指向不存在条目的过期覆盖由测试在代码里构造（必须报错）
+```
+
+- `cargo metadata` 的字段是 `license_file`（snake_case），真实输出与夹具都不要套 camelCase。
+- `tests/fixtures/notices/` 只给测试；入库清单 `packaging/third-party-notices.json` 由 `cargo run -p gen-notices` 对真实 lock 生成，CI 用 `--check` 逐字节比对。

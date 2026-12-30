@@ -417,8 +417,8 @@ ProgressGateway
 | `get_problem` | 获取题面、模板、公开样例和提示 | 默认不返回答案；绝不返回隐藏用例 |
 | `list_users` / `create_user` | 查询或创建本地用户档案 | `list_users` 返回 `UserSummary{userId, displayName}`（按创建时间）；使用不可变用户 ID，显示名称可重复；`create_user` 把新档案设为当前用户但**不轮换会话**，前端紧接着调用 `switch_user` |
 | `switch_user` | 切换活动用户会话并返回完整 `BootContext` | 前端先按旧会话 `flushAll`（去抖中的修改、阅读位置、测验草稿），失败则不切换；有活动判题（含取消中）时返回 `USER_SWITCH_BLOCKED` 且不写任何数据；成功后旧 sessionId 立即失效 |
-| `rename_user` | 重命名本地用户 | P1 可选能力，不改变用户 ID 或数据归属 |
-| `delete_user` | 删除非当前本地用户及其代码、进度和成绩 | P1 可选能力；二次确认并明确范围，活动任务中拒绝，至少保留一个档案 |
+| `rename_user` | 重命名本地用户档案，返回 `UserSummary` | 不改变用户 ID、数据归属、当前用户与会话（不轮换）；名称规则与建档共用（去空白后 1–32 字符）；目标不存在 → `CONTENT_NOT_FOUND{userId}` |
+| `delete_user` | 删除非当前本地用户及其代码、进度、设置和成绩，返回剩余档案 | 两次确认并明确范围；只能删非当前档案且至少保留一个（否则 `USER_DELETE_BLOCKED{reason: current-user \| last-profile}`，不可重试）；活动判题（含取消中）返回 `USER_SWITCH_BLOCKED{reason: judge-active}`，取消后可重试；单事务级联删除 + 尽力清磁盘目录；不轮换会话 |
 | `get_quiz` | 获取大单元测验题目、分值与当前内容版本的草稿 | 不返回正确答案和解析；草稿只在 `contentVersion` 与当前一致时返回 |
 | `save_quiz_draft` | 保存测验作答草稿 | 按 `(userId, quizId)` upsert；答案引用非法（未知题 / 未知选项 / 单选多选）返回 `QUIZ_CONTENT_INVALID` 且不写；提交在同一事务消费草稿 |
 | `submit_quiz` | 评分并追加当前用户成绩 | clientAttemptId 幂等；系统错误不生成 0 分 |
@@ -434,7 +434,7 @@ ProgressGateway
 | `get_judge_result` | 查询活动或最近完成任务的完整报告 | 较早任务只保证查询 SQLite 摘要；应用进程重启后不承诺恢复完整报告 |
 | `clear_progress` | 清空当前用户学习状态、判题结果、测验成绩与草稿，返回完整 `BootContext` | 保留该用户代码与设置且**递增 generation / revision**（不得回到初值）；与 `switch_user` 同一应用级协调区，活动任务中返回 `USER_SWITCH_BLOCKED`；成功后轮换会话，不影响其他用户 |
 | `get_settings` / `set_settings` | 读取和更新允许项 | 使用字段白名单 |
-| `get_third_party_notices` | 读取内置 GCC 工具链的第三方许可清单 | 不带用户上下文；工具链缺失、文件不存在或读取失败一律返回 `available=false`，**不返回错误**（INS-006）；Rust / npm 依赖清单随安装包提供（阶段 2） |
+| `get_third_party_notices` | 第三方许可：内置 GCC 工具链的许可全文（`licenses.txt`）+ 编译期内嵌的三组结构化清单（工具链 / Rust / npm，§16.1） | 不带用户上下文；工具链缺失、文件不存在或读取失败一律返回 `available=false` / `text=null`，**不返回错误**（INS-006）；三组清单与工具链是否安装无关 |
 
 不向前端提供通用 `execute(command)`、`read_file(path)`、`write_file(path, content)` 或 `query_as_user(userId)` 命令。除创建、切换、重命名和删除档案这些明确的用户管理命令外，用户相关命令必须携带并校验当前 `UserContext`，用户 ID 由后端会话解析后作为存储归属。
 
@@ -608,7 +608,7 @@ Cancelling(taskId, cancelStartedAt)
 1. 全局最多一个 Active/Cancelling 任务。
 2. 任务存在时，新运行或提交返回操作错误 `TASK_IN_PROGRESS`，不得排队创建多个学生进程。
 3. 每个任务持有唯一 ID、所属 `userId`、用户 `sessionId`、取消令牌、代码快照和临时目录。
-4. Active/Cancelling 判题或正在提交的测验存在时，拒绝切换用户并返回 `USER_SWITCH_BLOCKED`；取消判题后须等待清理和任务终态落库，才能切换。
+4. Active/Cancelling 判题或正在提交的测验存在时，拒绝切换用户、清空学习进度与删除档案并返回 `USER_SWITCH_BLOCKED`；取消判题后须等待清理和任务终态落库，才能切换。
 5. 任务完成后按任务创建时的用户 ID 保存结果。旧会话失效只阻止新请求，不能把已启动任务的结果转记到另一用户。
 6. 用户继续编辑不会改变任务快照。
 7. 完成、取消、异常和应用退出均进入统一清理路径；所有终态报告都返回 Application Service 统一保存摘要。
@@ -925,6 +925,8 @@ Linux 适配建议使用：
 
 这同时定义了 SRS INS-003（P0）的自检时机与范围。
 
+**实现落点（阶段 2(a)）**：manifest 即 `.toolchain/files.json`（与 `report.json` / `licenses.txt` 同层，`ucrt64/` 不含自身清单），由 `fetch-toolchain fetch` 写出、`fetch-toolchain verify` 离线核对；结构为逐文件 `{bytes, sha256}`（`/` 分隔的相对路径 → BTreeMap），**指纹 = 对 key 字节序拼接 `"{path}\0{sha256}\n"` 做 SHA-256**，fetch-toolchain 与 application 同一算法、共用夹具 `tests/fixtures/toolchain-files/minimal/`。三段都在 `application`：启动自检 `boot::check_toolchain`（定位 → 读清单 → `check_key_files`：清单里 `bin/` 下与 `cc1*` 的条目只查存在与大小 → 与缓存比对），完整性校验 `boot::verify_toolchain`（`spawn_blocking` 跑 `toolchain::verify_full`，字节进度 ≥ 100 ms 节流经 `toolchain-status` 事件推送，关闸可中止），判题前置检查 `JudgeManager::ensure_toolchain_ready` → `toolchain::precheck`。校验结果缓存在 `app_settings.toolchain_integrity`（无迁移），缓存键 = **应用版本 + lock SHA-256 + 清单指纹** 三元组，任一不同即重做全量。状态机 `Checking → Ready | Corrupt`，另加 `Missing`：`Ready` 之前 `start_judge` 返回 `TOOLCHAIN_UNAVAILABLE{state: verifying}`（严格模式）；清单缺失 / 损坏、关键文件不符、全量不符与前置检查发现清单变化都是 `Corrupt` + `TOOLCHAIN_INTEGRITY_FAILED`，`detail.stage` 区分 `manifest` / `key-files` / `full` / `manifest-changed` / `internal`，各列表最多 50 条并置 `truncated`。`Corrupt` 保留目录，设置页据此显示路径并允许手动重新校验。
+
 Windows 和后续 Linux 应尽量使用相同 GCC major 版本。Linux 的 glibc、动态链接器和 sysroot 兼容性必须单独验证，不能只复制开发机 `/usr/bin/gcc`。
 
 ---
@@ -1113,7 +1115,7 @@ content/
 - 首版无在线账号和业务网络接口；本地显示名称不属于账号凭证。
 - 不发送源代码、用户资料、进度、测验成绩、测试结果、日志或统计。
 - 日志只记录必要的内部用户 UUID、任务 ID、状态、工具链版本和必要系统错误，不记录显示名称、完整源码、测试输入、完整学生输出或完整测验作答。
-- 日志轮转并限制总大小。
+- 日志按天轮转、保留 7 份，启动时清扫到总量 ≤ 32 MiB（`tracing-appender` 没有按大小轮转，总量上限由 `clearner-desktop` 启动期清扫保证，删最旧、只认 `clearner.log.YYYY-MM-DD`）。
 - 未来 Web 版会上传源代码和学习数据，必须另行更新隐私说明、认证授权和用户授权，不能沿用“数据永不离开本机”的表述。
 
 ---
@@ -1208,6 +1210,8 @@ WebView2 离线安装器或固定运行时
 7. 第三方许可清单随包可见，工具链再分发义务未关闭前不得发布。
 8. **安装包与卸载器都应代码签名**（Authenticode）。未签名会触发 SmartScreen 警告并推高杀软误报率，直接污染阶段 3「首次安装」的观察结论。签名证书的获取与续期是独立的外部依赖，需在阶段 2 之前启动流程。
 9. 卸载默认保留所有用户数据，并在卸载说明中明确。
+
+**第三方许可清单的形态（阶段 2(a)，INS-006 / NFR-PKG-003）**：结构化 JSON `packaging/third-party-notices.json`，由 `tools/gen-notices` 生成——Rust 取 `cargo metadata --locked --filter-platform x86_64-pc-windows-msvc` 中 `source` 非空的包，npm 取 `frontend/package-lock.json` 的 `packages`（跳过根目录与 `link:`），工具链取 `packaging/toolchain.lock.json`；输出**确定性**（无时间戳，`generatedFrom` 记三份 lock 的 SHA-256，条目按 name / version 排序去重），每条 `{name, version, license, source[, licenseFile, repository]}`，同一包的不同版本各占一条。`application::notices` 以 `include_str!` **编译期内嵌**，安装包无需另带文件；`get_third_party_notices` 在原有 `licenses.txt` 全文（`available` / `text`，缺失不报错）之外返回 `toolchain / rust / npm` 三组，设置页每组先列 50 条、可展开。元数据缺许可证的条目必须在 `packaging/license-overrides.json` 带理由补上，`gen-notices --check`（CI Windows 作业）在清单漂移、缺许可证或 override 过期时退出码 1。来源页固定为 crates.io / npmjs.com / packages.msys2.org，不取 lock 里的镜像 `resolved`。**许可全文**（Rust / npm 各许可证的完整文本）不在本清单内，列为 TBD-23 留阶段 2(b) 与安装包一起处理。
 
 ### 16.2 Linux 后续包
 
@@ -1495,6 +1499,7 @@ Linux CI 的目的在于尽早发现平台无关层被 Windows API 污染，不�
 | 15.2 | 冷启动与首屏体积实测（测量点见 15.2） | TBD-20 |
 | 7.1、7.3 | CodeMirror 在目标 WebView2 中的中文输入、IME 组合态自动保存、快捷键和性能 | TBD-21 |
 | 9.2 | Tauri 关闭事件与自动保存队列的可靠协作 | TBD-22 |
+| 16.1 | 第三方许可全文（Rust / npm 各许可证完整文本的收集、随包方式与体积） | TBD-23 |
 
 ### 22.2 文档变更记录
 

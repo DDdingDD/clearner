@@ -643,12 +643,12 @@ stderr 不参与比较。即使 stdout 匹配，只要退出码非零，该用�
 | `STALE_GENERATION` | generation 与当前不符（模板已恢复或数据已重置） | 否 | 重新加载代码，不覆盖现有内容 |
 | `SESSION_EXPIRED` | UserContext 的 sessionId 已失效 | 否 | 重新引导进入当前用户，不写入任何数据 |
 | `TASK_IN_PROGRESS` | 已有活动判题任务时再次运行/提交 | 是 | 提示等待或取消当前任务，不排队 |
-| `USER_SWITCH_BLOCKED` | 存在活动判题或测验提交时请求切换用户或清空学习记录（二者都会使当前 sessionId 失效，架构 12.3） | 是 | 提示先完成或取消任务，保持原用户上下文 |
-| `USER_DELETE_BLOCKED` | 试图删除当前用户或最后一个档案 | 否 | 说明限制，不执行删除 |
+| `USER_SWITCH_BLOCKED` | 存在活动判题或测验提交时请求切换用户、清空学习记录或删除档案（三者共用同一应用级协调区，架构 9.3） | 是 | 提示先完成或取消任务，保持原用户上下文 |
+| `USER_DELETE_BLOCKED` | 试图删除当前用户或最后一个档案（USR-006；不可重试，`detail.reason` 为 `current-user` / `last-profile`） | 否 | 说明限制，不执行删除 |
 | `CONTENT_NOT_FOUND` | 内容 ID 不存在 | 否 | 标记具体内容不可用并记录日志 |
 | `CONTENT_CORRUPT` | 内容结构或关联校验失败 | 否 | 标记具体内容不可用，不清空用户进度 |
-| `TOOLCHAIN_UNAVAILABLE` | 编译器或必要文件缺失、不可执行 | 否 | 判题系统错误 + 修复建议；学习功能继续可用 |
-| `TOOLCHAIN_INTEGRITY_FAILED` | 完整性校验（哈希）不匹配 | 否 | 同上，并建议重新安装 |
+| `TOOLCHAIN_UNAVAILABLE` | 编译器或必要文件缺失、不可执行；或 INS-003 完整性校验尚未完成（`detail.state` 为 `missing` / `verifying`，架构 11.4） | 否 | 判题系统错误 + 修复建议；学习功能继续可用；`verifying` 时说明正在校验、稍后即可 |
+| `TOOLCHAIN_INTEGRITY_FAILED` | 完整性校验不通过：清单 `files.json` 缺失或损坏、关键文件缺失 / 大小不符、全量哈希不匹配、判题前置检查发现清单已变化（`detail.stage` 为 `manifest` / `key-files` / `full` / `manifest-changed` / `internal`，附各列表前 50 条） | 否 | 同上，并建议重新安装 |
 | `QUIZ_CONTENT_INVALID` | 测验内容或分值不一致；或提交 / 暂存的答案引用了当前内容版本中不存在的题目、选项，与题型不符（单选多选、重复选项） | 否 | 返回系统错误，不生成 0 分成绩 |
 | `QUIZ_ATTEMPT_CONFLICT` | 同一 clientAttemptId 对应不同测验或答案摘要 | 否 | 返回冲突错误，不作为成功提交 |
 | `QUIZ_STORAGE_FAILED` | 成绩写入失败 | 是 | 不生成成绩记录，提示重试 |
@@ -1206,6 +1206,7 @@ stderr 不参与比较。即使 stdout 匹配，只要退出码非零，该用�
 | TBD-20 | 首屏体积与冷启动实测（Ant Design 首屏开销、是否打包中文字体），不迟于阶段 1 完成实测（阶段 1 已按 1(b)/1(c) 两次实测：首屏 ≈ 635 kB / 208 kB gzip，不打包中文字体；发布态热态进程→首屏 1.06–1.13 s，页面→首屏 0.49–0.56 s，均满足 NFR-PERF-002；见 `docs/phase-1-report.md` §5.3 与 §12） | 阶段 1 |
 | TBD-21 | CodeMirror 6 在目标 WebView2 中的中文输入法组合输入、快捷键与滚动性能（已关闭 2026-12-29：人工 IME 200 字验证通过，`closeBrackets` 保持开启，见 `docs/phase-0b-report.md` §4） | 阶段 0 |
 | TBD-22 | Tauri 关闭事件与自动保存队列的可靠协作方案 | 阶段 0 |
+| TBD-23 | 第三方许可全文：阶段 2(a) 的结构化清单（`packaging/third-party-notices.json`，编译期内嵌，INS-006）只含包名 / 版本 / 许可证表达式 / 来源页，Rust / npm 各许可证的完整文本如何收集、随包方式与体积影响留阶段 2(b) 与安装包一起处理 | 阶段 2 |
 
 ---
 
@@ -1239,3 +1240,4 @@ React 前端通过“本地判题网关”调用 Tauri IPC。未来浏览器版�
 | V1.2 草案 | 2026-12-25 | 建立大单元/小单元内容层级；要求每个小单元有练习、每个大单元有综合练习和测验；增加本地多用户档案、客观题评分、成绩历史、用户数据隔离及 E14～E16 验收。 |
 | V1.3 草案 | 2026-12-25 | 评审修订：新增 7.9 操作错误码表与 `systemErrorCode`；判题状态拆分为任务级/用例级并补 `MLE`、`SKIPPED`，结果优先级改为硬优先级 + 限制触发时间戳两级；明确判题源码来自本次请求（JDG-016）、运行模式全量执行公开用例（JDG-014）、任务总 deadline（JDG-015）；新增单实例要求（INS-007）与关闭流程限时；新增 LRN-010～LRN-014 学习状态判定规则；补齐截断阈值、保存硬上限与三级自检；内容规格改为硬规则（公开样例即公开用例、10 题×10 分、ID 语法、UTF-8 无 BOM）；补齐网关缺失通路、E17～E19 验收用例、条目级追踪矩阵；阻断集合纳入 E08/E09/E10/E13；阶段 0 交付物拆为两组样机；TBD 表扩充至 TBD-22 并声明为唯一登记处。 |
 | V1.4 草案 | 2026-12-29 | 阶段 1(c) 实现对齐：7.9 `USER_SWITCH_BLOCKED` 触发条件补「清空学习记录」（与切换用户同一临界区，DAT-003）；`QUIZ_CONTENT_INVALID` 触发条件写明提交 / 暂存答案的引用校验；TBD-20 记录阶段 1 两次实测结论。需求条目本身无增删。 |
+| V1.5 草案 | 2026-12-30 | 阶段 2(a) 实现对齐：7.9 `USER_SWITCH_BLOCKED` 触发条件补「删除档案」（判题进行中删除可取消后重试，USR-006），`USER_DELETE_BLOCKED` 写明只表示 `current-user` / `last-profile` 两条不可重试限制；`TOOLCHAIN_UNAVAILABLE` 补「校验尚未完成（`verifying`）」，`TOOLCHAIN_INTEGRITY_FAILED` 写明 INS-003 三段的 `detail.stage` 取值；新增 TBD-23（第三方许可全文，阶段 2(a) 的结构化清单形态见架构 §16.1）。需求条目本身无增删。 |
