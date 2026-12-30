@@ -4,11 +4,13 @@
 //! 子命令：
 //! - `resolve`：下载 `ucrt64.db`，沿 `%DEPENDS%` 求闭包，写 `packaging/toolchain.lock.json`
 //! - `fetch`：按 lock 下载到 `.toolchain/cache/`，校验 SHA-256，解压到 `.toolchain/ucrt64/`，
-//!   裁剪，写 `.toolchain/report.json` 与 `.toolchain/licenses.txt`
+//!   裁剪，写 `.toolchain/report.json`、`.toolchain/licenses.txt` 与 `.toolchain/files.json`
 //! - `probe`：绝对路径运行 gcc；在含空格 + 中文的目录里编译并运行 hello world（TBD-11/12 预检）
+//! - `verify`：按 `files.json` 逐文件核对大小与 SHA-256（SRS INS-003 (b) 级；任一不符退出码 1）
 //! - `info`：打印 lock 概要
 
 mod extract;
+mod files;
 mod http;
 mod lock;
 mod manifest;
@@ -79,7 +81,7 @@ struct Cli {
     /// lock 路径（默认 packaging/toolchain.lock.json；resolve 写入，fetch 读取，缺失时自动 resolve）
     #[arg(long, global = true)]
     lock: Option<PathBuf>,
-    /// 工具链安装目录（默认 .toolchain；产生 ucrt64/、cache/、report.json、licenses.txt）
+    /// 工具链安装目录（默认 .toolchain；产生 ucrt64/、cache/、report.json、licenses.txt、files.json）
     #[arg(long, global = true)]
     dest: Option<PathBuf>,
     /// 覆盖 manifest 的镜像列表（可重复；需以 / 结尾）
@@ -104,6 +106,8 @@ enum Command {
     },
     /// 验证工具链可用：gcc --version + 含空格/中文路径编译运行 hello world
     Probe,
+    /// 按 `.toolchain/files.json` 逐文件核对大小与 SHA-256（任一不符退出码 1）
+    Verify,
     /// 打印 lock 概要
     Info,
 }
@@ -137,6 +141,11 @@ fn main() -> Result<()> {
         }
         Command::Fetch { no_prune } => cmd_fetch(&cli, timeout, *no_prune)?,
         Command::Probe => cmd_probe(&cli)?,
+        Command::Verify => {
+            if cmd_verify(&cli)? != 0 {
+                std::process::exit(1);
+            }
+        }
         Command::Info => {
             let lock = ToolchainLock::load(&cli.lock_path())?;
             print_lock_summary(&lock);
@@ -278,6 +287,8 @@ fn cmd_fetch(cli: &Cli, timeout: Duration, no_prune: bool) -> Result<()> {
     let (manifest, lock) = ensure_lock(cli, timeout)?;
     let mirrors = effective_mirrors(&manifest, &cli.mirrors)?;
     let src = manifest.msys2();
+    // lock 文件本身的哈希写进 files.json：lock 变了即使文件集合恰好相同也算新工具链。
+    let lock_sha256 = util::sha256_file(&cli.lock_path())?;
 
     let cache_dir = cli.dest_path().join("cache");
     fs::create_dir_all(&cache_dir)
@@ -406,10 +417,37 @@ fn cmd_fetch(cli: &Cli, timeout: Duration, no_prune: bool) -> Result<()> {
         serde_json::to_string_pretty(&report)?.as_bytes(),
     )?;
     write_licenses(&cli.dest_path(), &manifest, &lock)?;
+    write_files(&cli.dest_path(), &extract_root, &lock, &lock_sha256)?;
     println!(
         "完成：{} 个包（新下载 {downloaded}，缓存 {reused}），工具链位于 {}",
         lock.packages.len(),
         extract_root.display()
+    );
+    Ok(())
+}
+
+/// 裁剪后给整棵树逐文件记大小与 SHA-256，写 `.toolchain/files.json`（安装自检 (b) 级的依据，
+/// SRS INS-003）。`lock_sha256` 是 lock 文件本身的哈希，与应用版本、清单指纹一起构成校验缓存键。
+fn write_files(
+    dest: &Path,
+    extract_root: &Path,
+    lock: &ToolchainLock,
+    lock_sha256: &str,
+) -> Result<()> {
+    let root_name = extract_root
+        .file_name()
+        .map_or_else(|| "ucrt64".to_string(), |n| n.to_string_lossy().to_string());
+    let started = std::time::Instant::now();
+    let manifest =
+        files::FileManifest::build(extract_root, &root_name, &lock.profile, lock_sha256)?;
+    manifest.write(dest)?;
+    println!(
+        "已写 {}：{} 个文件 / {}，指纹 {}（{} ms）",
+        files::FILES_FILE,
+        manifest.file_count,
+        util::mib(manifest.total_bytes),
+        manifest.fingerprint(),
+        started.elapsed().as_millis()
     );
     Ok(())
 }
@@ -471,6 +509,49 @@ fn write_licenses(dest: &Path, manifest: &ToolchainManifest, lock: &ToolchainLoc
         )?;
     }
     util::write_atomic(&dest.join("licenses.txt"), out.as_bytes())
+}
+
+// ---------------------------------------------------------------- verify
+
+/// 控制台每组最多打印的失败明细条数。
+const VERIFY_PRINT_LIMIT: usize = 50;
+
+/// 读 `--dest/files.json`，逐文件核对大小与 SHA-256；返回进程退出码（0 通过，1 不符）。
+/// 清单缺失 / 损坏由 `FileManifest::load` 报操作错误（anyhow 退出码 1，与其它子命令一致）。
+fn cmd_verify(cli: &Cli) -> Result<i32> {
+    let started = std::time::Instant::now();
+    let manifest = files::FileManifest::load(&cli.dest_path())?;
+    let report = manifest.verify(&cli.dest_path(), &mut |_, _| {});
+    let elapsed = started.elapsed().as_millis();
+    if report.is_ok() {
+        println!(
+            "校验通过：{} 个文件 / {}，指纹 {}（{elapsed} ms）",
+            report.checked,
+            util::mib(manifest.total_bytes),
+            manifest.fingerprint()
+        );
+    } else {
+        println!(
+            "校验失败：{} 个文件 / {}，指纹 {}（{elapsed} ms）",
+            manifest.file_count,
+            util::mib(manifest.total_bytes),
+            manifest.fingerprint()
+        );
+        print!("{}", files::format_report(&report, VERIFY_PRINT_LIMIT));
+        eprintln!(
+            "工具链目录：{}",
+            cli.dest_path().join(&manifest.root).display()
+        );
+    }
+    if !report.extra.is_empty() {
+        let shown: Vec<String> = report.extra.iter().take(10).cloned().collect();
+        println!(
+            "清单外文件 {} 个（忽略）：{}",
+            report.extra.len(),
+            shown.join(", ")
+        );
+    }
+    Ok(i32::from(!report.is_ok()))
 }
 
 // ---------------------------------------------------------------- probe
