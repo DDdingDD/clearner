@@ -7,7 +7,7 @@
  *   就等价于真实应用的重启（JDG-011 的历史摘要由此而来）。
  */
 
-import type { BootContext, CaseResult, JudgeMode, JudgeReport, OperationErrorCode, OperationError, QuizAnswers, QuizQuestionOutcome, SubmissionSummary, TaskPhase, UserContext } from "../../src/gateways/types";
+import type { BootContext, CaseResult, JudgeMode, JudgeReport, OperationErrorCode, OperationError, QuizAnswers, QuizQuestionOutcome, SubmissionSummary, TaskPhase, ToolchainStatus, UserContext } from "../../src/gateways/types";
 import { APP_VERSION, CONTENT_VERSION } from "./content";
 
 /** sessionStorage 键：`reset()` 清掉它。 */
@@ -15,13 +15,15 @@ export const STORAGE_KEY = "clearner-e2e-mock-state";
 
 /**
  * 场景开关（`window.__clearnerMock.scenario(name)`）：
- * - `judge-active`：判题事件停在第一个用例之后，任务永不结束（切换 / 清空被阻止，可取消）；
- * - `switch-blocked`：`switch_user` 一律 `USER_SWITCH_BLOCKED`（模拟前端禁用菜单项之前就已进入协调区的竞争）；
+ * - `judge-active`：判题事件停在第一个用例之后，任务永不结束（切换 / 清空 / 删除被阻止，可取消）；
+ * - `switch-blocked`：`switch_user` / `delete_user` 一律 `USER_SWITCH_BLOCKED`（模拟前端禁用按钮之前就已进入协调区的竞争）；
  * - `quiz-conflict`：`submit_quiz` 一律 `QUIZ_ATTEMPT_CONFLICT`；
  * - `quiz-storage-fail`：`submit_quiz` / `save_quiz_draft` 一律 `QUIZ_STORAGE_FAILED`；
- * - `notices-unavailable`：许可清单 `available = false`。
+ * - `notices-unavailable`：许可全文 `available = false` / `text = null`（三组结构化清单照常返回）；
+ * - `toolchain-corrupt`：工具链立即进入 `corrupt` 并发一次 `toolchain-status` 事件（等价于启动期 (b) 级校验
+ *   刚判损坏）；此场景下 `verify_toolchain` 仍以损坏收场，切回 `default` 相当于用户已重装修复。
  */
-export type MockScenario = "default" | "judge-active" | "switch-blocked" | "quiz-conflict" | "quiz-storage-fail" | "notices-unavailable";
+export type MockScenario = "default" | "judge-active" | "switch-blocked" | "quiz-conflict" | "quiz-storage-fail" | "notices-unavailable" | "toolchain-corrupt";
 
 export interface MockUser {
   userId: string;
@@ -119,9 +121,55 @@ export interface MockState extends MockPersisted {
   activeTask: ActiveTask | null;
   /** 关闭握手记录。 */
   closes: Array<{ attemptId: string; outcome: "confirmed" | "cancelled"; reason?: string }>;
+  /** 工具链状态（进程内，架构 §11.4）：启动默认就绪，`toolchain-corrupt` 场景 / `verify_toolchain` 改写它。 */
+  toolchain: ToolchainStatus;
+  /** 本会话 `verify_toolchain` 发出的进度事件的 `done` 序列，供断言进度随事件推进。 */
+  toolchainProgress: number[];
   scenario: MockScenario;
   calls: MockCall[];
   judgeEvents: Array<{ taskId: string; sequence: number; type: string }>;
+}
+
+const TOOLCHAIN_DIR = "C:\\mock\\.toolchain\\ucrt64";
+
+/** 启动即命中校验缓存的样子：`verified` 带上次通过记录。 */
+export const TOOLCHAIN_READY: ToolchainStatus = {
+  state: "ready",
+  summary: "GCC 工具链就绪（MockGateway）",
+  dir: TOOLCHAIN_DIR,
+  progress: null,
+  verified: {
+    fingerprint: "0".repeat(64),
+    lockSha256: "a".repeat(64),
+    appVersion: APP_VERSION,
+    verifiedAt: "2026-12-30T00:00:00.000Z",
+    fileCount: 1910,
+    totalBytes: 171_073_536,
+  },
+  detail: null,
+};
+
+/** (b) 级校验失败的样子：四类明细各至少一条（架构 §11.4）。 */
+export const TOOLCHAIN_CORRUPT: ToolchainStatus = {
+  state: "corrupt",
+  summary: "GCC 工具链完整性校验未通过",
+  dir: TOOLCHAIN_DIR,
+  progress: null,
+  verified: null,
+  detail: {
+    stage: "full",
+    reason: null,
+    missing: ["bin/cc1.exe"],
+    unreadable: ["lib/libmingwex.a"],
+    sizeMismatch: [{ path: "bin/gcc.exe", expectedBytes: 2_689_024, actualBytes: 2_689_020 }],
+    hashMismatch: ["bin/as.exe", "lib/libc.a"],
+    truncated: false,
+  },
+};
+
+/** 校验进行中的样子（`progress` 由 `verify_toolchain` 逐步推进）。 */
+export function toolchainChecking(done: number, total: number): ToolchainStatus {
+  return { state: "checking", summary: "正在校验工具链完整性…", dir: TOOLCHAIN_DIR, progress: { done, total }, verified: null, detail: null };
 }
 
 export function createMockState(): MockState {
@@ -136,6 +184,8 @@ export function createMockState(): MockState {
     sessionLastTaskId: null,
     activeTask: null,
     closes: [],
+    toolchain: TOOLCHAIN_READY,
+    toolchainProgress: [],
     scenario: "default",
     calls: [],
     judgeEvents: [],
@@ -214,7 +264,7 @@ export function bootContext(state: MockState): BootContext {
     dataDir: "C:\\mock\\data",
     appVersion: APP_VERSION,
     contentVersion: CONTENT_VERSION,
-    toolchain: { state: "ready", summary: "编译器就绪（MockGateway）", dir: "C:\\mock\\.toolchain\\ucrt64" },
+    toolchain: state.toolchain,
     lastShutdownClean: true,
     startupWarnings: [],
   };

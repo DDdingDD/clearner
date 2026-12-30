@@ -26,12 +26,31 @@ interface BootStoreState {
   refresh(): Promise<void>;
   /** 切换当前用户（USR-005）；`USER_SWITCH_BLOCKED` 等错误原样抛出，当前上下文不变。 */
   switchUser(userId: string): Promise<BootContext>;
+  /**
+   * 重命名档案（USR-006）：只有改名的是当前用户时才替换 `context.user`，
+   * `sessionId` 不变（后端不轮换会话），因此不会触发 `Root` 的 store 重置。
+   */
+  renameUser(userId: string, displayName: string): Promise<UserSummary>;
+  /** 删除档案（USR-006）；调用方负责双重确认。不轮换会话，当前上下文不变。 */
+  deleteUser(userId: string): Promise<UserSummary[]>;
   /** 清空当前用户的学习进度（DAT-003/004）；调用方负责双重确认。 */
   clearProgress(): Promise<BootContext>;
+  /**
+   * 手动触发工具链完整性校验（INS-003）：进度经 `toolchain-status` 事件进入 store，
+   * 这里再把最终状态写回（事件与返回值同形，以返回值为准收口）。
+   */
+  verifyToolchain(): Promise<ToolchainStatus>;
   setToolchain(status: ToolchainStatus): void;
 }
 
-const INITIAL_TOOLCHAIN: ToolchainStatus = { state: "checking", summary: "正在检测编译器…", dir: null };
+const INITIAL_TOOLCHAIN: ToolchainStatus = {
+  state: "checking",
+  summary: "正在检测编译器…",
+  dir: null,
+  progress: null,
+  verified: null,
+  detail: null,
+};
 
 const CONTEXT_STATE = (context: BootContext): Pick<BootStoreState, "status" | "context" | "toolchain" | "error"> => ({
   status: "ready",
@@ -40,10 +59,10 @@ const CONTEXT_STATE = (context: BootContext): Pick<BootStoreState, "status" | "c
   error: null,
 });
 
-/** 切换 / 清空命令都要求当前会话上下文；未建档时是前端流程错误，不是后端错误码。 */
+/** 切换 / 清空 / 重命名 / 删除命令都要求当前会话上下文；未建档时是前端流程错误，不是后端错误码。 */
 function requireContext(context: BootContext | null): UserContext {
   if (!context?.user) {
-    throw new Error("尚未建档，不能切换用户或清空进度");
+    throw new Error("尚未建档，不能管理档案");
   }
   return { userId: context.user.userId, sessionId: context.sessionId };
 }
@@ -88,10 +107,29 @@ export const useBootStore = create<BootStoreState>()((set, get) => ({
     return next;
   },
 
+  renameUser: async (userId, displayName) => {
+    const user = await gateways.user.rename(requireContext(get().context), userId, displayName);
+    set((state) => ({
+      context:
+        state.context && state.context.user?.userId === userId
+          ? { ...state.context, user }
+          : state.context,
+    }));
+    return user;
+  },
+
+  deleteUser: async (userId) => gateways.user.delete(requireContext(get().context), userId),
+
   clearProgress: async () => {
     const next = await gateways.progress.clearLearningProgress(requireContext(get().context));
     set(CONTEXT_STATE(next));
     return next;
+  },
+
+  verifyToolchain: async () => {
+    const status = await gateways.boot.verifyToolchain();
+    set({ toolchain: status });
+    return status;
   },
 
   setToolchain: (toolchain) => set({ toolchain }),

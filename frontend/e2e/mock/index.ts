@@ -30,7 +30,7 @@ import { createGateways } from "../../src/gateways/local-gateway";
 import { EventBus } from "./bus";
 import type { MockApi } from "./api";
 import { createMockInvoke } from "./invoke";
-import { createMockState, currentUser, nextId, resetState, type MockScenario } from "./state";
+import { createMockState, currentUser, nextId, resetState, TOOLCHAIN_CORRUPT, type MockScenario } from "./state";
 
 /** 离线检查扫描的哨兵（`npm run check:offline`）。 */
 export const MOCK_GATEWAY_SENTINEL = "__clearner_mock_gateway__";
@@ -47,6 +47,11 @@ const mock: MockApi = {
   state,
   scenario: (name: MockScenario) => {
     state.scenario = name;
+    if (name === "toolchain-corrupt") {
+      // 等价于启动期 (b) 级校验刚判损坏：状态与事件同时到位，页面不必重载。
+      state.toolchain = TOOLCHAIN_CORRUPT;
+      bus.emit("toolchain-status", TOOLCHAIN_CORRUPT);
+    }
   },
   context: () => {
     const user = currentUser(state);

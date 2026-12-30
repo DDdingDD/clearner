@@ -14,7 +14,12 @@ import { useBootStore } from "../../stores/bootStore";
 // 加载期间用同名钩子显示当前用户名，不阻塞首屏。
 const UserMenu = lazy(() => import("../user/UserMenu").then((module) => ({ default: module.UserMenu })));
 
-const TOOLCHAIN_LABEL = { checking: "检测编译器…", ready: "编译器就绪", missing: "编译器缺失" } as const;
+const TOOLCHAIN_LABEL = {
+  checking: "校验编译器…",
+  ready: "编译器就绪",
+  missing: "编译器缺失",
+  corrupt: "编译器损坏",
+} as const;
 
 const NAV_ITEMS: Array<{ to: string; label: string; end?: boolean }> = [
   { to: ROUTES.home, label: "学习路径", end: true },

@@ -17,7 +17,9 @@
  *      → 顶栏回学习路径（反映 AC）→ 进教程（标题 id / 目录 / 跳转高亮）→ 标记已读 → 返回看到小单元「进行中 / 已读」
  *      → 进测验：提交前无答案 / 解析 → 全选正确项提交 → 满分通过、解析可见、历史 1 条 → 再测一次 → 路径显示已通过
  *      → 用户菜单：新建第二个档案并切换 → 路径为空且显示新用户名 → 切回原档案进度恢复
- *      → 设置页改字号 → 许可区可用或提示不可用 → 经学习路径进题，编辑器字号生效
+ *      → 重命名第二个档案 → 删除第二个档案（第一次确认取消不改 → 两次确认后列表回到 1 个）
+ *      → 设置页改字号 → 许可区（全文可用或提示不可用 + 工具链 / Rust / npm 三组结构化清单）
+ *      → 工具链区（启动期校验记录 → 手动重新校验经校验中回到就绪）→ 经学习路径进题，编辑器字号生效
  *      → 关闭握手(WM_CLOSE → 前端刷盘 → 自行退出)
  *      → 重开同一数据目录直接进学习路径且已读 / 已完成 / 字号都持久化 → 进题内容一致 + 上次提交摘要（JDG-011）
  *      → 清空学习进度：第一次确认取消不改数据 → 两次确认后进度清空、代码文件保留
@@ -386,8 +388,10 @@ async function main() {
     check("样例输入围栏内容", firstInput === "1 2", firstInput);
     check("提示初始折叠", (await findAll(driver, ".hints-panel .hint")).length === 0);
 
-    await waitFor(() => find(driver, ".toolchain-ready"), 30_000, "工具链未就绪");
-    check("工具链就绪徽标", true);
+    const toolchainWaitStart = Date.now();
+    // 严格模式（INS-003、架构 §11.4）：(b) 级全量校验通过前不是 ready，首启约 10 s；命中缓存的启动即时就绪。
+    await waitFor(() => find(driver, ".workspace-header .toolchain-ready"), 60_000, "工具链未在 60 s 内就绪（启动期完整性校验）");
+    check("工具链就绪徽标（启动期完整性校验通过，INS-003）", true, `${Date.now() - toolchainWaitStart} ms`);
 
     // 8. 键入：先把光标移到文末，再追加一行（不含会触发 closeBrackets 的字符）。
     const editor = await find(driver, ".cm-content");
@@ -629,11 +633,54 @@ async function main() {
         (await find(driver, `${PATH} [data-lesson-id="variables-output"][data-tutorial-read="true"]`)) !== null,
     );
 
-    // 17. 设置页（EDT-003、INS-006）：只读信息来自 BootContext；许可区可用或提示不可用；
-    //     字号改 20 后，经学习路径进题，编辑器字号随之变化。
+    // 16b. 重命名 / 删除档案（USR-006）：对话框里对非当前档案行内改名 → 列表按返回值更新、顶栏不变 →
+    //      删除非当前档案：第一次确认「取消」不改 → 两次确认后列表回到 1 个档案，当前用户与会话不变。
+    await openSwitchDialog();
+    const otherItem = await waitFor(() => find(driver, "[data-switch-user] li.user-item[data-current='false']"), 10_000, "未找到非当前档案");
+    const otherUserId = await attrOf(driver, otherItem, "data-user-id");
+    const otherRenameForm = `[data-switch-user] form[data-rename-form="${otherUserId}"]`;
+    await click(driver, await find(driver, `[data-switch-user] button[data-rename-user="${otherUserId}"]`));
+    const renameInput = await waitFor(() => find(driver, `${otherRenameForm} input`), 10_000, "重命名表单未出现");
+    await click(driver, renameInput);
+    await pressKeys(driver, [[KEY_CTRL, "a"]]);
+    await sendKeys(driver, renameInput, "改名档案");
+    await click(driver, await find(driver, `${otherRenameForm} button[data-rename-submit]`));
+    await waitFor(async () => {
+      const item = await find(driver, `[data-switch-user] li.user-item[data-user-id="${otherUserId}"] .user-name`);
+      return item && (await textOf(driver, item)) === "改名档案" ? item : null;
+    }, 10_000, "重命名后列表未显示新名字");
+    await waitFor(async () => (await findAll(driver, "[data-switch-user] form[data-rename-form]")).length === 0 || null, 10_000, "重命名后表单未收起");
+    check("重命名非当前档案：列表显示新名字、顶栏不变", (await displayName()) === "冒烟测试");
+    const otherDelete = `[data-switch-user] button[data-delete-user="${otherUserId}"]`;
+    await click(driver, await find(driver, otherDelete));
+    await waitForStill(driver, ".ant-modal.confirm-delete-user-step-1", 10_000, "删除档案第一次确认未出现");
+    await click(driver, await find(driver, ".ant-modal.confirm-delete-user-step-1 .ant-btn:not(.ant-btn-primary)"));
+    await waitFor(async () => (await findAll(driver, ".ant-modal.confirm-delete-user-step-1")).length === 0, 10_000, "取消后删除确认未关闭");
+    check("删除档案：第一次确认取消后列表不变", (await findAll(driver, "[data-switch-user] li.user-item[data-user-id]")).length === 2);
+    await click(driver, await find(driver, otherDelete));
+    await waitForStill(driver, ".ant-modal.confirm-delete-user-step-1", 10_000, "删除档案第一次确认未出现");
+    await click(driver, await find(driver, ".ant-modal.confirm-delete-user-step-1 .ant-btn-primary"));
+    await waitForStill(driver, ".ant-modal.confirm-delete-user-step-2", 10_000, "删除档案第二次确认未出现");
+    await click(driver, await find(driver, ".ant-modal.confirm-delete-user-step-2 .ant-btn-primary"));
+    await waitFor(
+      async () => ((await findAll(driver, "[data-switch-user] li.user-item[data-user-id]")).length === 1 ? otherItem : null),
+      10_000,
+      "删除后列表未回到 1 个档案",
+    );
+    check(
+      "删除档案：两次确认后列表回到 1 个、顶栏不变",
+      (await find(driver, `[data-switch-user] li.user-item[data-user-id="${otherUserId}"]`)) === null && (await displayName()) === "冒烟测试",
+    );
+    // 关掉对话框再进设置页（遮罩会拦截顶栏点击）。
+    await click(driver, await waitFor(() => find(driver, ".ant-modal-close"), 10_000, "未找到对话框关闭按钮"));
+    await waitFor(async () => ((await findAll(driver, "[data-switch-user]")).length === 0 ? true : null), 10_000, "切换对话框未关闭");
+
+    // 17. 设置页（EDT-003、INS-003、INS-006）：只读信息来自 BootContext；许可区可用或提示不可用；
+    //     工具链区显示校验记录，手动重新校验经「校验中」回到就绪；字号改 20 后，经学习路径进题，编辑器字号随之变化。
     await click(driver, await waitFor(() => find(driver, ".workspace-header a[href='#/settings']"), 10_000, "未找到顶栏设置链接"));
     const fontInput = await waitFor(() => find(driver, '[data-route="settings"] #font-size'), 15_000, "设置页未出现");
-    const infoText = await textOf(driver, await find(driver, ".settings-info"));
+    // 工具链区也用 .settings-info，这里只要「关于」区的（当前用户 / 数据目录）。
+    const infoText = await textOf(driver, await find(driver, '[data-settings-section="about"] .settings-info'));
     check("设置页只读信息显示当前用户与数据目录", infoText.includes("冒烟测试") && infoText.includes(dataDir), infoText);
     const clearUser = await find(driver, '[data-settings-section="clear"] [data-clear-user]');
     check("清空进度区显示当前用户", clearUser !== null && (await textOf(driver, clearUser)) === "冒烟测试");
@@ -650,6 +697,36 @@ async function main() {
       noticeBlocks.length + noticeUnavailable === 1,
       noticeBlocks.length === 1 ? `${(await textOf(driver, noticeBlocks[0])).length} 字符` : "未随构建提供",
     );
+    // 结构化清单（INS-006）：工具链 / Rust / npm 三组编译期内嵌自入库清单，与 licenses.txt 全文是否可用无关；
+    // 计数随依赖变化，只断言三组都有条目并把计数写进详情。
+    const noticeCounts = {};
+    for (const node of await findAll(driver, "[data-settings-section='notices'] [data-notices-group]")) {
+      noticeCounts[await attrOf(driver, node, "data-notices-group")] = Number(await attrOf(driver, node, "data-notice-count"));
+    }
+    check(
+      "第三方许可：工具链 / Rust / npm 三组结构化清单都有条目（INS-006）",
+      Object.keys(noticeCounts).length === 3 && ["toolchain", "rust", "npm"].every((key) => noticeCounts[key] > 0),
+      JSON.stringify(noticeCounts),
+    );
+    // 工具链区（INS-003）：启动期 (b) 级校验通过后带校验记录（时间 / 文件数）；手动重新校验经
+    // Checking（按钮禁用、进度条）后仍以就绪收场。
+    const toolchainSection = await waitFor(() => find(driver, '[data-settings-section="toolchain"]'), 10_000, "未找到工具链区");
+    const verifiedRecord = await find(driver, '[data-settings-section="toolchain"] [data-toolchain-verified]');
+    check(
+      "工具链区显示就绪与校验记录（INS-003）",
+      (await attrOf(driver, toolchainSection, "data-toolchain-state")) === "ready" && verifiedRecord !== null,
+      verifiedRecord ? `${await attrOf(driver, verifiedRecord, "data-file-count")} 个文件 · ${await textOf(driver, verifiedRecord)}` : "无校验记录",
+    );
+    await click(driver, await waitFor(() => find(driver, '[data-settings-section="toolchain"] button[data-toolchain-verify]'), 10_000, "未找到重新校验按钮"));
+    const verifyStart = Date.now();
+    await waitFor(
+      () => find(driver, '[data-settings-section="toolchain"][data-toolchain-state="checking"]'),
+      15_000,
+      "重新校验未进入校验中",
+    );
+    const verifyingState = (await findAll(driver, '[data-settings-section="toolchain"] [data-toolchain-progress]')).length > 0;
+    await waitFor(async () => ((await attrOf(driver, toolchainSection, "data-toolchain-state")) === "ready" ? true : null), 60_000, "重新校验未在 60 s 内回到就绪");
+    check("手动重新校验：进度可见且回到就绪（INS-003）", verifyingState, `${Date.now() - verifyStart} ms`);
     await click(driver, fontInput);
     await pressKeys(driver, [[KEY_CTRL, "a"]]);
     await sendKeys(driver, fontInput, "20");

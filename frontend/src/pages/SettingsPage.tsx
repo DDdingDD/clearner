@@ -1,11 +1,15 @@
 /**
- * 设置页（EDT-003、INS-006、DAT-003/004；架构 §9.1）：可写项只有编辑器字号；其余是只读信息与两个 1c 区块。
+ * 设置页（EDT-003、INS-003、INS-006、DAT-003/004；架构 §9.1、§11.4）：可写项只有编辑器字号；
+ * 其余是只读信息与三个区块。
  *
  * - 字号在失焦 / 回车 / 步进时写（`settingsStore.setFontSize`：夹到 12–28、乐观更新、失败回滚）；
  *   输入过程中不写，避免把「想输 25 时的中间值 2」当成字号存起来；
  * - 与编辑器 `Ctrl+=` / `Ctrl+-` 共用同一 store，编辑器里改了这里同步显示；
- * - 第三方许可（INS-006）：点按钮才拉取内置工具链的许可清单；未随构建提供时说明而不报错；
- *   Rust / npm 依赖的完整清单随安装包提供（阶段 2）；
+ * - 工具链（INS-003）：展示 `bootStore.toolchain`（启动 (a) 级 / (b) 级校验的结果，进度经
+ *   `toolchain-status` 事件到达），可手动重新校验；损坏时列出失败明细与修复指引；
+ * - 第三方许可（INS-006）：点按钮才拉取；三组结构化清单（工具链 / Rust / npm，后端编译期内嵌自
+ *   `packaging/third-party-notices.json`）每组先列前 50 条、可展开；内置编译器的许可全文（licenses.txt）
+ *   未随构建提供时说明而不报错，三组清单照常显示；Rust / npm 的许可全文留阶段 2(b)；
  * - 清空学习进度（DAT-003/004）：双重确认后 `clear_progress`，成功即回到学习路径页（上下文整体替换）。
  */
 
@@ -14,7 +18,15 @@ import { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router";
 
 import { gateways, toIpcError, type IpcError } from "../gateways";
-import type { ThirdPartyNotices, UserContext } from "../gateways/types";
+import type {
+  NoticeEntry,
+  NoticeGroup,
+  ThirdPartyNotices,
+  ToolchainIntegrityDetail,
+  ToolchainState,
+  UserContext,
+} from "../gateways/types";
+import { formatBytes, formatDateTime } from "../lib/format";
 import { ROUTES } from "../lib/routes";
 import { notifySessionExpired } from "../lib/session";
 import { useBootStore } from "../stores/bootStore";
@@ -27,8 +39,54 @@ type NoticesState =
   | { status: "ready"; notices: ThirdPartyNotices }
   | { status: "failed"; error: IpcError };
 
+const NOTICE_GROUP_ORDER: NoticeGroup[] = ["toolchain", "rust", "npm"];
+
+const NOTICE_GROUP_LABEL: Record<NoticeGroup, string> = {
+  toolchain: "内置编译器工具链（MSYS2 ucrt64）",
+  rust: "Rust 依赖（crates.io）",
+  npm: "npm 依赖",
+};
+
+/** 每组先只列前 N 条（真实清单 npm 组 400+ 条），其余折叠到「显示全部」。 */
+const NOTICE_COLLAPSED_COUNT = 50;
+
+/** 一组结构化清单：`data-notice-count` 是整组条数（含折叠的），冒烟 / E2E 据此核对三组计数。 */
+function NoticeGroupList({ group, entries }: { group: NoticeGroup; entries: NoticeEntry[] }) {
+  const [expanded, setExpanded] = useState(false);
+  const visible = expanded ? entries : entries.slice(0, NOTICE_COLLAPSED_COUNT);
+  const hiddenCount = entries.length - visible.length;
+
+  return (
+    <section className="notice-group" data-notices-group={group} data-notice-count={entries.length}>
+      <h3>{NOTICE_GROUP_LABEL[group]}<span className="muted">（{entries.length} 项）</span></h3>
+      {entries.length === 0 ? <p className="muted">无记录。</p> : (
+        <ul className="notice-list">
+          {visible.map((entry) => (
+            <li key={`${entry.name}@${entry.version}`} data-notice-name={entry.name}>
+              <span className="notice-name">{entry.name}</span>{" "}
+              <span className="notice-version">{entry.version}</span>{" — "}
+              {entry.license !== null ? (
+                <span className="notice-license">{entry.license}</span>
+              ) : (
+                <span className="notice-license notice-license-unknown">许可证未知</span>
+              )}
+              {entry.source !== null ? <span className="notice-source"> · {entry.source}</span> : null}
+            </li>
+          ))}
+        </ul>
+      )}
+      {hiddenCount > 0 ? (
+        <button type="button" className="notice-expand" data-notices-expand={group} onClick={() => setExpanded(true)}>
+          显示全部（还有 {hiddenCount} 项）
+        </button>
+      ) : null}
+    </section>
+  );
+}
+
 function ThirdPartyNoticesSection() {
   const [state, setState] = useState<NoticesState>({ status: "idle" });
+  const notices = state.status === "ready" ? state.notices : null;
 
   const load = async () => {
     setState({ status: "loading" });
@@ -43,23 +101,165 @@ function ThirdPartyNoticesSection() {
     <section className="panel settings-section" data-settings-section="notices" aria-label="第三方许可">
       <h2>第三方许可</h2>
       <p className="muted">
-        内置编译器（MinGW-w64 UCRT 工具链）各组件的许可证与源码获取方式。Rust / npm 依赖的完整清单随安装包提供。
+        Clearner 使用的全部第三方组件：内置编译器工具链、Rust 依赖与 npm 依赖的包级清单（名称 / 版本 / 许可证 / 来源页），
+        以及内置编译器的许可全文。
       </p>
       <div className="settings-row">
         <button type="button" data-notices-load disabled={state.status === "loading"} onClick={() => void load()}>
           {state.status === "loading" ? "正在读取…" : "查看许可"}
         </button>
       </div>
-      {state.status === "ready" ? (
-        state.notices.available && state.notices.text !== null ? (
-          <pre className="notices" data-notices-text>{state.notices.text}</pre>
-        ) : (
-          <p className="muted" data-notices-unavailable role="status">
-            许可清单未随本次构建提供（工具链缺失或文件不存在）。
-          </p>
-        )
+      {notices !== null ? (
+        <>
+          {notices.available && notices.text !== null ? (
+            <pre className="notices" data-notices-text>{notices.text}</pre>
+          ) : (
+            <p className="muted" data-notices-unavailable role="status">
+              内置编译器的许可全文未随本次构建提供（工具链缺失或文件不存在）；下方包级清单不受影响。
+            </p>
+          )}
+          <div className="notice-groups">
+            {NOTICE_GROUP_ORDER.map((group) => (
+              <NoticeGroupList key={group} group={group} entries={notices[group]} />
+            ))}
+          </div>
+        </>
       ) : null}
       {state.status === "failed" ? <div className="error" role="alert">许可清单读取失败：{state.error.message}</div> : null}
+    </section>
+  );
+}
+
+const TOOLCHAIN_STATE_LABEL: Record<ToolchainState, string> = {
+  checking: "正在校验",
+  ready: "已就绪",
+  missing: "缺失",
+  corrupt: "损坏",
+};
+
+const INTEGRITY_STAGE_TEXT: Record<ToolchainIntegrityDetail["stage"], string> = {
+  manifest: "完整性清单 files.json 缺失或无法解析。",
+  "manifest-changed": "清单与上次校验通过时不一致：工具链在校验后被替换或改动。",
+  "key-files": "关键文件（bin/ 下与 cc1*）缺失或大小不符：",
+  full: "全量 SHA-256 校验不通过，以下文件与清单不一致：",
+  internal: "校验过程发生内部错误。",
+};
+
+/** 修复指引按状态区分；损坏只禁用判题，不影响阅读 / 编辑 / 测验（INS-003）。 */
+const REPAIR_TEXT: Record<"missing" | "corrupt", string> = {
+  missing: "内置编译器目录不存在。请重新安装 Clearner，安装包会释放完整的内置工具链。",
+  corrupt: "内置编译器文件与清单不一致，运行 / 提交已禁用，阅读 / 编辑 / 测验不受影响。请重新安装 Clearner 恢复工具链，再点「重新校验完整性」。",
+};
+
+/** 明细最多展示的条数：后端已把每类截到 50 条，这里再截一次避免长列表撑爆设置页。 */
+const INTEGRITY_LIST_LIMIT = 20;
+
+interface IntegrityItem {
+  path: string;
+  reason: string;
+}
+
+/** 把四类失败明细合并成「路径 + 原因」，顺序与后端 `detail` 字段顺序一致。 */
+function integrityItems(detail: ToolchainIntegrityDetail): IntegrityItem[] {
+  return [
+    ...detail.missing.map((path) => ({ path, reason: "缺失" })),
+    ...detail.unreadable.map((path) => ({ path, reason: "无法读取" })),
+    ...detail.sizeMismatch.map((item) => ({
+      path: item.path,
+      reason: `大小不符（期望 ${formatBytes(item.expectedBytes)}，实际 ${formatBytes(item.actualBytes)}）`,
+    })),
+    ...detail.hashMismatch.map((path) => ({ path, reason: "哈希不匹配" })),
+  ];
+}
+
+function ToolchainSection() {
+  const toolchain = useBootStore((state) => state.toolchain);
+  const verifyToolchain = useBootStore((state) => state.verifyToolchain);
+  const [verifying, setVerifying] = useState(false);
+  const [error, setError] = useState<IpcError | null>(null);
+
+  const runVerify = async () => {
+    setVerifying(true);
+    setError(null);
+    try {
+      await verifyToolchain();
+    } catch (caught) {
+      setError(toIpcError(caught));
+    } finally {
+      setVerifying(false);
+    }
+  };
+
+  // 本地 `verifying` 覆盖点击到首个进度事件之间的空档；之后由事件推进的 `checking` 状态接管。
+  const busy = verifying || toolchain.state === "checking";
+  const items = toolchain.detail ? integrityItems(toolchain.detail) : [];
+  const shown = items.slice(0, INTEGRITY_LIST_LIMIT);
+
+  return (
+    <section
+      className="panel settings-section"
+      data-settings-section="toolchain"
+      data-toolchain-state={toolchain.state}
+      aria-label="编译器工具链"
+    >
+      <h2>编译器工具链</h2>
+      <dl className="settings-info">
+        <dt>状态</dt>
+        <dd>
+          <span className={`toolchain toolchain-${toolchain.state}`}>{TOOLCHAIN_STATE_LABEL[toolchain.state]}</span>
+          <span className="muted"> {toolchain.summary}</span>
+        </dd>
+        {toolchain.dir ? (
+          <>
+            <dt>目录</dt>
+            <dd>{toolchain.dir}</dd>
+          </>
+        ) : null}
+      </dl>
+      {toolchain.state === "checking" && toolchain.progress ? (
+        <div className="settings-row" data-toolchain-progress data-done={toolchain.progress.done} data-total={toolchain.progress.total}>
+          <progress value={toolchain.progress.done} max={toolchain.progress.total} aria-label="完整性校验进度" />
+          <span className="muted" role="status">
+            正在校验 {toolchain.progress.done} / {toolchain.progress.total} 个文件…
+          </span>
+        </div>
+      ) : null}
+      {toolchain.verified ? (
+        <p className="muted" data-toolchain-verified data-verified-at={toolchain.verified.verifiedAt} data-file-count={toolchain.verified.fileCount}>
+          上次校验通过：{formatDateTime(toolchain.verified.verifiedAt)} · {toolchain.verified.fileCount} 个文件 ·{" "}
+          {formatBytes(toolchain.verified.totalBytes)}
+        </p>
+      ) : null}
+      <div className="settings-row">
+        <button type="button" data-toolchain-verify disabled={busy} onClick={() => void runVerify()}>
+          {verifying ? "正在校验…" : "重新校验完整性"}
+        </button>
+        <span className="muted">全量校验需数秒到十几秒；校验期间运行 / 提交暂不可用，阅读 / 编辑不受影响。</span>
+      </div>
+      {error ? <div className="error" role="alert">校验失败：{error.message}</div> : null}
+      {toolchain.detail ? (
+        <>
+          <p className="error-text">{INTEGRITY_STAGE_TEXT[toolchain.detail.stage]}</p>
+          {shown.length > 0 ? (
+            <ul className="integrity-list" data-toolchain-detail>
+              {shown.map((item, index) => (
+                <li key={`${index}:${item.path}`} data-integrity-path={item.path}>
+                  <code>{item.path}</code>
+                  <span className="muted"> {item.reason}</span>
+                </li>
+              ))}
+            </ul>
+          ) : null}
+          {items.length > shown.length ? (
+            <p className="muted">
+              仅列出前 {shown.length} 项，共 {items.length} 项{toolchain.detail.truncated ? "（后端明细已截断到前 50 条）" : ""}。
+            </p>
+          ) : null}
+        </>
+      ) : null}
+      {toolchain.state === "missing" || toolchain.state === "corrupt" ? (
+        <p data-toolchain-repair>{REPAIR_TEXT[toolchain.state]}</p>
+      ) : null}
     </section>
   );
 }
@@ -194,9 +394,11 @@ export function SettingsPage() {
 
       {context?.user ? <ClearProgressSection key={context.user.userId} displayName={context.user.displayName} /> : null}
 
+      <ToolchainSection />
+
       <ThirdPartyNoticesSection />
 
-      <section className="panel settings-section" aria-label="关于">
+      <section className="panel settings-section" data-settings-section="about" aria-label="关于">
         <h2>关于</h2>
         <dl className="settings-info">
           <dt>当前用户</dt>

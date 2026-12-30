@@ -6,7 +6,7 @@
  * 正确答案只存在于这个文件和 MockGateway 的内存里，永远不进发布产物（check:offline 扫哨兵）。
  */
 
-import type { Difficulty, ProblemType, QuestionKind } from "../../src/gateways/types";
+import type { Difficulty, NoticeEntry, ProblemType, QuestionKind } from "../../src/gateways/types";
 
 export const CONTENT_VERSION = "2026.12.1";
 export const APP_VERSION = "0.1.0";
@@ -593,7 +593,7 @@ export function quizTotalScore(quiz: MockQuiz): number {
   return quiz.questions.reduce((sum, question) => sum + question.points, 0);
 }
 
-/** 许可清单样文：只用于 E2E 验证设置页能渲染 `<pre>`，不是真实的工具链许可。 */
+/** 许可全文样文（相当于工具链目录旁的 licenses.txt）：只用于 E2E 验证设置页能渲染 `<pre>`，不是真实的许可。 */
 export const NOTICES_TEXT = [
   "MinGW-w64 UCRT 工具链 第三方许可（E2E 样文）",
   "",
@@ -601,3 +601,30 @@ export const NOTICES_TEXT = [
   "binutils 2.xx                    GPL-3.0-or-later                       https://www.gnu.org/software/binutils/",
   "mingw-w64-crt                    ZPL-2.1 OR MIT                         https://mingw-w64.org/",
 ].join("\n");
+
+function noticeEntry(name: string, version: string, license: string | null, source: string, extra: Partial<Pick<NoticeEntry, "licenseFile" | "repository">> = {}): NoticeEntry {
+  return { name, version, license, source, licenseFile: null, repository: null, ...extra };
+}
+
+/**
+ * 结构化许可清单样例（与 gen-notices 的条目同形，INS-006）：rust 组 53 条，超过页面的 50 条折叠阈值，
+ * 用来测「显示全部」；npm 组含一条 `license = null`（页面显示「许可证未知」）。
+ */
+export const NOTICES_ENTRIES = {
+  toolchain: [
+    noticeEntry("mingw-w64-ucrt-x86_64-binutils", "2.47-5", "spdx:GPL-3.0-or-later AND GPL-2.0-or-later", "https://packages.msys2.org/package/mingw-w64-ucrt-x86_64-binutils"),
+    noticeEntry("mingw-w64-ucrt-x86_64-gcc", "16.2.0-9", "spdx:GPL-3.0-or-later WITH GCC-exception-3.1", "https://packages.msys2.org/package/mingw-w64-ucrt-x86_64-gcc"),
+  ],
+  rust: [
+    noticeEntry("serde", "1.0.219", "MIT OR Apache-2.0", "https://crates.io/crates/serde", { repository: "https://github.com/serde-rs/serde" }),
+    noticeEntry("tokio", "1.48.0", "MIT", "https://crates.io/crates/tokio"),
+    ...Array.from({ length: 51 }, (_, index) =>
+      noticeEntry(`zz-dep-${String(index + 1).padStart(2, "0")}`, "0.1.0", "MIT OR Apache-2.0", "https://crates.io/crates/zz-dep"),
+    ),
+  ],
+  npm: [
+    noticeEntry("antd", "6.0.0", "MIT", "https://www.npmjs.com/package/antd/v/6.0.0"),
+    noticeEntry("left-pad", "0.0.9", null, "https://www.npmjs.com/package/left-pad/v/0.0.9"),
+    noticeEntry("react", "19.2.0", "MIT", "https://www.npmjs.com/package/react/v/19.2.0"),
+  ],
+};

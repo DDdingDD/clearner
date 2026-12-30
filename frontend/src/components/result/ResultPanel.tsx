@@ -162,7 +162,16 @@ export function ResultPanel({ problemId, toolchainState, toolchainSummary, onJud
         ) : null}
       </header>
 
-      {!ready ? <div className="notice muted">{toolchainSummary}（运行/提交不可用）</div> : null}
+      {!ready ? (
+        toolchainState === "corrupt" ? (
+          // INS-003：损坏只禁用判题，阅读 / 编辑 / 测验照常；修复入口在设置页。
+          <div className="notice muted toolchain-corrupt" role="status">
+            {toolchainSummary}（运行/提交不可用）。修复方法见「设置 → 工具链」。
+          </div>
+        ) : (
+          <div className="notice muted" role="status">{toolchainSummary}（运行/提交不可用）</div>
+        )
+      ) : null}
       {summary ? (
         <section className="history-summary" data-summary="history" aria-label="上次提交摘要">
           <div className="summary-rows">

@@ -431,7 +431,13 @@ button.danger:hover {
   border-color: #bbf7d0;
 }
 
-.toolchain-missing {
+.toolchain-checking {
+  color: var(--muted);
+  border-color: var(--border);
+}
+
+.toolchain-missing,
+.toolchain-corrupt {
   color: var(--fail);
   border-color: #fecaca;
 }
@@ -959,6 +965,23 @@ a.quiz-link:hover .problem-title {
   font-size: 12.5px;
 }
 
+/* 工具链完整性（INS-003）：校验进度条 + 失败明细列表 */
+[data-toolchain-progress] progress {
+  width: 220px;
+  height: 8px;
+}
+
+.integrity-list {
+  margin: 4px 0 0;
+  padding-left: 20px;
+  max-height: 240px;
+  overflow: auto;
+}
+
+.integrity-list li {
+  overflow-wrap: anywhere;
+}
+
 /* 许可清单：整段文本（来自工具链目录旁的 licenses.txt），可滚动 */
 pre.notices {
   max-height: 360px;
@@ -970,8 +993,70 @@ pre.notices {
   border-radius: 6px;
 }
 
-/* 清空进度确认（antd modal.confirm）：两次确认各自一个类名，便于冒烟定位 */
-.confirm-clear-step-2 .ant-modal-confirm-title {
+/* 结构化许可清单（INS-006）：三组，每组一个可滚动的紧凑列表 + 展开按钮 */
+.notice-groups {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  margin-top: 12px;
+}
+
+.notice-group h3 {
+  margin: 0 0 4px;
+  font-size: 14px;
+}
+
+.notice-list {
+  margin: 0;
+  padding-left: 20px;
+  max-height: 320px;
+  overflow: auto;
+}
+
+.notice-list li {
+  overflow-wrap: anywhere;
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+.notice-name {
+  font-family: ui-monospace, Consolas, monospace;
+}
+
+.notice-version {
+  color: var(--muted);
+}
+
+.notice-license-unknown {
+  color: var(--fail);
+}
+
+.notice-source {
+  color: var(--muted);
+}
+
+.notice-expand {
+  margin-top: 6px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--accent);
+  cursor: pointer;
+  font: inherit;
+}
+
+.notice-expand:hover {
+  text-decoration: underline;
+}
+
+/* 清空进度 / 删除档案确认（antd modal.confirm）：两次确认各自一个类名，便于冒烟定位 */
+.confirm-clear-step-2 .ant-modal-confirm-title,
+.confirm-delete-user-step-2 .ant-modal-confirm-title {
+  color: var(--fail);
+}
+
+/* 名称输入的超长即时提示 */
+.error-text {
   color: var(--fail);
 }
 
@@ -1008,6 +1093,7 @@ pre.notices {
 
 .user-item {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 10px;
   padding: 8px 10px;
@@ -1023,6 +1109,12 @@ pre.notices {
 .user-name {
   flex: 1;
   font-weight: 600;
+}
+
+/* 行内重命名表单：独占 li 的第二行 */
+.rename-form {
+  flex: 1 0 100%;
+  margin-top: 0;
 }
 
 .user-create-title {

@@ -348,12 +348,56 @@ export interface JudgeResult {
 
 export type CancelOutcome = "cancelled" | "notRunning";
 
-export type ToolchainState = "checking" | "ready" | "missing";
+/** INS-003 四态：`corrupt` = 清单 / 关键文件 / 全量哈希任一不符（`detail` 带明细）。 */
+export type ToolchainState = "checking" | "ready" | "missing" | "corrupt";
+
+/** (b) 级全量校验进度（字节）。 */
+export interface ToolchainProgress {
+  done: number;
+  total: number;
+}
+
+/** 最近一次通过 (b) 级校验的记录（缓存键：应用版本 + lock 哈希 + 清单指纹）。 */
+export interface IntegrityRecord {
+  fingerprint: string;
+  lockSha256: string;
+  appVersion: string;
+  verifiedAt: string;
+  fileCount: number;
+  totalBytes: number;
+}
+
+export interface FileSizeMismatch {
+  path: string;
+  expectedBytes: number;
+  actualBytes: number;
+}
+
+/**
+ * 自检失败明细；`stage`：`manifest`（清单缺失 / 损坏 / 根目录不符，`reason` 细分）、`manifest-changed`
+ * （判题前置检查发现清单变了）、`key-files`（(a) 级关键文件）、`full`（(b) 级全量哈希）、`internal`。
+ * 各列表最多 50 条，`truncated` 表示还有更多。与 `TOOLCHAIN_INTEGRITY_FAILED` 的 `detail` 同形。
+ */
+export interface ToolchainIntegrityDetail {
+  stage: "manifest" | "manifest-changed" | "key-files" | "full" | "internal";
+  reason: "missing" | "invalid" | "root-mismatch" | null;
+  missing: string[];
+  unreadable: string[];
+  sizeMismatch: FileSizeMismatch[];
+  hashMismatch: string[];
+  truncated: boolean;
+}
 
 export interface ToolchainStatus {
   state: ToolchainState;
   summary: string;
   dir: string | null;
+  /** 仅校验进行中有值。 */
+  progress: ToolchainProgress | null;
+  /** 仅 `ready` 且经真实校验时有值。 */
+  verified: IntegrityRecord | null;
+  /** 仅 `corrupt` 有值。 */
+  detail: ToolchainIntegrityDetail | null;
 }
 
 export interface BootContext {
@@ -557,12 +601,35 @@ export interface QuizAttemptDetail {
 
 // ------------------------------------------------------------------ 第三方许可（INS-006）
 
+/**
+ * 结构化许可清单的一条（`packaging/third-party-notices.json` 由 gen-notices 生成、编译期内嵌）。
+ * `license` 为 null 表示元数据缺许可证且未在 license-overrides.json 补上（`gen-notices --check` 会拦）。
+ * `source` 是给人看的来源页（crates.io / npmjs.com / MSYS2 包页），只展示不可点。
+ */
+export interface NoticeEntry {
+  name: string;
+  version: string;
+  license: string | null;
+  source: string | null;
+  licenseFile: string | null;
+  repository: string | null;
+}
+
+/** 三个分组键，与 gen_notices::Group 同名。 */
+export type NoticeGroup = "toolchain" | "rust" | "npm";
+
 export interface ThirdPartyNotices {
-  /** `false` 表示本次构建没有随附清单（工具链缺失 / 文件不可读），此时 `text` 为 null。 */
+  /**
+   * `false` 表示内置编译器的许可全文（licenses.txt）未随本次构建提供（工具链缺失 / 文件不可读），此时 `text` 为 null；
+   * 三组结构化清单编译期内嵌，不受影响。
+   */
   available: boolean;
   text: string | null;
   appVersion: string;
   contentVersion: string;
+  toolchain: NoticeEntry[];
+  rust: NoticeEntry[];
+  npm: NoticeEntry[];
 }
 
 // ------------------------------------------------------------------ 桌面层 DTO（apps/desktop/src-tauri/src/dto.rs）

@@ -109,7 +109,7 @@ const RESPONSES_1C: Record<string, unknown> = {
   list_users: [],
   switch_user: { sessionId: "s2", user: { userId: "u2", displayName: "乙" }, needsProfile: false },
   clear_progress: { sessionId: "s3", user: { userId: "u1", displayName: "甲" }, needsProfile: false },
-  get_third_party_notices: { available: false, text: null, appVersion: "0.1.0", contentVersion: "2026.12" },
+  get_third_party_notices: { available: false, text: null, appVersion: "0.1.0", contentVersion: "2026.12", toolchain: [], rust: [], npm: [] },
   get_quiz: { quizId: "intro-c-quiz", questions: [], draft: null },
   submit_quiz: { attemptId: "attempt-1", questions: [] },
   get_quiz_history: [],

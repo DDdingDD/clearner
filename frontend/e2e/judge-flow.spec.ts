@@ -79,11 +79,11 @@ test("编译错误：诊断列表定位到源码行，没有用例表格（RST-0
 
 test("取消进行中的任务得到 CANCELLED；工具链缺失禁用运行 / 提交（INS-003）", async ({ page }) => {
   await openProblem(page, PROBLEM);
-  await emitToolchain(page, { state: "missing", summary: "未找到编译器", dir: null });
+  await emitToolchain(page, { state: "missing", summary: "未找到编译器", dir: null, progress: null, verified: null, detail: null });
   await expect(page.locator(".toolchain-missing")).toBeVisible();
   await expect(judgeButton(page, "RUN")).toBeDisabled();
   await expect(judgeButton(page, "SUBMIT")).toBeDisabled();
-  await emitToolchain(page, { state: "ready", summary: "编译器就绪", dir: "C:\\mock\\.toolchain\\ucrt64" });
+  await emitToolchain(page, { state: "ready", summary: "编译器就绪", dir: "C:\\mock\\.toolchain\\ucrt64", progress: null, verified: null, detail: null });
   await expect(judgeButton(page, "RUN")).toBeEnabled();
 
   await scenario(page, "judge-active");

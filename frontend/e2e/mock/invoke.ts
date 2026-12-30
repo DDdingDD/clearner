@@ -1,7 +1,8 @@
 /**
  * MockGateway 的命令层（架构 §18.1）：与 `apps/desktop/src-tauri/src/commands.rs` 同名、同参数的
- * 29 个命令，在浏览器里用内存状态模拟 Rust 侧行为——会话校验、If-Match 版本、协调区互斥
- * （判题进行中拒绝切换 / 清空）、提交幂等、草稿消费、关闭握手记录。
+ * 32 个命令，在浏览器里用内存状态模拟 Rust 侧行为——会话校验、If-Match 版本、协调区互斥
+ * （判题进行中拒绝切换 / 清空 / 删除）、提交幂等、草稿消费、关闭握手记录、档案重命名 / 删除的三条规则、
+ * 工具链四态下启动判题的拒绝与手动校验的进度事件。
  *
  * 复用真实的 `createGateways(call)`：前端拼装 IPC 参数的代码在 E2E 里跑的也是真货；
  * 这里只按命令名分发。错误一律以 `OperationError` 形状抛出，由 `toIpcError` 包装。
@@ -10,10 +11,10 @@
 import type { JudgeReport, JudgeMode, LearningPath, QuizAnswers, QuizQuestionOutcome, RecommendedItem, TutorialProgressUpdate, UserContext } from "../../src/gateways/types";
 import { toIpcError, type Invoke } from "../../src/gateways/ipc";
 import type { EventBus } from "./bus";
-import { CONTENT_VERSION, NOTICES_TEXT, PROBLEMS, QUIZZES, TUTORIALS, UNITS, findProblem, findQuiz, findTutorial, quizTotalScore, type MockProblem, type MockQuiz } from "./content";
+import { CONTENT_VERSION, NOTICES_ENTRIES, NOTICES_TEXT, PROBLEMS, QUIZZES, TUTORIALS, UNITS, findProblem, findQuiz, findTutorial, quizTotalScore, type MockProblem, type MockQuiz } from "./content";
 import { beginJudge, cancelJudge } from "./judge";
 import { AnswerInvalid, canonicalAnswers, score } from "./scoring";
-import { type MockState, type MockUserState, bootContext, checkSession, codePathOf, fail, nextId, now, persist } from "./state";
+import { TOOLCHAIN_CORRUPT, TOOLCHAIN_READY, type MockState, type MockUserState, bootContext, checkSession, codePathOf, fail, nextId, now, persist, toolchainChecking } from "./state";
 
 type Args = Record<string, unknown>;
 type Handler = (state: MockState, bus: EventBus, args: Args) => unknown | Promise<unknown>;
@@ -179,6 +180,22 @@ function validateAnswers(quiz: MockQuiz, answers: QuizAnswers): void {
   }
 }
 
+/** 与 `JudgeManager::ensure_toolchain_ready` 同形的四态分支：只有 `ready` 能启动判题（严格模式，架构 §11.4）。 */
+function ensureToolchainReady(state: MockState): void {
+  const { state: status, detail } = state.toolchain;
+  if (status === "ready") {
+    return;
+  }
+  if (status === "corrupt") {
+    return fail("TOOLCHAIN_INTEGRITY_FAILED", "GCC 工具链完整性校验未通过", false, detail);
+  }
+  return fail("TOOLCHAIN_UNAVAILABLE", status === "checking" ? "正在校验工具链完整性" : "未找到编译器", false, {
+    state: status === "checking" ? "verifying" : "missing",
+  });
+}
+
+const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+
 // ------------------------------------------------------------------ 命令
 
 const handlers: Record<string, Handler> = {
@@ -226,6 +243,59 @@ const handlers: Record<string, Handler> = {
     state.sessionId = nextId(state, "session");
     persist(state);
     return bootContext(state);
+  },
+
+  rename_user: (state, _bus, args) => {
+    checkSession(state, args["userContext"] as UserContext);
+    const displayName = String(args["displayName"] ?? "").trim();
+    if (!displayName || [...displayName].length > DISPLAY_NAME_MAX_CHARS) {
+      return fail("INTERNAL_ERROR", "显示名不能为空且不超过 32 个字符", false, { reason: "invalid-display-name", maxChars: DISPLAY_NAME_MAX_CHARS });
+    }
+    const userId = String(args["userId"] ?? "");
+    const target = state.users.find((entry) => entry.user.userId === userId);
+    if (!target) {
+      return fail("CONTENT_NOT_FOUND", "用户不存在", false, { field: "userId" });
+    }
+    // 不轮换会话、不改 userId。
+    target.user.displayName = displayName;
+    persist(state);
+    return target.user;
+  },
+
+  delete_user: (state, _bus, args) => {
+    const actor = checkSession(state, args["userContext"] as UserContext);
+    // 与 account::delete_user 同序：判题 → 当前 → 最后一个 → 存在性。
+    if (state.activeTask || state.scenario === "switch-blocked") {
+      return fail("USER_SWITCH_BLOCKED", "有判题任务正在进行，取消后再删除档案", false, { reason: "judge-active" });
+    }
+    const userId = String(args["userId"] ?? "");
+    if (userId === actor.user.userId) {
+      return fail("USER_DELETE_BLOCKED", "不能删除当前用户", false, { reason: "current-user" });
+    }
+    if (state.users.length <= 1) {
+      return fail("USER_DELETE_BLOCKED", "至少保留一个档案", false, { reason: "last-profile" });
+    }
+    if (!state.users.some((entry) => entry.user.userId === userId)) {
+      return fail("CONTENT_NOT_FOUND", "用户不存在", false, { field: "userId" });
+    }
+    // 物理删除：档案行、代码 / 进度 / 教程 / 草稿 / 设置随用户行一起消失，成绩与摘要级联删除。
+    state.users = state.users.filter((entry) => entry.user.userId !== userId);
+    state.attempts = state.attempts.filter((attempt) => attempt.userId !== userId);
+    for (const [taskId, row] of Object.entries(state.summaries)) {
+      if (row.userId === userId) {
+        delete state.summaries[taskId];
+      }
+    }
+    for (const [taskId, report] of Object.entries(state.sessionReports)) {
+      if (report.userId === userId) {
+        delete state.sessionReports[taskId];
+      }
+    }
+    if (state.sessionLastTaskId !== null && state.sessionReports[state.sessionLastTaskId] === undefined) {
+      state.sessionLastTaskId = null;
+    }
+    persist(state);
+    return state.users.map((entry) => entry.user);
   },
 
   clear_progress: (state, _bus, args) => {
@@ -427,12 +497,14 @@ const handlers: Record<string, Handler> = {
 
   start_judge: (state, bus, args) => {
     const user = checkSession(state, args["userContext"] as UserContext);
-    if (state.activeTask) {
-      return fail("TASK_IN_PROGRESS", "已有判题任务正在进行", false);
-    }
     const problem = findProblem(String(args["problemId"] ?? ""));
     if (!problem) {
       return fail("CONTENT_NOT_FOUND", "题目不存在", false, { field: "problemId" });
+    }
+    // 与 JudgeManager::start 同序：题目存在性 → 工具链四态 → 单任务临界区。
+    ensureToolchainReady(state);
+    if (state.activeTask) {
+      return fail("TASK_IN_PROGRESS", "已有判题任务正在进行", false);
     }
     const { generation, revision } = args as { generation: number; revision: number };
     const current = codeRow(user, problem.problemId);
@@ -612,10 +684,32 @@ const handlers: Record<string, Handler> = {
     return null;
   },
 
-  get_third_party_notices: (state) =>
-    state.scenario === "notices-unavailable"
-      ? { available: false, text: null, appVersion: "0.1.0", contentVersion: CONTENT_VERSION }
-      : { available: true, text: NOTICES_TEXT, appVersion: "0.1.0", contentVersion: CONTENT_VERSION },
+  // 与 application::notices 同形：三组结构化清单编译期内嵌，与 licenses.txt 全文是否可用无关；
+  // `notices-unavailable` 只让 `available = false` / `text = null`。
+  get_third_party_notices: (state) => ({
+    available: state.scenario !== "notices-unavailable",
+    text: state.scenario === "notices-unavailable" ? null : NOTICES_TEXT,
+    appVersion: "0.1.0",
+    contentVersion: CONTENT_VERSION,
+    toolchain: NOTICES_ENTRIES.toolchain,
+    rust: NOTICES_ENTRIES.rust,
+    npm: NOTICES_ENTRIES.npm,
+  }),
+
+  // 与 boot::verify_toolchain 同形：先发 Checking + 进度事件（间隔足够让页面渲染出进度条），
+  // 最终状态以返回值为准；`toolchain-corrupt` 场景下仍以损坏收场（重装前再校验也不会通过）。
+  verify_toolchain: async (state, bus) => {
+    const total = 12;
+    state.toolchainProgress = [];
+    state.toolchain = toolchainChecking(0, total);
+    for (const done of [0, 6, total]) {
+      bus.emit("toolchain-status", toolchainChecking(done, total));
+      state.toolchainProgress.push(done);
+      await sleep(done === total ? 0 : 1000);
+    }
+    state.toolchain = state.scenario === "toolchain-corrupt" ? TOOLCHAIN_CORRUPT : TOOLCHAIN_READY;
+    return state.toolchain;
+  },
 
   confirm_close: (state, _bus, args) => {
     state.closes.push({ attemptId: String(args["attemptId"] ?? ""), outcome: "confirmed" });

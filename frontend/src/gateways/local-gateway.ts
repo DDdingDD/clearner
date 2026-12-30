@@ -29,6 +29,7 @@ import type {
   StartJudgeResult,
   StartupMetrics,
   ThirdPartyNotices,
+  ToolchainStatus,
   TutorialDetail,
   TutorialProgressResult,
   TutorialProgressUpdate,
@@ -40,6 +41,8 @@ import type {
 export interface BootGateway {
   context(): Promise<BootContext>;
   reportStartup(metrics: StartupMetrics): Promise<void>;
+  /** 手动触发工具链 (b) 级完整性校验（INS-003）：进度经 `toolchain-status` 事件到达，这里返回最终状态。 */
+  verifyToolchain(): Promise<ToolchainStatus>;
 }
 
 export interface UserGateway {
@@ -51,6 +54,17 @@ export interface UserGateway {
    * 判题进行中 → `USER_SWITCH_BLOCKED`，当前上下文照常可用。
    */
   switch(userContext: UserContext, userId: string): Promise<BootContext>;
+  /**
+   * 重命名档案（USR-006）：`userId` 与数据归属不变，会话不轮换。
+   * 名称非法（去空白后为空或 > 32 字符）→ `INTERNAL_ERROR{reason: invalid-display-name}`。
+   */
+  rename(userContext: UserContext, userId: string, displayName: string): Promise<UserSummary>;
+  /**
+   * 删除档案（USR-006）：调用方负责双重确认。只能删非当前档案且至少保留一个，
+   * 否则 `USER_DELETE_BLOCKED{reason: current-user | last-profile}`；判题进行中 → `USER_SWITCH_BLOCKED`。
+   * 成功返回剩余档案；当前用户与 `sessionId` 不变。
+   */
+  delete(userContext: UserContext, userId: string): Promise<UserSummary[]>;
 }
 
 /** 测验（QUIZ-001～011）：提交与草稿都是写路径，后端在协调区内串行。 */
@@ -143,11 +157,15 @@ export function createGateways(call: Invoke = invoke): Gateways {
     boot: {
       context: () => call<BootContext>("get_boot_context"),
       reportStartup: (metrics) => call<void>("report_startup", { metrics }),
+      verifyToolchain: () => call<ToolchainStatus>("verify_toolchain"),
     },
     user: {
       create: (displayName) => call<UserSummary>("create_user", { displayName }),
       list: (userContext) => call<UserSummary[]>("list_users", { userContext }),
       switch: (userContext, userId) => call<BootContext>("switch_user", { userContext, userId }),
+      rename: (userContext, userId, displayName) =>
+        call<UserSummary>("rename_user", { userContext, userId, displayName }),
+      delete: (userContext, userId) => call<UserSummary[]>("delete_user", { userContext, userId }),
     },
     problem: {
       list: (userContext, filter = {}) =>

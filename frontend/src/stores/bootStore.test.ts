@@ -10,14 +10,21 @@ vi.mock("../gateways", async (importOriginal) => {
     ...actual,
     gateways: {
       ...actual.gateways,
-      boot: { ...actual.gateways.boot, context: vi.fn() },
+      boot: { ...actual.gateways.boot, context: vi.fn(), verifyToolchain: vi.fn() },
       user: { ...actual.gateways.user, switch: vi.fn() },
       progress: { ...actual.gateways.progress, clearLearningProgress: vi.fn() },
     },
   };
 });
 
-const TOOLCHAIN = { state: "ready", summary: "编译器就绪", dir: "C:/toolchain/ucrt64" } as const;
+const TOOLCHAIN = {
+  state: "ready",
+  summary: "编译器就绪",
+  dir: "C:/toolchain/ucrt64",
+  progress: null,
+  verified: null,
+  detail: null,
+} as const;
 
 function context(userId: string, sessionId: string): BootContext {
   return {
@@ -89,5 +96,29 @@ describe("bootStore（切换用户 / 清空进度 / 会话失效刷新）", () =
     expect(state.status).toBe("ready");
     expect(state.context).toBe(BOB);
     expect(state.error?.code).toBe("INTERNAL_ERROR");
+  });
+
+  it("verifyToolchain 用返回的最终状态收口（事件途中已推进过进度）", async () => {
+    const corrupt: BootContext["toolchain"] = {
+      state: "corrupt",
+      summary: "GCC 工具链完整性校验未通过",
+      dir: "C:/toolchain/ucrt64",
+      progress: null,
+      verified: null,
+      detail: {
+        stage: "full",
+        reason: null,
+        missing: [],
+        unreadable: [],
+        sizeMismatch: [],
+        hashMismatch: ["bin/cc1.exe"],
+        truncated: false,
+      },
+    };
+    vi.mocked(gateways.boot.verifyToolchain).mockResolvedValueOnce(corrupt);
+    useBootStore.getState().setToolchain({ ...TOOLCHAIN, state: "checking", progress: { done: 1, total: 2 } });
+    const returned = await useBootStore.getState().verifyToolchain();
+    expect(returned).toBe(corrupt);
+    expect(useBootStore.getState().toolchain).toBe(corrupt);
   });
 });
