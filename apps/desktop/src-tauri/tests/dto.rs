@@ -6,12 +6,13 @@
 use std::collections::BTreeMap;
 
 use application::{
-    BootContext, CodeRow, CodeSnapshot, CompletionFilter, HeadingDto, JudgeResult, LearningPath,
-    LessonNode, LessonStatus, ProblemDetail, ProblemFilter, ProblemListItem, QuizAttemptDetail,
-    QuizAttemptSummary, QuizDraft, QuizNode, QuizOptionView, QuizQuestionOutcome, QuizQuestionView,
-    QuizStatus, QuizView, RecommendedItem, ResetCodeResult, Solution, ThirdPartyNotices,
-    ToolchainState, ToolchainStatus, TutorialDetail, TutorialProgressResult, TutorialRef, UnitNode,
-    UnitStatus, UserSettings, UserSummary,
+    BootContext, CodeRow, CodeSnapshot, CompletionFilter, FileSizeMismatch, HeadingDto,
+    IntegrityRecord, JudgeResult, LearningPath, LessonNode, LessonStatus, NoticeEntry,
+    ProblemDetail, ProblemFilter, ProblemListItem, QuizAttemptDetail, QuizAttemptSummary,
+    QuizDraft, QuizNode, QuizOptionView, QuizQuestionOutcome, QuizQuestionView, QuizStatus,
+    QuizView, RecommendedItem, ResetCodeResult, Solution, ThirdPartyNotices,
+    ToolchainIntegrityDetail, ToolchainProgress, ToolchainState, ToolchainStatus, TutorialDetail,
+    TutorialProgressResult, TutorialRef, UnitNode, UnitStatus, UserSettings, UserSummary,
 };
 use clearner_desktop::dto::{CloseRequestedPayload, QuizAnswers, StartupMetrics};
 use content::{CaseSpec, Difficulty, ProblemType};
@@ -262,6 +263,9 @@ fn boot_context_no_longer_carries_problem_ids() {
             state: ToolchainState::Checking,
             summary: "正在检查工具链".to_string(),
             dir: None,
+            progress: None,
+            verified: None,
+            detail: None,
         },
         last_shutdown_clean: None,
         startup_warnings: Vec::new(),
@@ -914,6 +918,9 @@ fn user_summary_and_third_party_notices_shape() {
         text: None,
         app_version: "0.1.0".to_string(),
         content_version: "2026.12".to_string(),
+        toolchain: Vec::new(),
+        rust: Vec::new(),
+        npm: Vec::new(),
     };
     assert_eq!(
         serde_json::to_value(&unavailable).expect("序列化"),
@@ -922,6 +929,9 @@ fn user_summary_and_third_party_notices_shape() {
             "text": null,
             "appVersion": "0.1.0",
             "contentVersion": "2026.12",
+            "toolchain": [],
+            "rust": [],
+            "npm": [],
         })
     );
     let available = ThirdPartyNotices {
@@ -932,4 +942,205 @@ fn user_summary_and_third_party_notices_shape() {
     let json = serde_json::to_value(&available).expect("序列化");
     assert_eq!(json["available"], true);
     assert!(json["text"].is_string());
+}
+
+/// 结构化许可条目（INS-006，阶段 2(a)）：`license` / `source` / `licenseFile` / `repository` 的 `None`
+/// 一律序列化为 `null`，不省略键——清单文件本身省略 `licenseFile` / `repository`，但 DTO 不省。
+#[test]
+fn notice_entry_shape() {
+    let entry = NoticeEntry {
+        name: "mingw-w64-ucrt-x86_64-tzdata".to_string(),
+        version: "2025b-1".to_string(),
+        license: None,
+        source: Some("https://packages.msys2.org/package/mingw-w64-ucrt-x86_64-tzdata".to_string()),
+        license_file: None,
+        repository: None,
+    };
+    assert_eq!(
+        serde_json::to_value(&entry).expect("序列化"),
+        json!({
+            "name": "mingw-w64-ucrt-x86_64-tzdata",
+            "version": "2025b-1",
+            "license": null,
+            "source": "https://packages.msys2.org/package/mingw-w64-ucrt-x86_64-tzdata",
+            "licenseFile": null,
+            "repository": null,
+        })
+    );
+    // 三组都是该形状的数组。
+    let with_entries = ThirdPartyNotices {
+        toolchain: vec![entry],
+        ..ThirdPartyNotices {
+            available: false,
+            text: None,
+            app_version: "0.1.0".to_string(),
+            content_version: "2026.12".to_string(),
+            rust: Vec::new(),
+            npm: Vec::new(),
+            toolchain: Vec::new(),
+        }
+    };
+    let json = serde_json::to_value(&with_entries).expect("序列化");
+    assert_eq!(json["toolchain"][0]["license"], json!(null));
+    assert_eq!(json["toolchain"][0]["name"], "mingw-w64-ucrt-x86_64-tzdata");
+}
+
+// ------------------------------------------------------------ 阶段 2(a)：重命名 / 删除档案
+
+/// `USER_DELETE_BLOCKED` 只带 `reason`（`current-user` / `last-profile`），不可重试；
+/// 「判题进行中」复用 `USER_SWITCH_BLOCKED{reason: judge-active}`，形状与切换相同。
+#[test]
+fn user_delete_blocked_detail_shape() {
+    for (code, reason) in [
+        (OperationErrorCode::UserDeleteBlocked, "current-user"),
+        (OperationErrorCode::UserDeleteBlocked, "last-profile"),
+        (OperationErrorCode::UserSwitchBlocked, "judge-active"),
+    ] {
+        let err = OperationError::from_code(code).with_detail(json!({ "reason": reason }));
+        let json = serde_json::to_value(&err).expect("序列化");
+        assert_eq!(json["code"], code.to_string());
+        assert_eq!(json["detail"], json!({ "reason": reason }));
+        assert_eq!(json["retryable"], code.retryable(), "{reason}");
+    }
+    assert!(!OperationErrorCode::UserDeleteBlocked.retryable());
+
+    // 名称非法走 INTERNAL_ERROR{invalid-display-name}（建档与重命名共用），`rename_user` 成功返回 UserSummary。
+    let err = OperationError::from_code(OperationErrorCode::InternalError).with_detail(json!({
+        "reason": "invalid-display-name", "charCount": 0, "maxChars": 32
+    }));
+    let json = serde_json::to_value(&err).expect("序列化");
+    assert_eq!(json["detail"]["reason"], "invalid-display-name");
+    assert_eq!(json["detail"]["maxChars"], 32);
+}
+
+// ------------------------------------------------------------ 阶段 2(a)：工具链三段自检
+
+/// `ToolchainStatus` 四态（INS-003、架构 §11.4）：`Option` 一律 `null`；`Checking` 带 `progress`，
+/// `Ready` 带 `verified` 记录，`Corrupt` 带 `detail`（五个列表字段齐全，`reason` 只在 `manifest` 段）。
+#[test]
+fn toolchain_status_shapes_for_progress_verified_and_corrupt() {
+    fn status(
+        state: ToolchainState,
+        summary: &str,
+        progress: Option<ToolchainProgress>,
+        verified: Option<IntegrityRecord>,
+        detail: Option<ToolchainIntegrityDetail>,
+    ) -> ToolchainStatus {
+        ToolchainStatus {
+            state,
+            summary: summary.to_string(),
+            dir: Some(r"C:\app\.toolchain\ucrt64".to_string()),
+            progress,
+            verified,
+            detail,
+        }
+    }
+    let checking = status(
+        ToolchainState::Checking,
+        "正在校验工具链完整性",
+        Some(ToolchainProgress {
+            done: 512,
+            total: 1024,
+        }),
+        None,
+        None,
+    );
+    assert_eq!(
+        serde_json::to_value(&checking).expect("序列化"),
+        json!({
+            "state": "checking",
+            "summary": "正在校验工具链完整性",
+            "dir": "C:\\app\\.toolchain\\ucrt64",
+            "progress": { "done": 512, "total": 1024 },
+            "verified": null,
+            "detail": null,
+        })
+    );
+
+    let ready = status(
+        ToolchainState::Ready,
+        "GCC 工具链就绪",
+        None,
+        Some(IntegrityRecord {
+            fingerprint: "bb30c934".to_string(),
+            lock_sha256: "8f733a1f".to_string(),
+            app_version: "0.2.0".to_string(),
+            verified_at: "2026-12-30T10:00:00+08:00".to_string(),
+            file_count: 1910,
+            total_bytes: 163 << 20,
+        }),
+        None,
+    );
+    let json = serde_json::to_value(&ready).expect("序列化");
+    assert_eq!(json["state"], "ready");
+    assert_eq!(json["progress"], Value::Null);
+    assert_eq!(
+        json["verified"],
+        json!({
+            "fingerprint": "bb30c934",
+            "lockSha256": "8f733a1f",
+            "appVersion": "0.2.0",
+            "verifiedAt": "2026-12-30T10:00:00+08:00",
+            "fileCount": 1910,
+            "totalBytes": 163 << 20,
+        })
+    );
+
+    let corrupt = status(
+        ToolchainState::Corrupt,
+        "GCC 工具链清单不可用（missing）：请重新获取或修复工具链",
+        None,
+        None,
+        Some(ToolchainIntegrityDetail {
+            stage: "manifest".to_string(),
+            reason: Some("missing".to_string()),
+            missing: Vec::new(),
+            unreadable: Vec::new(),
+            size_mismatch: Vec::new(),
+            hash_mismatch: Vec::new(),
+            truncated: false,
+        }),
+    );
+    assert_eq!(
+        serde_json::to_value(&corrupt).expect("序列化")["detail"],
+        json!({
+            "stage": "manifest",
+            "reason": "missing",
+            "missing": [],
+            "unreadable": [],
+            "sizeMismatch": [],
+            "hashMismatch": [],
+            "truncated": false,
+        })
+    );
+}
+
+/// 失败明细五个列表字段齐全（与 `TOOLCHAIN_INTEGRITY_FAILED.detail` 同形）。
+#[test]
+fn toolchain_integrity_detail_full_shape() {
+    let full = ToolchainIntegrityDetail {
+        stage: "full".to_string(),
+        reason: None,
+        missing: vec!["bin/gcc.exe".to_string()],
+        unreadable: vec!["bin/as.exe".to_string()],
+        size_mismatch: vec![FileSizeMismatch {
+            path: "bin/cc1.exe".to_string(),
+            expected_bytes: 3,
+            actual_bytes: 4,
+        }],
+        hash_mismatch: vec!["lib/libc.a".to_string()],
+        truncated: true,
+    };
+    assert_eq!(
+        serde_json::to_value(&full).expect("序列化"),
+        json!({
+            "stage": "full",
+            "reason": null,
+            "missing": ["bin/gcc.exe"],
+            "unreadable": ["bin/as.exe"],
+            "sizeMismatch": [{ "path": "bin/cc1.exe", "expectedBytes": 3, "actualBytes": 4 }],
+            "hashMismatch": ["lib/libc.a"],
+            "truncated": true,
+        })
+    );
 }

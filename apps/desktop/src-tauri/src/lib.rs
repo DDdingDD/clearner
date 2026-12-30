@@ -58,11 +58,23 @@ pub fn run() {
             app.manage(AppState::new(Arc::clone(&services), log_guard, app_started));
             tracing::info!(elapsed_ms = app_started.elapsed().as_millis(), "setup 完成");
 
-            // ② 工具链 (a) 级自检异步执行，不阻塞首屏（INS-003、架构 §11.4）；结果经事件推送。
+            // ② 工具链自检异步执行，不阻塞首屏（INS-003、架构 §11.4）：(a) 级定位 + 清单 + 关键文件
+            //    + 缓存比对；缓存未命中（首启 / 升级 / 工具链变更）接着跑 (b) 级全量校验。
+            //    两者都经 `toolchain-status` 事件推送（进度 ≥ 100 ms 节流）。
             let handle = app.handle().clone();
             tauri::async_runtime::spawn(async move {
-                let status = application::check_toolchain(&services);
+                let status =
+                    application::check_toolchain(&services, env!("CARGO_PKG_VERSION")).await;
                 events::emit_toolchain_status(&handle, &status);
+                if status.state == application::ToolchainState::Checking {
+                    let emit_handle = handle.clone();
+                    application::verify_toolchain(
+                        &services,
+                        env!("CARGO_PKG_VERSION"),
+                        &|progress| events::emit_toolchain_status(&emit_handle, progress),
+                    )
+                    .await;
+                }
             });
             Ok(())
         })
@@ -71,8 +83,11 @@ pub fn run() {
             commands::create_user,
             commands::list_users,
             commands::switch_user,
+            commands::rename_user,
+            commands::delete_user,
             commands::clear_progress,
             commands::get_third_party_notices,
+            commands::verify_toolchain,
             commands::list_problems,
             commands::get_problem,
             commands::get_solution,

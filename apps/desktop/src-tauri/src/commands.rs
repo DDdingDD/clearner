@@ -6,9 +6,9 @@ use application::{
     BootContext, CancelOutcome, CodeRow, CodeSnapshot, CompletionFilter, CurrentJudge, JudgeResult,
     LearningPath, ProblemDetail, ProblemFilter, ProblemListItem, QuizAttemptDetail,
     QuizAttemptSummary, QuizView, ResetCodeResult, SaveCodeRequest, SettingsPatch, Solution,
-    StartJudgeResult, SubmitQuizRequest, ThirdPartyNotices, TutorialDetail, TutorialProgressResult,
-    TutorialProgressUpdate, UserContext, UserSettings, UserSummary, boot_context,
-    third_party_notices,
+    StartJudgeResult, SubmitQuizRequest, ThirdPartyNotices, ToolchainStatus, TutorialDetail,
+    TutorialProgressResult, TutorialProgressUpdate, UserContext, UserSettings, UserSummary,
+    boot_context, third_party_notices,
 };
 use content::{Difficulty, ProblemType};
 use judge_core::{OperationError, protocol::JudgeMode};
@@ -65,6 +65,28 @@ pub async fn switch_user(
     .await
 }
 
+/// 重命名档案（USR-006；架构 §8.1）：`userId` 与数据归属不变、会话不轮换；名称规则与建档共用。
+#[tauri::command]
+pub async fn rename_user(
+    state: State<'_, AppState>,
+    user_context: UserContext,
+    user_id: String,
+    display_name: String,
+) -> Result<UserSummary, OperationError> {
+    application::rename_user(&state.services, &user_context, &user_id, &display_name).await
+}
+
+/// 删除档案（USR-006；架构 §8.1）：前端二次确认后调用。只能删非当前档案且至少保留一个；
+/// 判题进行中 → `USER_SWITCH_BLOCKED{judge-active}`（取消后可重试）。成功返回剩余档案。
+#[tauri::command]
+pub async fn delete_user(
+    state: State<'_, AppState>,
+    user_context: UserContext,
+    user_id: String,
+) -> Result<Vec<UserSummary>, OperationError> {
+    application::delete_user(&state.services, &user_context, &user_id).await
+}
+
 /// 清空当前用户的学习进度（DAT-003/004）：前端二次确认后调用；同样返回带新 `sessionId` 的 `BootContext`。
 #[tauri::command]
 pub async fn clear_progress(
@@ -83,6 +105,21 @@ pub async fn get_third_party_notices(
         state.services.content.content_version(),
         env!("CARGO_PKG_VERSION"),
     ))
+}
+
+/// 手动触发工具链 (b) 级完整性校验（INS-003、架构 §11.4）：进度经 `toolchain-status` 事件推送，
+/// 返回最终状态；不带 `user_context`（与档案无关），任何失败都在 `state / detail` 里而不返回错误。
+#[tauri::command]
+pub async fn verify_toolchain(
+    state: State<'_, AppState>,
+    app_handle: AppHandle,
+) -> Result<ToolchainStatus, OperationError> {
+    Ok(
+        application::verify_toolchain(&state.services, env!("CARGO_PKG_VERSION"), &|status| {
+            events::emit_toolchain_status(&app_handle, status);
+        })
+        .await,
+    )
 }
 
 /// 练习列表（PRB-001/002）：筛选项平铺为独立参数，全部可选；`null` 等于不筛。

@@ -34,7 +34,7 @@ use crate::code::{CodeService, SaveCodeRequest, UserContext};
 use crate::content_source;
 use crate::session::Coordination;
 use crate::shutdown::{CANCEL_GRACE, ShutdownGate, ShutdownReport};
-use crate::toolchain;
+use crate::toolchain::{self, IntegrityRecord, ToolchainIntegrityDetail};
 
 /// 桌面端注入的内存上限（SRS 7.7：256 MiB）。
 pub const MEMORY_LIMIT_BYTES: u64 = 256 << 20;
@@ -130,9 +130,22 @@ pub enum CancelOutcome {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub enum ToolchainState {
+    /// 已定位，(b) 级完整性校验尚未完成（首启 / 升级后 / 缓存失效）；此时判题返回 `TOOLCHAIN_UNAVAILABLE{state: verifying}`。
     Checking,
+    /// 三段自检都通过。
     Ready,
+    /// 没找到工具链目录。
     Missing,
+    /// 清单缺失 / 损坏、关键文件不符，或 (b) 级发现哈希 / 大小不符（`detail` 带明细）。
+    Corrupt,
+}
+
+/// (b) 级校验进度（字节）。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ToolchainProgress {
+    pub done: u64,
+    pub total: u64,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -141,6 +154,46 @@ pub struct ToolchainStatus {
     pub state: ToolchainState,
     pub summary: String,
     pub dir: Option<String>,
+    /// 仅校验进行中有值。
+    pub progress: Option<ToolchainProgress>,
+    /// 最近一次通过 (b) 级校验的记录；仅 `Ready` 且经真实校验时有值（测试注入的 mock 工具链为 `None`）。
+    pub verified: Option<IntegrityRecord>,
+    /// 仅 `Corrupt` 有值。
+    pub detail: Option<ToolchainIntegrityDetail>,
+}
+
+/// `TOOLCHAIN_UNAVAILABLE`：`detail.state` 为 `missing` / `verifying`（SRS 7.9），前端据此禁用并提示。
+fn toolchain_state_error(state: &str, summary: &str) -> OperationError {
+    OperationError::new(OperationErrorCode::ToolchainUnavailable, summary)
+        .with_detail(serde_json::json!({ "state": state }))
+}
+
+/// `TOOLCHAIN_INTEGRITY_FAILED`：`detail` 就是整份 [`ToolchainIntegrityDetail`]（与 `ToolchainStatus.detail` 同形）。
+fn integrity_failed(detail: &ToolchainIntegrityDetail) -> OperationError {
+    OperationError::new(
+        OperationErrorCode::ToolchainIntegrityFailed,
+        corrupt_summary(detail),
+    )
+    .with_detail(
+        serde_json::to_value(detail)
+            .unwrap_or_else(|_| serde_json::json!({ "stage": detail.stage })),
+    )
+}
+
+/// 给用户看的一句摘要；明细在 `detail`。
+fn corrupt_summary(detail: &ToolchainIntegrityDetail) -> String {
+    match detail.stage.as_str() {
+        "manifest" => format!(
+            "GCC 工具链清单不可用（{}）：请重新获取或修复工具链",
+            detail.reason.as_deref().unwrap_or("invalid")
+        ),
+        "manifest-changed" => "GCC 工具链清单已变化：请重新校验".to_string(),
+        "key-files" | "full" => format!(
+            "GCC 工具链完整性校验未通过：{} 处不符，请重新获取或修复工具链",
+            detail.problem_count()
+        ),
+        _ => "GCC 工具链完整性校验失败".to_string(),
+    }
 }
 
 const CLEANUP_TIMEOUT_MESSAGE: &str = "取消超时：进程树可能仍在运行，任务目录已登记待清理";
@@ -243,6 +296,8 @@ pub struct JudgeManager {
     spawner: Spawner,
     toolchain: Mutex<ToolchainStatus>,
     factory: Mutex<Option<ServiceFactory>>,
+    /// 同一时刻只跑一次 (b) 级校验（启动期与手动触发可能撞车；后来者排队再跑一遍）。
+    verify_lock: tokio::sync::Mutex<()>,
     state: tokio::sync::Mutex<State>,
 }
 
@@ -266,8 +321,12 @@ impl JudgeManager {
                 state: ToolchainState::Checking,
                 summary: "正在检查 GCC 工具链".to_string(),
                 dir: None,
+                progress: None,
+                verified: None,
+                detail: None,
             }),
             factory: Mutex::new(None),
+            verify_lock: tokio::sync::Mutex::new(()),
             state: tokio::sync::Mutex::new(State::Idle { last_report: None }),
         }
     }
@@ -276,8 +335,17 @@ impl JudgeManager {
         self.toolchain.lock().expect("toolchain 锁被毒化").clone()
     }
 
-    /// 工具链已定位：安装按用户构造服务的工厂。
-    pub fn set_toolchain(&self, dir: &Path) {
+    fn replace_toolchain_status(&self, status: ToolchainStatus) {
+        *self.toolchain.lock().expect("toolchain 锁被毒化") = status;
+    }
+
+    /// (b) 级校验的互斥锁；[`crate::boot::verify_toolchain`] 持有它期间状态只会由它推进。
+    pub fn verify_lock(&self) -> &tokio::sync::Mutex<()> {
+        &self.verify_lock
+    }
+
+    /// 按工具链目录安装「按用户构造判题服务」的工厂（真正能判题的唯一入口）。
+    fn install_dir_factory(&self, dir: &Path) {
         let dir = toolchain::plain_path(dir);
         let storage = self.storage.clone();
         let factory_dir = dir.clone();
@@ -289,26 +357,120 @@ impl JudgeManager {
                 ))
             },
         ));
-        *self.toolchain.lock().expect("toolchain 锁被毒化") = ToolchainStatus {
+    }
+
+    /// 三段自检都通过：安装工厂并置 `Ready`，`record` 作为判题前置检查的比对基准。
+    pub fn set_toolchain_ready(&self, dir: &Path, record: IntegrityRecord) {
+        self.install_dir_factory(dir);
+        let dir = toolchain::plain_path(dir);
+        self.replace_toolchain_status(ToolchainStatus {
             state: ToolchainState::Ready,
-            summary: format!("GCC 工具链就绪：{}", dir.display()),
+            summary: format!(
+                "GCC 工具链就绪：{}（{} 个文件已于 {} 校验）",
+                dir.display(),
+                record.file_count,
+                record.verified_at
+            ),
             dir: Some(dir.to_string_lossy().to_string()),
-        };
+            progress: None,
+            verified: Some(record),
+            detail: None,
+        });
+    }
+
+    /// (a) 级通过、(b) 级未做：记住目录等校验，工厂不装、判题不可用；进度由校验开始后再设置。
+    pub fn set_toolchain_pending(&self, dir: &Path) {
+        *self.factory.lock().expect("factory 锁被毒化") = None;
+        let dir = toolchain::plain_path(dir);
+        self.replace_toolchain_status(ToolchainStatus {
+            state: ToolchainState::Checking,
+            summary: format!("正在校验 GCC 工具链完整性：{}", dir.display()),
+            dir: Some(dir.to_string_lossy().to_string()),
+            progress: None,
+            verified: None,
+            detail: None,
+        });
+    }
+
+    /// 清单 / 关键文件 / 全量哈希任一不符：卸掉工厂、禁用判题，明细供设置页展示。
+    /// 保留目录：设置页展示路径，手动重新校验也不必再定位。
+    pub fn set_toolchain_corrupt(&self, dir: &Path, detail: ToolchainIntegrityDetail) {
+        *self.factory.lock().expect("factory 锁被毒化") = None;
+        let mut status = self.toolchain_status();
+        status.state = ToolchainState::Corrupt;
+        status.summary = corrupt_summary(&detail);
+        status.dir = Some(toolchain::plain_path(dir).to_string_lossy().to_string());
+        status.progress = None;
+        status.verified = None;
+        status.detail = Some(detail);
+        self.replace_toolchain_status(status);
+    }
+
+    /// (b) 级进度；只在 `Checking` 时更新。
+    pub fn set_toolchain_progress(&self, done: u64, total: u64) {
+        let mut status = self.toolchain.lock().expect("toolchain 锁被毒化");
+        if status.state == ToolchainState::Checking {
+            status.progress = Some(ToolchainProgress { done, total });
+        }
     }
 
     pub fn set_toolchain_missing(&self, status: ToolchainStatus) {
         *self.factory.lock().expect("factory 锁被毒化") = None;
-        *self.toolchain.lock().expect("toolchain 锁被毒化") = status;
+        self.replace_toolchain_status(status);
     }
 
-    /// 供测试注入 mock 执行器；生产代码只通过 [`Self::set_toolchain`] 安装真实工具链。
+    /// 供测试注入 mock 执行器；生产代码只通过 [`Self::set_toolchain_ready`] 安装真实工具链。
+    /// 没有真实目录与校验记录，因此 `start` 不做判题前置检查。
     pub fn install_factory(&self, factory: ServiceFactory, summary: impl Into<String>) {
         *self.factory.lock().expect("factory 锁被毒化") = Some(factory);
-        *self.toolchain.lock().expect("toolchain 锁被毒化") = ToolchainStatus {
+        self.replace_toolchain_status(ToolchainStatus {
             state: ToolchainState::Ready,
             summary: summary.into(),
             dir: None,
-        };
+            progress: None,
+            verified: None,
+            detail: None,
+        });
+    }
+
+    /// 供测试只替换工厂、不动工具链状态与校验记录（夹具工具链就绪后用 mock 执行器走完门禁与启动）。
+    pub fn swap_factory(&self, factory: ServiceFactory) {
+        *self.factory.lock().expect("factory 锁被毒化") = Some(factory);
+    }
+
+    /// 工具链四态（架构 §11.4）：`Ready` 先过判题前置检查（清单指纹与缓存比对）；其余三态都不启动。
+    /// 测试注入的 mock 工厂没有目录与校验记录（`verified = None`），跳过前置检查。
+    fn ensure_toolchain_ready(&self) -> Result<(), OperationError> {
+        let status = self.toolchain_status();
+        match status.state {
+            ToolchainState::Ready => {
+                if let (Some(dir), Some(record)) = (status.dir.as_deref(), status.verified.as_ref())
+                    && let Err(detail) = toolchain::precheck(Path::new(dir), record)
+                {
+                    self.set_toolchain_corrupt(Path::new(dir), detail.clone());
+                    return Err(integrity_failed(&detail));
+                }
+            }
+            ToolchainState::Corrupt => {
+                return Err(integrity_failed(
+                    status
+                        .detail
+                        .as_ref()
+                        .unwrap_or(&ToolchainIntegrityDetail::default()),
+                ));
+            }
+            ToolchainState::Checking => {
+                return Err(toolchain_state_error("verifying", &status.summary));
+            }
+            ToolchainState::Missing => {
+                return Err(toolchain_state_error("missing", &status.summary));
+            }
+        }
+        if self.factory.lock().expect("factory 锁被毒化").is_none() {
+            // Ready 却没有工厂只可能是装配顺序错误；按工具链不可用兜底，不 panic。
+            return Err(toolchain_state_error("missing", "判题服务未装配"));
+        }
+        Ok(())
     }
 
     /// 启动判题（架构 §8.2、SRS JDG-016 / SAV-004）。
@@ -338,14 +500,7 @@ impl JudgeManager {
                     .with_detail(serde_json::json!({ "problemId": problem_id })),
             );
         };
-        if self.factory.lock().expect("factory 锁被毒化").is_none() {
-            let status = self.toolchain_status();
-            return Err(OperationError::new(
-                OperationErrorCode::ToolchainUnavailable,
-                status.summary,
-            )
-            .with_detail(serde_json::json!({ "state": "missing" })));
-        }
+        self.ensure_toolchain_ready()?;
         let limits = limits();
 
         // 单任务 + 判题前保存：检查、保存、置 Active 在同一临界区内，并发 start 不会双双通过。

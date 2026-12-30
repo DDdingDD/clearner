@@ -1271,13 +1271,32 @@ async fn real_toolchain_judges_sum_two_numbers() {
     let services = boot(temp.path()).await;
     let ctx = create_user(&services).await;
 
-    let status = check_toolchain(&services);
+    // INS-003 三段：(a) 级定位 + 清单 + 关键文件 → 全新数据目录没有缓存，停在 Checking；
+    // (b) 级全量 SHA-256 通过后 Ready（真实工具链 1910 个文件 / 163 MiB，release 下约 1 s，debug 更久）。
+    let status = check_toolchain(&services, "test").await;
+    assert_eq!(
+        status.state,
+        application::ToolchainState::Checking,
+        "{}",
+        status.summary
+    );
+    let started = Instant::now();
+    let status = application::verify_toolchain(&services, "test", &|_| {}).await;
+    eprintln!(
+        "(b) 级全量校验耗时 {} ms，{} 个文件",
+        started.elapsed().as_millis(),
+        status.verified.as_ref().map_or(0, |r| r.file_count)
+    );
     assert_eq!(
         status.state,
         application::ToolchainState::Ready,
         "{}",
         status.summary
     );
+    let record = status.verified.clone().expect("就绪时应有校验记录");
+    assert!(record.file_count > 1000);
+    assert_eq!(record.app_version, "test");
+    assert_eq!(record.lock_sha256.len(), 64);
     let located = PathBuf::from(status.dir.expect("就绪时应给出目录"));
     assert!(located.to_string_lossy().contains("ucrt64"));
     assert_eq!(
@@ -1311,6 +1330,18 @@ async fn real_toolchain_judges_sum_two_numbers() {
         .map(|entries| entries.filter_map(Result::ok).collect())
         .unwrap_or_default();
     assert!(leftovers.is_empty(), "任务目录应已清理：{leftovers:?}");
+
+    // 缓存命中：同版本再查直接 Ready；应用版本变了缓存失效，回到 Checking。
+    let again = check_toolchain(&services, "test").await;
+    assert_eq!(
+        again.state,
+        application::ToolchainState::Ready,
+        "{}",
+        again.summary
+    );
+    assert_eq!(again.verified, Some(record));
+    let upgraded = check_toolchain(&services, "test-next").await;
+    assert_eq!(upgraded.state, application::ToolchainState::Checking);
 }
 
 #[tokio::test]
@@ -1323,6 +1354,9 @@ async fn judge_manager_reports_toolchain_missing_without_factory() {
             state: application::ToolchainState::Missing,
             summary: "未找到 GCC".to_string(),
             dir: None,
+            progress: None,
+            verified: None,
+            detail: None,
         });
     assert_eq!(
         services.judges.toolchain_status().state,
