@@ -60,10 +60,8 @@ fn match_segments(pat: &[&str], segs: &[&str]) -> bool {
                 false
             } else if segs.is_empty() {
                 false
-            } else if match_one(first, segs[0]) {
-                match_segments(rest, &segs[1..])
             } else {
-                false
+                match_one(first, segs[0]) && match_segments(rest, &segs[1..])
             }
         }
     }
@@ -116,7 +114,7 @@ pub fn prune_tree(root: &Path, patterns: &[String]) -> Result<PruneStats> {
             .iter()
             .find(|(_, alts)| alts.iter().any(|alt| glob_match(alt, &rel)));
         if let Some((rule, _)) = hit {
-            let bytes = path.metadata().map(|m| m.len()).unwrap_or(0);
+            let bytes = path.metadata().map_or(0, |m| m.len());
             fs::remove_file(&path).with_context(|| format!("删除文件失败: {}", path.display()))?;
             stats.removed_files += 1;
             stats.removed_bytes += bytes;
@@ -154,9 +152,7 @@ fn remove_empty_dirs(root: &Path) -> Result<()> {
         if dir == root {
             continue;
         }
-        let is_empty = fs::read_dir(&dir)
-            .map(|mut it| it.next().is_none())
-            .unwrap_or(false);
+        let is_empty = fs::read_dir(&dir).is_ok_and(|mut it| it.next().is_none());
         if is_empty {
             let _ = fs::remove_dir(&dir);
         }

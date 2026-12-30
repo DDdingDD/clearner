@@ -15,7 +15,9 @@ use std::io::{BufReader, Read};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use judge_core::service::{JudgeService, ToolchainConfig};
+use judge_core::service::JudgeService;
+#[cfg(windows)]
+use judge_core::service::ToolchainConfig;
 use judge_core::{OperationError, OperationErrorCode};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};

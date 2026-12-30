@@ -346,7 +346,7 @@ async fn orphan_user_directory_is_reported_but_untouched() {
         std::fs::read_to_string(orphan_code.join(CODE_FILE_NAME)).expect("文件仍在"),
         "ghost\n"
     );
-    assert!(report.adopted_orphan_files.is_empty());
+    assert_eq!(report.adopted_orphan_files, [] as [String; 0]);
 }
 
 #[tokio::test]
@@ -444,7 +444,7 @@ async fn tutorial_progress_upsert_merges_read_and_anchor() {
         (false, Some("vars"))
     );
     assert_eq!(first.lesson_id, "lesson-1");
-    assert!(!first.last_read_at.is_empty());
+    assert_ne!(first.last_read_at, "");
 
     // 不带锚点的写：位置保留。
     let kept = storage
@@ -524,12 +524,12 @@ async fn tutorial_progress_and_settings_are_per_user_and_cascade() {
         .expect("alice 其它键");
 
     // bob 看不到 alice 的进度和设置。
-    assert!(
+    assert_eq!(
         storage
             .tutorial_progress_rows(&bob)
             .await
-            .expect("bob 进度")
-            .is_empty()
+            .expect("bob 进度"),
+        [] as [_; 0]
     );
     assert_eq!(
         storage
@@ -607,12 +607,9 @@ async fn pending_cleanup_is_drained_once() {
         "同一 created_at 下按 path 排序，abc 在前"
     );
     assert_eq!(rows[1].pid, None);
-    assert!(
-        storage
-            .drain_pending_cleanup()
-            .await
-            .expect("再消费")
-            .is_empty()
+    assert_eq!(
+        storage.drain_pending_cleanup().await.expect("再消费"),
+        [] as [_; 0]
     );
 }
 
@@ -627,13 +624,13 @@ async fn sweep_tmp_dirs_removes_only_tmp_subdirs() {
 
     // tmp 不存在时是无操作。
     let fresh = tempfile::tempdir().expect("临时目录");
-    assert!(
+    assert_eq!(
         open(fresh.path())
             .await
             .sweep_tmp_dirs()
             .await
-            .expect("清扫")
-            .is_empty()
+            .expect("清扫"),
+        [] as [PathBuf; 0]
     );
 
     let removed = storage.sweep_tmp_dirs().await.expect("清扫");
@@ -912,12 +909,12 @@ async fn migration_0004_keeps_rows_created_under_0003() {
     );
 
     // 0004 新增的两张表在升级后的库里可写、可读；清空进度仍保留旧代码行。
-    assert!(
+    assert_eq!(
         storage
             .quiz_attempt_rows("u1", "intro-c-quiz")
             .await
-            .expect("成绩")
-            .is_empty()
+            .expect("成绩"),
+        [] as [_; 0]
     );
     storage
         .upsert_quiz_draft("u1", "intro-c-quiz", "{}", "2026.12")
@@ -941,23 +938,23 @@ async fn migration_0004_keeps_rows_created_under_0003() {
         (2, 6),
         "升级前的旧行同样只增不减"
     );
-    assert!(
+    assert_eq!(
         storage
             .tutorial_progress_rows("u1")
             .await
-            .expect("教程进度")
-            .is_empty()
+            .expect("教程进度"),
+        [] as [_; 0]
     );
 }
 
 /// 0003 新增的两张表在升级后的库里可写、可读。
 async fn assert_new_tables_writable(storage: &Storage, user_id: &str) {
-    assert!(
+    assert_eq!(
         storage
             .tutorial_progress_rows(user_id)
             .await
-            .expect("教程进度")
-            .is_empty()
+            .expect("教程进度"),
+        [] as [_; 0]
     );
     storage
         .upsert_tutorial_progress(
@@ -1066,12 +1063,12 @@ async fn submission_summary_round_trip_and_prune_to_keep_20() {
 
     // 其他用户看不到。
     let other = create_user(&storage).await;
-    assert!(
+    assert_eq!(
         storage
             .list_submissions(&other, "hello-sum")
             .await
-            .expect("列表")
-            .is_empty()
+            .expect("列表"),
+        [] as [_; 0]
     );
 }
 

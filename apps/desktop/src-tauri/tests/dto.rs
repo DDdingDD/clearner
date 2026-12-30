@@ -882,11 +882,11 @@ fn quiz_answers_deserialize_from_object() {
     .expect("反序列化");
     assert_eq!(answers.len(), 3);
     assert_eq!(answers["q5"], vec!["B".to_string(), "A".to_string()]);
-    assert!(answers["q9"].is_empty());
+    assert_eq!(answers["q9"], [] as [String; 0]);
 
     // 空对象表示一道题都没答（前端提交前会禁用按钮，后端仍接受）。
     let none: QuizAnswers = serde_json::from_value(json!({})).expect("反序列化");
-    assert!(none.is_empty());
+    assert_eq!(none, BTreeMap::new());
     // 单个选项不是数组：形状错误直接拒绝，不猜测。
     assert!(serde_json::from_value::<QuizAnswers>(json!({ "q1": "A" })).is_err());
 }

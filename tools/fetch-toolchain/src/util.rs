@@ -44,7 +44,7 @@ pub fn dir_stats(root: &Path) -> Result<(u64, u64)> {
                 stack.push(path);
             } else if ty.is_file() {
                 files += 1;
-                bytes += entry.metadata().map(|m| m.len()).unwrap_or(0);
+                bytes += entry.metadata().map_or(0, |m| m.len());
             }
         }
     }

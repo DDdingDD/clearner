@@ -85,9 +85,9 @@ async fn stdout_stderr_and_exit_code_are_captured() {
     let (out, err, outcome) =
         run_to_end(cmd_spec(dir.path(), "echo hello", StdinMode::Closed)).await;
     assert_eq!(text(&out), "hello\n");
-    assert!(err.is_empty());
+    assert_eq!(err, [] as [u8; 0]);
     assert_eq!(outcome.exit_code, Some(0));
-    assert!(outcome.limit_events.is_empty());
+    assert_eq!(outcome.limit_events, [] as [_; 0]);
 
     let (out, err, outcome) = run_to_end(cmd_spec(
         dir.path(),
@@ -110,7 +110,7 @@ async fn exit_code_259_is_preserved() {
     let dir = tempfile::tempdir().unwrap();
     let (_, _, outcome) = run_to_end(cmd_spec(dir.path(), "exit /b 259", StdinMode::Closed)).await;
     assert_eq!(outcome.exit_code, Some(259));
-    assert!(outcome.limit_events.is_empty());
+    assert_eq!(outcome.limit_events, [] as [_; 0]);
 }
 
 /// `StdinMode::Closed`：stdin 是 `NUL`，子进程读到 EOF —— `sort` 等到 EOF 才会退出，

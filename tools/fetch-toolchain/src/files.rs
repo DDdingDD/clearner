@@ -453,7 +453,7 @@ mod tests {
         let report = manifest.verify(dest.path(), &mut |_, _| {});
         assert!(!report.is_ok());
         assert_eq!(report.unreadable, vec!["bin/gcc.exe".to_string()]);
-        assert!(report.missing.is_empty());
+        assert_eq!(report.missing, [] as [String; 0]);
         assert!(format_report(&report, 10).contains("无法读取（1）"));
     }
 }

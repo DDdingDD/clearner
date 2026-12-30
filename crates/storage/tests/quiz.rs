@@ -707,12 +707,9 @@ async fn delete_user_removes_everything_and_cleans_dirs() {
 
     // 用户行、全部用户表、代码目录、tmp 目录都没了。
     assert!(storage.get_user(&victim).await.expect("查用户").is_none());
-    assert!(
-        storage
-            .progress_rows(&victim)
-            .await
-            .expect("进度行")
-            .is_empty()
+    assert_eq!(
+        storage.progress_rows(&victim).await.expect("进度行"),
+        [] as [_; 0]
     );
     assert!(
         !storage.user_root(&victim).exists(),

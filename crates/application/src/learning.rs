@@ -264,7 +264,7 @@ fn quiz_node(content: &ContentPack, quiz_id: &str, outcome: QuizOutcome) -> Quiz
     let meta = content.quiz(quiz_id);
     QuizNode {
         quiz_id: quiz_id.to_string(),
-        title: meta.map(|q| q.title.clone()).unwrap_or_default(),
+        title: meta.map_or_else(String::new, |q| q.title.clone()),
         status: if outcome.passed {
             QuizStatus::Passed
         } else {

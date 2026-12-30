@@ -196,7 +196,7 @@ async fn missing_semicolon_is_compile_error_with_english_diagnostics() {
 
     assert_eq!(report.status, TaskStatus::Ce);
     assert_ne!(report.compile_exit_code, Some(0));
-    assert!(!report.compile_diagnostics.is_empty());
+    assert_ne!(report.compile_diagnostics, [] as [_; 0]);
     let first = &report.compile_diagnostics[0];
     assert_eq!(first.file, "main.c");
     assert_eq!(first.line, 3, "错误应指向第 3 行（printf 语句）");

@@ -157,7 +157,7 @@ mod tests {
             std::path::absolute(repo_content_dir()).unwrap()
         );
         let pack = load_content(&located).expect("仓库内容包应能加载");
-        assert!(!pack.unit_ids().is_empty());
+        assert_ne!(pack.unit_ids(), [] as [String; 0]);
     }
 
     #[test]

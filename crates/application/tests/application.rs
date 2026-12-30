@@ -1089,8 +1089,8 @@ async fn content_reorganization_preserves_old_code_and_completion() {
     assert_eq!(mini.lesson_id.as_deref(), Some("switch-branch"));
     assert!(mini.completed, "改为 LESSON 不得撤销旧 AC");
     assert!(mini.content_updated);
-    assert!(list.iter().filter(|item| item.completed).count() == 1);
-    assert!(list.iter().filter(|item| item.content_updated).count() == 1);
+    assert_eq!(list.iter().filter(|item| item.completed).count(), 1);
+    assert_eq!(list.iter().filter(|item| item.content_updated).count(), 1);
     let progress = services.storage.progress_rows(&ctx.user_id).await.unwrap();
     let mini = progress
         .iter()
@@ -1128,7 +1128,7 @@ async fn problem_detail_never_leaks_hidden_cases_or_solution() {
     let solution = services.problems.solution(&ctx, PROBLEM).await.unwrap();
     assert_eq!(solution.problem_id, PROBLEM);
     assert!(solution.solution.contains("int main"));
-    assert!(!solution.explanation.is_empty());
+    assert_ne!(solution.explanation, "");
     let progress = services.storage.progress_rows(&ctx.user_id).await.unwrap();
     assert_eq!(progress.len(), 1, "查看解答不写进度");
 
@@ -1322,7 +1322,7 @@ async fn real_toolchain_judges_sum_two_numbers() {
     let broken = "int main(void) { return 0;\n";
     let (_, report) = judge_to_completion(&services, &ctx, broken, JudgeMode::Run, 1, 3).await;
     assert_eq!(report.status, TaskStatus::Ce);
-    assert!(!report.compile_diagnostics.is_empty());
+    assert_ne!(report.compile_diagnostics, [] as [_; 0]);
 
     // 任务目录在判题结束后已被清理。
     let task_root = services.storage.tmp_root(&ctx.user_id);

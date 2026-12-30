@@ -436,7 +436,7 @@ fn release_profile_passes_on_absolute_counts() {
     assert_eq!(results.checks.len(), 10);
     let counts = check(&results, 10);
     assert_eq!(counts.status, Status::Passed);
-    assert!(counts.issues.is_empty());
+    assert_eq!(counts.issues, [] as [_; 0]);
     assert!(report::text(&results).contains("release profile"));
 }
 
@@ -580,7 +580,7 @@ fn schemas_accept_every_fixture_file() {
         );
     }
     let hints = read_json(&root.join("problems/p1/hints.json"));
-    assert!(
+    assert_eq!(
         schemas
             .validate_def(
                 "problem",
@@ -588,11 +588,11 @@ fn schemas_accept_every_fixture_file() {
                 &hints,
                 &root.join("problems/p1/hints.json")
             )
-            .expect("hints $def")
-            .is_empty()
+            .expect("hints $def"),
+        [] as [_; 0]
     );
     let cases = read_json(&root.join("problems/p1/tests/hidden.json"));
-    assert!(
+    assert_eq!(
         schemas
             .validate_def(
                 "problem",
@@ -600,8 +600,8 @@ fn schemas_accept_every_fixture_file() {
                 &cases,
                 &root.join("problems/p1/tests/hidden.json")
             )
-            .expect("caseSet $def")
-            .is_empty()
+            .expect("caseSet $def"),
+        [] as [_; 0]
     );
 }
 

@@ -802,13 +802,13 @@ async fn delete_user_removes_everything_and_keeps_current_session() {
             .is_empty(),
         "进度行应删除（物理删除，不是清空）"
     );
-    assert!(
+    assert_eq!(
         services
             .storage
             .tutorial_progress_rows(&bob_id)
             .await
-            .unwrap()
-            .is_empty()
+            .unwrap(),
+        [] as [_; 0]
     );
     assert!(!code_file(&root, &bob_id).exists(), "代码目录应删除");
     assert!(

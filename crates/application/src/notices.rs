@@ -221,9 +221,9 @@ mod tests {
         assert!(!notices.available);
         assert_eq!(notices.text, None);
         // 全文不可用不影响结构化清单：它编译期内嵌，与工具链是否安装无关。
-        assert!(!notices.rust.is_empty());
-        assert!(!notices.npm.is_empty());
-        assert!(!notices.toolchain.is_empty());
+        assert_ne!(notices.rust, [] as [_; 0]);
+        assert_ne!(notices.npm, [] as [_; 0]);
+        assert_ne!(notices.toolchain, [] as [_; 0]);
     }
 
     /// 内嵌清单能解析、形状版本匹配、三组非空且每条都有 name / version；来源页是 https。

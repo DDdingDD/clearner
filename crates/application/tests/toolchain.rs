@@ -401,7 +401,7 @@ async fn ready_toolchain_passes_precheck_and_starts_judging() {
     let started = start_judge(&services, &ctx)
         .await
         .expect("就绪时应能启动判题");
-    assert!(!started.task_id.is_empty());
+    assert_ne!(started.task_id, "");
     assert_eq!(started.code.revision, 1, "判题前保存应推进 revision");
     let report = wait_idle(&services, &ctx).await;
     // RUN 模式的任务状态是 PUBLIC_PASSED（不是用例级的 PASSED，也不是 AC）。

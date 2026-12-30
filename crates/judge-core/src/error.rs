@@ -295,7 +295,7 @@ mod tests {
             assert_eq!(serde_json::to_value(code).unwrap(), literal, "{code:?}");
             assert_eq!(code.retryable(), retryable, "{code:?}");
             assert_eq!(code.to_string(), literal);
-            assert!(!code.default_message().is_empty());
+            assert_ne!(code.default_message(), "");
             assert_eq!(OperationError::from_code(code).retryable, retryable);
         }
         // 枚举顺序即 SRS 表顺序，避免增删时漏改测试。

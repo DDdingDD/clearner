@@ -385,7 +385,7 @@ async fn compile_error_is_ce_with_structured_diagnostics() {
     // 诊断之后的代码摘录归入该诊断的 context；最后一条诊断后面没有内容，context 为空
     assert_eq!(report.compile_diagnostics[0].context.len(), 2);
     assert!(report.compile_diagnostics[0].context[0].contains("printf"));
-    assert!(report.compile_diagnostics[1].context.is_empty());
+    assert_eq!(report.compile_diagnostics[1].context, [] as [String; 0]);
 }
 
 /// 单编译单元的重复符号定义也是学生链接错误，不得误报工具链不可用（SRS 7.6）。
@@ -435,7 +435,7 @@ async fn silent_gcc_failure_is_system_error_not_ce() {
             .unwrap()
             .contains("退出码 1")
     );
-    assert!(report.compile_diagnostics.is_empty());
+    assert_eq!(report.compile_diagnostics, [] as [_; 0]);
     assert!(
         report
             .case_results

@@ -221,7 +221,7 @@ mod tests {
 
     #[test]
     fn hash_without_space_is_not_a_heading_and_indent_is_allowed() {
-        assert!(parse_headings("#hashtag\n####### 七级\n").is_empty());
+        assert_eq!(parse_headings("#hashtag\n####### 七级\n"), [] as [_; 0]);
         assert_eq!(
             parse_headings("   ## 缩进标题 {#ind}\n")[0]
                 .anchor
@@ -270,6 +270,6 @@ print(1)
         let fences = scan_fences("```c\nint x;\n");
         assert_eq!(fences.len(), 1);
         assert_eq!(fences[0].body, "int x;");
-        assert!(parse_headings("```c\n# not heading\n").is_empty());
+        assert_eq!(parse_headings("```c\n# not heading\n"), [] as [_; 0]);
     }
 }

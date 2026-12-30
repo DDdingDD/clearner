@@ -247,7 +247,7 @@ main.c:4:9: warning: unused variable 'b' [-Wunused-variable]
     #[test]
     fn in_function_lines_are_not_locations() {
         let parsed = parse("main.c: In function 'main':\n", MAIN);
-        assert!(parsed.diagnostics.is_empty());
+        assert_eq!(parsed.diagnostics, [] as [_; 0]);
         assert_eq!(parsed.leading_lines.len(), 1);
     }
 
@@ -310,7 +310,7 @@ main.c:4:9: warning: unused variable 'b' [-Wunused-variable]
         );
         assert!(!output_locked.has_multiple_definition);
         assert!(!output_locked.is_student_compile_error());
-        assert!(output_locked.diagnostics.is_empty());
+        assert_eq!(output_locked.diagnostics, [] as [_; 0]);
     }
 
     #[test]

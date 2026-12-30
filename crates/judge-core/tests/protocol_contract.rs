@@ -506,7 +506,10 @@ fn operation_error_json_shape_and_codes() {
     let parsed: OperationError =
         serde_json::from_value(serde_json::to_value(&err).unwrap()).unwrap();
     assert_eq!(parsed.code, OperationErrorCode::SourceJudgeLimit);
-    assert!(parsed.retryable == OperationErrorCode::SourceJudgeLimit.retryable());
+    assert_eq!(
+        parsed.retryable,
+        OperationErrorCode::SourceJudgeLimit.retryable()
+    );
 }
 
 /// 系统错误子码字面量（SRS 7.9 说明 1）。
@@ -547,6 +550,6 @@ fn system_error_code_literals() {
         SystemErrorCode::InternalError,
     ] {
         assert_eq!(serde_json::to_value(c).unwrap(), c.as_str());
-        assert!(!c.display_message().is_empty());
+        assert_ne!(c.display_message(), "");
     }
 }

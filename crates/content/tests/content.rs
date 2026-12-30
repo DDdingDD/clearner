@@ -166,15 +166,15 @@ fn loads_repository_content_pack() {
         let markdown = pack
             .tutorial_markdown(&tutorial.meta.tutorial_id)
             .expect("教程正文可读");
-        assert!(!markdown.is_empty());
+        assert_ne!(markdown, "");
         assert!(!tutorial.anchors.is_empty(), "每篇教程都应有锚点");
     }
     for problem in pack.problems() {
         let id = &problem.meta.problem_id;
-        assert!(!pack.problem_statement(id).expect("题面").is_empty());
-        assert!(!pack.problem_solution(id).expect("解答").is_empty());
-        assert!(!pack.problem_explanation(id).expect("解析").is_empty());
-        assert!(!problem.hidden_cases.is_empty());
+        assert_ne!(pack.problem_statement(id).expect("题面"), "");
+        assert_ne!(pack.problem_solution(id).expect("解答"), "");
+        assert_ne!(pack.problem_explanation(id).expect("解析"), "");
+        assert_ne!(problem.hidden_cases, [] as [_; 0]);
     }
 }
 
