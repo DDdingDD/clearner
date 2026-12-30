@@ -47,6 +47,7 @@ tracing-appender = "0.2"
 # 内部 crate 之间的引用统一走 path 依赖，版本随 workspace.package。
 judge-core = { path = "crates/judge-core" }
 judge-windows = { path = "crates/judge-windows" }
+quiz-core = { path = "crates/quiz-core" }
 content = { path = "crates/content" }
 storage = { path = "crates/storage" }
 application = { path = "crates/application" }

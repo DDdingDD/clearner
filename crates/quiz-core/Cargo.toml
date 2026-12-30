@@ -1,0 +1,17 @@
+[package]
+name = "quiz-core"
+description = "客观题纯评分：题目键校验、答案校验、判分与幂等指纹（SRS QUIZ-004/005/009；ADR-012）"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+
+# 约束（架构 §4.4 第 7 条、ADR-012）：本 crate 不依赖 content / storage / application / judge-core，也不依赖 Tauri 或平台专用 crate；
+# 题目键与答案全部由调用方注入。
+[lints]
+workspace = true
