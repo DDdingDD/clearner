@@ -221,23 +221,30 @@ clearner/
 ├─ frontend/
 │  ├─ src/
 │  │  ├─ components/
+│  │  │  ├─ common/
 │  │  │  ├─ editor/
-│  │  │  ├─ learning/
+│  │  │  ├─ layout/
+│  │  │  ├─ markdown/
 │  │  │  ├─ problem/
-│  │  │  ├─ quiz/
-│  │  │  ├─ user/
+│  │  │  ├─ user/                  # 头部用户菜单（切换 / 新建 / 清空入口）
 │  │  │  └─ result/
-│  │  ├─ pages/
+│  │  ├─ pages/                    # 含 QuizPage（测验作答 / 结果 / 历史）
 │  │  ├─ gateways/
-│  │  │  ├─ types.ts               # UI 使用的接口契约
-│  │  │  └─ local-gateway.ts       # Tauri IPC 实现
+│  │  │  ├─ index.ts               # 唯一装配点（E2E 用别名替换它）
+│  │  │  ├─ types.ts               # UI 使用的接口契约（与 Rust DTO 手工镜像）
+│  │  │  ├─ ipc.ts                 # Tauri invoke
+│  │  │  └─ local-gateway.ts       # 本地网关
 │  │  ├─ stores/
 │  │  └─ styles/
+│  ├─ e2e/                         # Playwright 用例 + MockGateway（阶段 1c，见 18.1）
+│  ├─ scripts/                     # smoke.mjs（tauri-driver 冒烟）、check-offline-assets.mjs
+│  ├─ playwright.config.ts
 │  ├─ package.json
 │  └─ vite.config.ts
 ├─ crates/
-│  ├─ application/                 # 用户、学习、保存、提交、进度和测验用例
+│  ├─ application/                 # 用户、学习、保存、提交、进度、测验、用户切换与清空
 │  ├─ judge-core/                  # 平台无关判题协议与流程
+│  ├─ judge-cli/                   # 判题命令行样机与回归
 │  ├─ quiz-core/                   # 客观题评分纯逻辑
 │  ├─ judge-windows/               # Windows 进程执行器
 │  ├─ storage/                     # SQLite、迁移和代码文件
@@ -250,23 +257,22 @@ clearner/
 │  ├─ problems/
 │  └─ quizzes/
 ├─ schemas/
-│  ├─ unit.schema.json
-│  ├─ lesson.schema.json
-│  ├─ tutorial.schema.json
-│  ├─ problem.schema.json
-│  └─ quiz.schema.json
+│  ├─ manifest.json                # JSON Schema 2020-12：只给 content-lint
+│  ├─ unit.json
+│  ├─ lesson.json
+│  ├─ tutorial.json
+│  ├─ problem.json
+│  └─ quiz.json
 ├─ tests/
-│  ├─ fixtures/                    # CE/WA/TLE/RE/OLE 测试程序
-│  └─ e2e/
+│  └─ fixtures/                    # CE/WA/TLE/RE/OLE 测试程序、内容包与 Schema 夹具
 ├─ packaging/
 │  ├─ windows/
-│  └─ toolchain-manifest.json
+│  ├─ toolchain-manifest.json
+│  └─ toolchain.lock.json          # 已入库的依赖闭包与 SHA-256
 ├─ tools/
 │  ├─ content-lint/                # Schema 校验、覆盖检查、教程示例与参考解答回归
-│  └─ fetch-toolchain/             # 按 manifest 下载并校验工具链
+│  └─ fetch-toolchain/             # 按 lock 下载并校验工具链
 └─ docs/
-   ├─ software-requirements-specification.md
-   └─ system-architecture.md
 ```
 
 后续结构扩展，不在首版创建空实现：
@@ -360,7 +366,8 @@ UserGateway
   deleteUser(userId)                # P1 可选能力；仅非当前用户，至少保留一个档案
 
 QuizGateway
-  getQuiz(quizId)                  # 不含正确答案和解析
+  getQuiz(quizId)                  # 不含正确答案和解析；带当前内容版本的草稿（可能为 null）
+  saveQuizDraft(quizId, answers)   # 去抖写入 + 关闭握手 / 切换前 flushAll 刷盘
   submitQuiz(quizId, answers, clientAttemptId)
   getQuizResult(attemptId)
   getQuizHistory(quizId)
@@ -380,8 +387,11 @@ JudgeGateway
 ProgressGateway
   getSettings()
   updateSettings(settings)
-  clearLearningProgress()
+  clearLearningProgress() → BootContext
+  getThirdPartyNotices()           # 不带 UserContext；available=false 表示未随本次构建提供
 ```
+
+`UserGateway.switchUser` 与 `ProgressGateway.clearLearningProgress` 返回完整 `BootContext`（新 sessionId 在内），前端与首次启动、`SESSION_EXPIRED` 后的重新引导共用一条 `applyBootContext` 路径；调用前先 `flushAll`（见 7.3 的刷盘钩子）。
 
 每个网关方法的错误返回统一使用 `OperationError{code, message, retryable, detail}`，`code` 取值见 SRS 7.9。
 
@@ -405,11 +415,12 @@ ProgressGateway
 | `update_tutorial_progress` | 保存教程已读状态与最近阅读锚点 | 按 `(userId, tutorialId)` 落库；`anchorId` 必须是该教程内已存在的锚点，否则返回 `CONTENT_CORRUPT` 且不写入 |
 | `list_problems` | 获取练习列表和当前用户完成状态 | 同时支持大单元 `unitId` 与小单元 `lessonId` 筛选，以及练习类型、难度和完成状态 |
 | `get_problem` | 获取题面、模板、公开样例和提示 | 默认不返回答案；绝不返回隐藏用例 |
-| `list_users` / `create_user` | 查询或创建本地用户档案 | 使用不可变用户 ID，显示名称可重复 |
-| `switch_user` | 保存当前代码并切换活动用户会话 | 有活动判题或测验提交时拒绝；返回新 sessionId |
+| `list_users` / `create_user` | 查询或创建本地用户档案 | `list_users` 返回 `UserSummary{userId, displayName}`（按创建时间）；使用不可变用户 ID，显示名称可重复；`create_user` 把新档案设为当前用户但**不轮换会话**，前端紧接着调用 `switch_user` |
+| `switch_user` | 切换活动用户会话并返回完整 `BootContext` | 前端先按旧会话 `flushAll`（去抖中的修改、阅读位置、测验草稿），失败则不切换；有活动判题（含取消中）时返回 `USER_SWITCH_BLOCKED` 且不写任何数据；成功后旧 sessionId 立即失效 |
 | `rename_user` | 重命名本地用户 | P1 可选能力，不改变用户 ID 或数据归属 |
 | `delete_user` | 删除非当前本地用户及其代码、进度和成绩 | P1 可选能力；二次确认并明确范围，活动任务中拒绝，至少保留一个档案 |
-| `get_quiz` | 获取大单元测验题目和分值 | 不返回正确答案和解析 |
+| `get_quiz` | 获取大单元测验题目、分值与当前内容版本的草稿 | 不返回正确答案和解析；草稿只在 `contentVersion` 与当前一致时返回 |
+| `save_quiz_draft` | 保存测验作答草稿 | 按 `(userId, quizId)` upsert；答案引用非法（未知题 / 未知选项 / 单选多选）返回 `QUIZ_CONTENT_INVALID` 且不写；提交在同一事务消费草稿 |
 | `submit_quiz` | 评分并追加当前用户成绩 | clientAttemptId 幂等；系统错误不生成 0 分 |
 | `get_quiz_history` | 获取当前用户最近、最佳和历史成绩 | 不读取其他用户记录；最佳成绩只在同一 `contentVersion` 内比较 |
 | `get_quiz_result` | 获取当前用户指定提交的成绩及提交后解析 | attemptId 必须归属当前用户，不返回其他用户记录 |
@@ -421,8 +432,9 @@ ProgressGateway
 | `cancel_judge` | 取消任务 | 只能取消现有本地任务 |
 | `get_current_judge` | 获取当前活动或最近完成任务 ID | 用于组件重挂载和事件订阅恢复 |
 | `get_judge_result` | 查询活动或最近完成任务的完整报告 | 较早任务只保证查询 SQLite 摘要；应用进程重启后不承诺恢复完整报告 |
-| `clear_progress` | 清空当前用户学习状态、判题结果和测验成绩 | 默认保留该用户代码且**保留或递增 generation**（不得回到初值），不影响其他用户 |
+| `clear_progress` | 清空当前用户学习状态、判题结果、测验成绩与草稿，返回完整 `BootContext` | 保留该用户代码与设置且**递增 generation / revision**（不得回到初值）；与 `switch_user` 同一应用级协调区，活动任务中返回 `USER_SWITCH_BLOCKED`；成功后轮换会话，不影响其他用户 |
 | `get_settings` / `set_settings` | 读取和更新允许项 | 使用字段白名单 |
+| `get_third_party_notices` | 读取内置 GCC 工具链的第三方许可清单 | 不带用户上下文；工具链缺失、文件不存在或读取失败一律返回 `available=false`，**不返回错误**（INS-006）；Rust / npm 依赖清单随安装包提供（阶段 2） |
 
 不向前端提供通用 `execute(command)`、`read_file(path)`、`write_file(path, content)` 或 `query_as_user(userId)` 命令。除创建、切换、重命名和删除档案这些明确的用户管理命令外，用户相关命令必须携带并校验当前 `UserContext`，用户 ID 由后端会话解析后作为存储归属。
 
@@ -654,6 +666,8 @@ Cancelling(taskId, cancelStartedAt)
 
 用户切换与启动判题/测验提交须在同一应用级串行协调区执行，避免检查后又创建旧用户任务。若存在活动任务，已完成保存但不切换。保存失败、活动任务未结束或数据库操作失败时不完成切换，UI 保持原用户上下文。后端根据当前会话解析 `userId`；前端显示同名用户时同时使用稳定的选择项标识，但不能依赖名称区分数据。
 
+实现（阶段 1c）：协调区是 `application` 内一个 `tokio::sync::RwLock<()>`——**所有写命令**（`save_code` / `reset_code` / `start_judge` / `submit_quiz` / `save_quiz_draft` / `update_tutorial_progress` / `set_settings` / `create_user`）持读锁，`switch_user` 与 `clear_progress` 持写锁并要求判题管理器空闲（否则 `USER_SWITCH_BLOCKED`），锁顺序固定为「关闭闸门 → 协调区 → 会话 → 各服务内部锁」，`start_judge` 的读锁在任务 spawn 前释放、不跨任务持有。会话由 `SessionRing` 持有，切换 / 清空成功后轮换，`check_session` 只接受当前值。前端顺序固定为「`flushAll`（含刷盘钩子：编辑器去抖、阅读位置、测验草稿）→ 命令 → `applyBootContext` → 按 `sessionId` 清空用户范围 store → 回学习路径页」。
+
 #### 测验服务与评分核心
 
 | 组件 | 职责 |
@@ -702,9 +716,11 @@ sequenceDiagram
 
 成绩追加和幂等记录在同一事务完成。读取历史按提交时间倒序；每次有效提交都保留，不能按“每用户每测验一条”覆盖。
 
-**最佳成绩只在同一 `contentVersion` 内比较**：跨版本的总分不可比（v1 总分 100、v2 总分 120 时「最高分」无意义）。`quiz_attempt` 表记录提交时的 `contentVersion`，查询最佳成绩时按 `(userId, quizId, contentVersion)` 分组取最高分，并列时取最早达到该分数的记录；历史列表仍返回全部版本并标注版本号。
+实现（阶段 1c）：不「先查后插」，而是同一事务内 `INSERT OR IGNORE`；影响行数为 0 即命中 `(user_id, client_attempt_id)`，同事务读回原记录比对 `quiz_id` 与答案摘要（`quiz_core::canonical_answers`：题目 id 排序、每题选项排序去重后的紧凑 JSON）——都相同则原样返回已存结果，否则 `QUIZ_ATTEMPT_CONFLICT`。事务内同时删除该测验草稿。
 
-**未完成草稿**：宜按 `(userId, quizId)` 持久化到 SQLite（`quiz_draft` 表），在作答变化时去抖保存。若首版不实现持久化，则**必须**在离开测验页、切换用户或关闭应用前二次确认并提示「作答将丢失」—— 二者必居其一，不允许静默丢弃（对应 SRS QUIZ-011）。无论哪种方案，切换用户后新用户不得看到上一用户的草稿。
+**最佳成绩只在同一 `contentVersion` 内比较**：跨版本的总分不可比（v1 总分 100、v2 总分 120 时「最高分」无意义）。`quiz_attempts` 表记录提交时的 `contentVersion`，查询最佳成绩时按 `(userId, quizId, contentVersion)` 分组取最高分，并列时取最早达到该分数的记录；历史列表仍返回全部版本并标注版本号。学习路径的测验节点（`QuizNode`）：`passed` = 任一版本有过通过；`lastScore` = 最新一条（任意版本）；`bestScore` = 仅当前内容版本内的最高分（无则 `null`）。
+
+**未完成草稿**：宜按 `(userId, quizId)` 持久化到 SQLite（`quiz_drafts` 表），在作答变化时去抖保存。若首版不实现持久化，则**必须**在离开测验页、切换用户或关闭应用前二次确认并提示「作答将丢失」—— 二者必居其一，不允许静默丢弃（对应 SRS QUIZ-011）。无论哪种方案，切换用户后新用户不得看到上一用户的草稿。阶段 1(c) 已实现持久化：作答变化 800 ms 去抖写入 `save_quiz_draft`，页面卸载与关闭握手 / 切换用户前经刷盘钩子写回；`submit_quiz` 在追加成绩的**同一事务**删除草稿；`get_quiz` 只在草稿的 `contentVersion` 与当前一致时回传；`clear_progress` 事务也删除草稿。草稿同样要校验答案引用（未知题 / 未知选项 → `QUIZ_CONTENT_INVALID`，不写）。
 
 ---
 
@@ -953,8 +969,8 @@ Windows 和后续 Linux 应尽量使用相同 GCC major 版本。Linux 的 glibc
 | `tutorial_progress` | `user_id`、`tutorial_id`、`lesson_id`、已读状态、最近阅读锚点、最近阅读时间 | 联合主键 `(user_id, tutorial_id)`；`lesson_id` 为冗余列，便于按小单元聚合 |
 | `problem_progress` | `user_id`、`problem_id`、代码路径、保存 generation、最新已接受 revision、首次完成时间、完成时内容版本、最近任务 ID、内容版本 | 联合主键 `(user_id, problem_id)`；完成事实与最近结果分离 |
 | `submission_summaries` | 任务 ID、`user_id`、题目 ID、模式、状态、失败用例号、`limit_event_at_ms`、耗时、创建时间、内容版本 | 每个用户每题宜保留最近 20 条 |
-| `quiz_attempts` | `attempt_id`、`user_id`、`quiz_id`、内容版本、`client_attempt_id`、提交摘要指纹、得分、总分、通过状态、提交时间、结果 JSON | 追加式不可变成绩；唯一约束 `(user_id, client_attempt_id)` |
-| `quiz_drafts` | `user_id`、`quiz_id`、答案 JSON、更新时间 | 联合主键 `(user_id, quiz_id)`；仅在实现草稿持久化时创建 |
+| `quiz_attempts` | `attempt_id`、`user_id`、`quiz_id`、内容版本、`client_attempt_id`、提交摘要指纹、得分、总分、通过状态、提交时间、结果 JSON | 追加式不可变成绩（迁移 `0004`）；`attempt_id` 为主键，唯一约束 `(user_id, client_attempt_id)`，`CHECK(0 <= score <= total_score)`；`user_id` 级联删除 |
+| `quiz_drafts` | `user_id`、`quiz_id`、答案 JSON、内容版本、更新时间 | 联合主键 `(user_id, quiz_id)`；提交事务消费草稿，`clear_progress` 事务清空（迁移 `0004`） |
 | `pending_cleanup` | 路径、PID、创建时间 | 待清理列表；由 `Cancelling` 超时与异常关闭写入，启动期清扫消费 |
 | `user_settings` | `user_id`、设置键、JSON 值、更新时间 | 每个用户独立；只接受白名单键 |
 
@@ -963,7 +979,8 @@ Windows 和后续 Linux 应尽量使用相同 GCC major 版本。Linux 的 glibc
 实现要求：
 
 - 启用外键约束和合理的事务；所有学习、提交和成绩查询显式包含 `user_id`，不能仅由前端筛选；
-- `quiz_attempts` 只提供追加和查询，不提供更新成绩路径；最近/最佳成绩从历史派生，不另设可覆盖的当前分数；
+- `quiz_attempts` 只提供追加和查询，不提供更新成绩路径；最近/最佳成绩从历史派生，不另设可覆盖的当前分数；存储层唯一的 `DELETE FROM quiz_attempts` 在 `clear_progress` 事务内（架构 9.3 的协调区保证它与提交互斥），append-only 由 API 面保证；
+- `clear_progress`（`storage::clear_user_progress`，单事务）：`problem_progress` 行**不删**，改为 `generation + 1`、`revision + 1`、`completed_at / completed_content_version / last_task_id` 置空（代码文件与 `code_path` 保留）；再删除该用户的 `submission_summaries`、`tutorial_progress`、`quiz_attempts`、`quiz_drafts`；**不动** `user_settings` 与其他用户的任何行；
 - 可评估 WAL 与 busy timeout，避免后台写入和读取互相阻塞；
 - 首版不需要通用 Repository 支持所有数据库，数据访问 SQL 应集中在 `storage`；
 - 迁移失败保留原数据库并提示，不直接删除重建；
@@ -1286,9 +1303,16 @@ flowchart LR
 | 题库与测验回归 | 所有参考答案 AC，典型错误程序触发预期分类，全部测验评分夹具通过 |
 | Web 侧 E2E（Playwright + MockGateway） | 覆盖**全部** UI 流程：选择用户→教程→练习→运行→提交→测验→成绩历史→切换同名用户→各错误码分支。这是 E2E 的主体，不是补充 |
 | 跨重启恢复（Rust 集成测试） | 代码、阅读位置、字号、当前用户、未完成草稿的落库与重载；直接调用存储层，不经 WebView |
-| 桌面冒烟（`tauri-driver`） | 仅 1–2 条：应用能启动、能完成一次端到端判题。**不追求覆盖** —— Tauri on Windows 需要 `tauri-driver` + 版本严格匹配的 msedgedriver，跨进程重启与窗口重挂载极脆弱，把它当作主力 E2E 会让 CI 长期红 |
+| 桌面冒烟（`tauri-driver`） | **手动回归，不进 CI**：Tauri on Windows 需要 `tauri-driver` + 与 WebView2 同版本的 msedgedriver，跨进程重启与窗口重挂载极脆弱，把它当作主力 E2E 会让 CI 长期红。它只验证「真 WebView + 真 Rust + 真数据目录」这条链路能走通：启动 → 建档 → 学习路径 → 练习（键入 / 自动保存 / 运行 / 提交）→ 教程 → 测验 → 切换用户 → 设置 → 关闭握手 → 重开恢复 → 清空进度 → 单实例 |
 | 安装验收 | 干净 Windows 断网、无开发工具、WebView2 和 GCC 均不下载；卸载默认保留所有用户代码、进度和成绩 |
 | 稳定性测试 | 至少 100 次混合提交，无持续进程、临时目录和内存增长 |
+
+**实现落点（阶段 1c）**：
+
+- Web 侧 E2E = `frontend/e2e/`（Playwright + MockGateway，`npm run test:e2e`）。`vite --mode e2e` 用 `resolve.alias` 把所有 `import "../gateways"`（正则 `/^(?:\.\.?\/)+gateways$/`，只匹配目录入口，不劫持 `gateways/types` / `gateways/ipc`）替换成 `e2e/mock/index.ts`；mock 与用例都在 `src/` 之外，生产包不可能包含（`npm run check:offline` 扫 dist 里的 mock 哨兵与远程资源）。MockGateway 在 `window.__clearnerMock` 暴露内存状态与 `scenario(name)`（`judge-active`、`switch-blocked` 等），用例通过**真实点击**驱动页面而不是改 `location.hash`（hash 路由下直接改 hash 不会触发路由重渲染）。
+- 「前端组件测试」= Vitest（node 环境，只测纯逻辑与 store：`lib/*.test.ts`、`stores/*.test.ts`、网关 invoke 契约），不起 DOM；组件渲染由 Playwright 覆盖。
+- 「用户隔离集成测试」「测验集成测试」「跨重启恢复」= `crates/application/tests/{account,quiz,application}.rs` 与 `crates/storage/tests/{quiz,storage}.rs`，mock 工具链驱动判题分支，直接调用服务 / 存储层。
+- 桌面冒烟 = `frontend/scripts/smoke.mjs`（`npm run smoke`），结论记入 `docs/phase-1-report.md`。
 
 ### 18.2 CI 矩阵
 
@@ -1301,6 +1325,8 @@ flowchart LR
 | 发布前干净虚拟机 | SRS E01–E19，其中 E14～E16 分别覆盖内容完整性、测验评分/历史/幂等和同名用户隔离，E17～E19 覆盖结果区可用性、筛选浏览和性能实测；Linux 不在首版发布验收范围 |
 
 Linux CI 的目的在于尽早发现平台无关层被 Windows API 污染，不等于提供 Linux 用户安装包。
+
+**当前实现（`.github/workflows/ci.yml`，阶段 1c）**：`windows` job —— 前端 `typecheck` / `test` / `build` / `check:offline` → `cargo fmt --check` + clippy → 按 `packaging/toolchain.lock.json` 拉取 ucrt64 工具链 → `cargo test --workspace` → `judge-cli selftest` → `content-lint --profile coverage`（含 ⑨）；`linux` job —— `cargo test -p judge-core -p quiz-core -p storage -p content -p content-lint`（无工具链，`*_with_toolchain` 用例打印跳过）→ 同集合 clippy → `content-lint --profile coverage --skip regression` → `cargo check --workspace --exclude clearner-desktop`；`e2e` job —— `npx playwright install --with-deps chromium` → `npm run test:e2e`（webServer 自起 `vite --mode e2e`，CI 不复用已有服务器，失败上传 `test-results/`）。桌面冒烟与安装验收仍是手动。
 
 ### 18.3 必备测试夹具
 
@@ -1477,3 +1503,4 @@ Linux CI 的目的在于尽早发现平台无关层被 Windows API 污染，不�
 | V1.0 草案 | 2026-12-25 | 建立 Tauri 2 + React + Rust 系统架构，定义 Windows MVP、Linux 执行器扩展点、未来 Web 复用路径、数据内容模型、安全边界和测试部署方案。 |
 | V1.1 草案 | 2026-12-25 | 增加无密码本地用户、用户会话和每用户数据命名空间；建立 Unit/Lesson 内容及覆盖校验；增加 Quiz Service、quiz-core、幂等评分和追加式成绩历史；同步测试、交付阶段及 SRS V1.2 需求追踪。 |
 | V1.2 草案 | 2026-12-25 | **评审修订**（对应 SRS V1.3）：统一判题源码来源为请求文本（8.2）；新增 `OperationError` 错误契约与 8.5 节；补齐网关与命令表双向对应（`get_boot_context`、`update_tutorial_progress`、`get_solution`、`list_problems` 双筛选）；新增学习状态派生规则（9.1）；`Cancelling` 超时兜底、关闭流程、启动期清扫与任务总墙钟（9.2）；固定写入顺序与崩溃恢复规则（12.3）；`coverage` / `release` 双 profile 与 ID 语法（13.2）；两级结果优先级与 BOM 剥离（10.5、10.6）；`CreateProcessW` 与 WER 抑制（11.2）；三段式工具链自检（11.4）；E2E 三层化（18.1）；阶段 0 拆为两组样机并加入内容工具（19）；新增 ADR-014～ADR-018；单实例约束贯穿全文。 |
+| V1.3 草案 | 2026-12-29 | **阶段 1(c) 实现对齐**：6 代码结构改为实际目录（`schemas/*.json`、`frontend/e2e/`、`packaging/toolchain.lock.json`）；7.4 / 8.1 补 `save_quiz_draft`、`list_users`、`get_third_party_notices` 与 `switch_user` / `clear_progress` 返回完整 `BootContext`；9.3 写入实现——`SessionRing` 会话轮换、应用级 `coordination` 读写锁与固定锁顺序、`quiz_drafts` 持久化草稿（提交事务消费）、`INSERT OR IGNORE` 幂等实现、成绩语义（passed 任一版本 / lastScore 最新 / bestScore 仅当前版本）；12.2 补 `quiz_attempts` / `quiz_drafts` 表与 `clear_progress` 事务语义（唯一删除 `quiz_attempts` 的地方）；18.1 / 18.2 写入 Playwright + MockGateway、Vitest、CI 三 job 的实现落点，桌面冒烟改为「手动、不进 CI」；实测见 `docs/phase-1-report.md` §12。 |

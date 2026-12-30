@@ -4,13 +4,13 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## 当前范围与文档
 
-当前实现是 **阶段 0(a) Windows 判题命令行样机 + 阶段 0(b) 桌面最小骨架 + 阶段 1(a) 内容层与多题工作区 + 阶段 1(b) 学习路径 / 教程阅读进度 / 字号设置**，并已补齐首版内容包（Tauri 2 + React + CodeMirror 6 + SQLite；只读内容包 `content/`：12 个大单元、24 个小单元、24 篇教程、36 道练习、12 份测验），不是完整产品。`docs/system-architecture.md` 中的 `quiz-core`、测验页、成绩历史、用户切换、`clear_progress`、许可页、安装包等仍是规划（阶段 1(c)/2）；路径页的测验节点只有占位 DTO，不可点。不要把设计文档中的规划当作现有代码。
+当前实现是 **阶段 0(a) Windows 判题命令行样机 + 阶段 0(b) 桌面最小骨架 + 阶段 1(a) 内容层与多题工作区 + 阶段 1(b) 学习路径 / 教程阅读进度 / 字号设置 + 阶段 1(c) 测验闭环 / 用户切换 / 清空学习进度 / 第三方许可 / Playwright E2E**，并已补齐首版内容包（Tauri 2 + React + CodeMirror 6 + SQLite；只读内容包 `content/`：12 个大单元、24 个小单元、24 篇教程、36 道练习、12 份测验），不是完整产品。`quiz-core`、测验页 / 成绩历史、用户切换、`clear_progress`、工具链许可清单都已是现有代码，路径页的测验节点可点；`docs/system-architecture.md` 中的 USR-006 重命名 / 删除档案、安装包、Rust/npm 全量许可清单、日志轮转、安装自检等仍是规划（阶段 2）。不要把设计文档中的规划当作现有代码。
 
 - `docs/software-requirements-specification.md`：需求、判题状态和错误码的规范来源。
 - `docs/system-architecture.md`：协议、判题顺序、结果优先级、桌面分层与持久化设计；§13 内容架构。
 - `docs/phase-0-report.md`：阶段 0(a) 已冻结的工具链参数、Windows 实测结论及未决人工项。
 - `docs/phase-0b-report.md`：阶段 0(b) 冻结的桌面决策（目录、IPC 形状、revision 契约、关闭握手、单实例、SQLite 参数）、实测数据及未决人工项。
-- `docs/phase-1-report.md`：阶段 1 决策与实测（1(a) 主体章节 + §11 子阶段 1(b)；随子阶段递增）。
+- `docs/phase-1-report.md`：阶段 1 决策与实测（1(a) 主体章节 + §11 子阶段 1(b) + §12 子阶段 1(c)）。
 - `docs/content-outline.md`：首版 12 个大单元、24 个小单元、36 道编程练习与 12 份测验的最终清单及边界设计（TBD-06b）。
 - `docs/content-sources.md`：外部主题参考、许可证核查与原创边界；不要把来源文件放进 `content/` 白名单目录。
 - `tests/fixtures/README.md`：判题夹具格式与通用断言、内容包夹具 `content/valid-minimal`、Schema 反向夹具 `schema-negative/`、标题锚点双解析器夹具 `markdown-headings/`。
@@ -65,16 +65,19 @@ cargo test --locked -p judge-windows --test executor_cmd
 cargo test --locked -p judge-cli --test matrix
 cargo test --locked -p content --test content
 cargo test --locked -p content-lint --test lint
+cargo test --locked -p quiz-core                        # 纯评分 crate，无平台依赖
+cargo test --locked -p storage --test quiz              # 迁移 0004 的两张表 + clear_user_progress 事务
+cargo test --locked -p application --test quiz          # application 集成测试按主题分文件：application / account / quiz
 ```
 
-平台无关核心的 Linux 可移植性检查：
+平台无关核心的 Linux 可移植性检查（与 Linux CI 同一集合）：
 
 ```powershell
-cargo check --locked -p judge-core --target x86_64-unknown-linux-gnu
+cargo check --locked -p judge-core -p quiz-core --target x86_64-unknown-linux-gnu
 cargo check --workspace --exclude clearner-desktop --locked   # Linux CI 的本地预演：桌面壳不参与
 ```
 
-Linux CI 测试 `judge-core` 与 `storage`（自带 SQLite），并检查除 `clearner-desktop` 外的 workspace 能否编译；这不表示已有 Linux 判题执行器、Linux 桌面或发布支持。
+Linux CI 测试 `judge-core`、`quiz-core`、`storage`（自带 SQLite）、`content`、`content-lint`（`--skip regression`），并检查除 `clearner-desktop` 外的 workspace 能否编译；这不表示已有 Linux 判题执行器、Linux 桌面或发布支持。
 
 ### 内容包与 content-lint
 
@@ -133,21 +136,23 @@ CLI 退出码：`0` 表示得到判题报告或 selftest/probe 通过，`1` 表�
 ```powershell
 cd frontend
 npm ci
-npm run typecheck          # tsc --noEmit（tsconfig.json + tsconfig.node.json）
+npm run typecheck          # tsc --noEmit（tsconfig.json + tsconfig.node.json + e2e/tsconfig.json）
 npm run test               # vitest run（node 环境，只测纯逻辑）
+npm run test:e2e           # playwright test：自起 vite --mode e2e（127.0.0.1:1421）+ MockGateway；不依赖 Tauri / GCC，CI 的 e2e 作业跑的就是它
 npm run build              # typecheck + vite build → frontend/dist
+npm run check:offline      # dist 不引用远程资源、不含 E2E mock 哨兵；改前端后与 build 一起跑
 npm run desktop:dev        # tauri dev：beforeDevCommand 自动起 vite(1420)，dev 配置从 devUrl 加载，不读 dist
 cd ..                      # 回到仓库根
 cargo build --locked -p clearner-desktop                                      # 冒烟前置：target/debug/clearner.exe
 cargo build --release --locked --features tauri/custom-protocol -p clearner-desktop   # 发布态 exe：内嵌 dist，改前端后必须先 npm run build
 ```
 
-tauri-driver 冒烟（手动，不进 CI；结论写入 `docs/phase-1-report.md`，0(b) 的记录在 `docs/phase-0b-report.md`）：
+tauri-driver 冒烟（手动，不进 CI；结论写入 `docs/phase-1-report.md` §5.5，0(b) 的记录在 `docs/phase-0b-report.md`）：
 
 ```powershell
 cargo install tauri-driver                      # 2.x
 # msedgedriver 与本机 WebView2 运行时同版本，解压到 target/msedgedriver/msedgedriver.exe（或设 MSEDGEDRIVER）
-cd frontend; npm run smoke                      # 54 项：建档 → 学习路径 → 练习列表 → 进题 → 键入/自动保存 → 运行/提交 → 路径反映完成 → 教程目录/标记已读 → 设置字号 → 关闭握手 → 重开恢复 → 单实例
+cd frontend; npm run smoke                      # 70 项：建档 → 学习路径 → 练习列表 → 进题 → 键入/自动保存 → 运行/提交 → 路径反映完成 → 教程目录/标记已读 → 测验作答/提交/历史 → 用户切换 → 设置（许可 / 字号）→ 关闭握手 → 重开恢复（历史摘要）→ 清空进度 → 单实例 → 再次关闭
 $env:CLEARNER_SMOKE_EXE = "<repo>\target\release\clearner.exe"; $env:CLEARNER_SMOKE_EMBEDDED = "1"; npm run smoke   # 跑发布态 exe，不起 vite
 ```
 
@@ -167,6 +172,7 @@ content-lint ──→ content / schemas/*.json + application::toolchain（回�
 
 clearner-desktop ──→ application ──→ storage ──→ judge-core（只复用 ResourceLimits）
                         │        └──────→ judge-core / judge-windows（组装 JudgeService，内存上限 256 MiB 由这里注入）
+                        ├──→ quiz-core（只复用 score / canonical_answers；QuizMeta → QuizKey 与错误码映射在 application）
                         └──→ content（只读索引；用例由 content_source 映射成 TestCase）
                         └── 不依赖 Tauri；桌面层只做参数转换、事件转发与窗口生命周期
 
@@ -174,10 +180,11 @@ fetch-toolchain：独立工具，产出 .toolchain/ucrt64，不参与判题流�
 ```
 
 - `judge-core` 是平台无关层，禁止依赖 Tauri、Windows API 或平台专用 crate。它也不读取内容仓库：源码、题目、用例和资源限制全部由调用方注入 `JudgeRequest`。
+- `quiz-core` 同理是平台无关的纯评分 crate（只依赖 serde / serde_json / thiserror）：输入 `QuizKey` + `Answers`，输出 `ScoreResult`，不读内容目录、不碰数据库、不知道 user / session。QUIZ-004 的判分规则与 QUIZ-005 的防御性复查只在这里，application 不另写一套。
 - `judge-windows` 实现 `judge-core::ProcessExecutor`，集中容纳 Win32 和 `unsafe`。workspace 默认 `unsafe_code = "forbid"`，不要为绕过该边界把 unsafe 扩散到其它 crate。
 - `judge-cli` 负责参数与文件适配、工具链定位和依赖组装；判题决策仍属于 `judge-core`，不要在 CLI 中另写一套分类逻辑。
 - `judge-core` 测试通过 mock executor 驱动编译/运行分支；`judge-windows` 和 CLI matrix 测试才执行真实 Windows 进程与 GCC。
-- `storage` 是唯一写 SQL 的 crate（sqlx + 迁移 + 代码文件原子写 + 崩溃恢复）；`application` 负责用例编排、`(userId, problemId)` 临界区、Task Manager、关闭闸门、学习路径派生（`learning::derive_learning_path` 纯函数）、教程进度与每用户设置；`clearner-desktop` 只有 Tauri 命令、事件转发和关闭握手，业务判断不要写在命令里。
+- `storage` 是唯一写 SQL 的 crate（sqlx + 迁移 + 代码文件原子写 + 崩溃恢复）；`application` 负责用例编排、`(userId, problemId)` 临界区、Task Manager、关闭闸门、学习路径派生（`learning::derive_learning_path` 纯函数）、教程进度与每用户设置，以及 1(c) 的会话轮换（`session::SessionRing`）、应用级协调区、`QuizService`、`account::{switch_user, clear_progress}` 与 `notices`；`clearner-desktop` 只有 Tauri 命令、事件转发和关闭握手，业务判断不要写在命令里。
 - `content` 只读内容包（结构 + 语义校验，不依赖平台、Tauri 或 JSON Schema）；`application::content_source` 负责定位目录、把 `CaseSpec` 映射成 `judge_core::TestCase`。运行期不做 Schema 校验，Schema 只给 `content-lint`。
 - 工具链定位逻辑同时存在于 `judge-cli` 与 `application::toolchain`（有意复制，避免 application 依赖 CLI）；改一处要同步另一处。`content-lint` 直接复用 `application::toolchain`，不要写第三份。
 
@@ -212,17 +219,19 @@ stdin EOF 依赖自定义 `StdinWriter`：先 `FlushFileBuffers`，再关闭服�
 ### 桌面骨架数据流
 
 ```text
-前端 gateways/ipc.ts ──invoke──▶ clearner-desktop commands.rs ──▶ application（CodeService / JudgeManager / UserService / ProblemService / LearningService / TutorialService / SettingsService）──▶ storage / JudgeService / ContentPack
+前端 gateways/ipc.ts ──invoke──▶ clearner-desktop commands.rs ──▶ application（CodeService / JudgeManager / UserService / ProblemService / LearningService / TutorialService / SettingsService / QuizService + account::{switch_user, clear_progress} + notices）──▶ storage / JudgeService / ContentPack / quiz-core
 前端 gateways/events.ts ◀─listen── events.rs（judge-event / close-requested / toolchain-status；judge-core 事件原样透传）
 ```
 
-前端唯一装配点是 `frontend/src/gateways/index.ts`（`createGateways(call)` + `createEventListeners(listen)` → `{ gateways, eventListeners }`），store 一律从 `../gateways` 导入；1c 的 MockGateway 通过别名替换这个文件，不在业务代码里留分支。
+前端唯一装配点是 `frontend/src/gateways/index.ts`（`createGateways(call)` + `createEventListeners(listen)` → `{ gateways, eventListeners }`），store 一律从 `../gateways` 导入；Playwright E2E 的 MockGateway 通过 `vite --mode e2e` 的别名换成 `e2e/mock/index.ts`，不在业务代码里留分支。
 
-- 路由（`lib/router.tsx`，hash 路由，按路由 `lazy` 分包；路径常量在 `lib/routes.ts`，因为被 `router.tsx` 静态 import 的 `AppLayout` 也要用它们，放回 `router.tsx` 会循环 import）：`/profile` 建档页（`needsProfile` 时必经）→ `/` 学习路径（`get_learning_path`；`LearningPathPage` **不得 import react-markdown / ProblemPanel**，首屏体积）→ `/problems` 练习列表（`list_problems`，筛选透传后端，按 `(unitId, lessonId)` 分组）→ `/problems/:problemId` 工作区（`load_code` 与 `get_problem` 并行）→ `/tutorials/:tutorialId` 教程页 → `/settings` 设置页；`*` → `/`。`WorkspacePage` 用 `useBlocker` 在离开路由前 `flush(problemId)`，失败则阻止跳转。
+- 路由（`lib/router.tsx`，hash 路由，按路由 `lazy` 分包；路径常量在 `lib/routes.ts`，因为被 `router.tsx` 静态 import 的 `AppLayout` 也要用它们，放回 `router.tsx` 会循环 import）：`/profile` 建档页（`needsProfile` 时必经）→ `/` 学习路径（`get_learning_path`；`LearningPathPage` **不得 import react-markdown / ProblemPanel**，首屏体积）→ `/problems` 练习列表（`list_problems`，筛选透传后端，按 `(unitId, lessonId)` 分组）→ `/problems/:problemId` 工作区（`load_code` 与 `get_problem` 并行）→ `/tutorials/:tutorialId` 教程页 → `/quizzes/:quizId` 测验页（`get_quiz` 与 `get_quiz_history` 并行，打点 `quiz-ready`）→ `/settings` 设置页；`*` → `/`。`WorkspacePage` 用 `useBlocker` 在离开路由前 `flush(problemId)`，失败则阻止跳转。
 - 启动：`main` 记 `Instant` → 单实例插件（第一个注册）→ `setup`：初始化日志（`WorkerGuard` 放进 `AppState`）→ `application::bootstrap`（打开 DB、迁移、启动期清扫、读上次关闭标记、**严格加载内容包**，任一内容问题即 `CONTENT_CORRUPT` 不启动）→ 工具链自检在后台 `spawn` → 前端 `get_boot_context` 决定进建档页还是学习路径。前端打点 `boot-context` → `learning-path-ready`（首屏）→ `workspace-ready`（进题）。
 - 保存：前端 `AutosaveController` 800 ms 去抖（组合态不入队）→ `saveStore.enqueue` 入队瞬间冻结 `{source, userContext, generation, revision}` → 每题串行 → `save_code` → 临界区内校验版本 → `storage.save_code`（写 tmp → fsync → rename → 事务推进 revision）。
 - 判题：运行/提交前前端先 `flush`（SAV-004，失败则阻止）→ `start_judge`（临界区内校验并用请求 `source` 保存推进 revision，再用请求字节 + 内容包用例构造 `JudgeRequest`）→ 事件驱动 `judgeStore`（按 `taskId` 过滤、`sequence` 去重、终态取 `finalReport`）→ 两个终态收口（`finish` / `force_finish`）都写 `submission_summaries`，SUBMIT + AC 另写 `completed_at`；落库失败只置 `persisted=false`，结果照常下发。
-- 关闭：`CloseRequested` → `prevent_close` → `close-requested{attemptId}` → 前端 `flushAll`（先 `await` `saveStore.registerFlushHook` 注册的异步钩子，如教程阅读位置；再等保存队列）→ 全部成功 `confirm_close`（关闸 → 取消任务 ≤5 s → 写 clean 标记 → 刷日志 → `exit(0)`）/ 任一失败 `cancel_close`（窗口保留）；前端 8 s 未响应按非 clean 退出。
+- 关闭：`CloseRequested` → `prevent_close` → `close-requested{attemptId}` → 前端 `flushAll`（先 `await` `saveStore.registerFlushHook` 注册的异步钩子，如教程阅读位置、测验草稿；再等保存队列）→ 全部成功 `confirm_close`（关闸 → 取消任务 ≤5 s → 写 clean 标记 → 刷日志 → `exit(0)`）/ 任一失败 `cancel_close`（窗口保留）；前端 8 s 未响应按非 clean 退出。
+- 切换 / 清空（1c）：前端先 `flushAll`（按旧会话写回去抖中的修改、阅读位置、测验草稿；失败则不切换 / 不清空）→ `switch_user` / `clear_progress`（关闸 → 协调区写锁 → 会话 → 判题必须 `Idle`，否则 `USER_SWITCH_BLOCKED`）→ 写库 → 轮换会话 → 返回完整 `BootContext` → `applyBootContext` → `Root` 按 `sessionId` 的 `useLayoutEffect` 清空用户范围 store（`stores/reset.ts`）→ 回学习路径页随新上下文重载。在途旧请求回来报 `SESSION_EXPIRED` 时由 `lib/session.ts` 集中通知 → `bootStore.refresh()`。
+- 测验（1c）：`QuizPage` 并行 `get_quiz`（带当前版本草稿）+ `get_quiz_history`；作答变化 800 ms 去抖 `save_quiz_draft`，另注册 flush 钩子在 unmount / 关闭握手 / 切换前写回；提交 `submit_quiz{quizId, clientAttemptId, answers}` → 后端同事务插入成绩 + 删草稿 → 结果态渲染逐题解析；`Root` 随 `userContext` 拉 `judge.current`，`WorkspacePage` 在 `lastReport === null ∧ lastTaskId !== null` 时拉 `get_judge_result` 渲染历史摘要（`section[data-summary="history"]`，只有摘要没有逐用例表）。
 
 ## 不可破坏的判题契约
 
@@ -246,7 +255,7 @@ stdin EOF 依赖自定义 `StdinWriter`：先 `FlushFileBuffers`，再关闭服�
 - 前端只做展示与编排：判题分类、结果优先级、错误码全部来自后端；前端不要自己推断 AC/WA。
 - 隐藏用例的 I/O 字段在 Rust 序列化时已省略；前端对隐藏用例永远不要读取 `input/expected/stdout/stderr/firstDiff`，日志同样不记用例内容。
 - `CLEARNER_DATA_DIR` 用于测试、冒烟与开发态隔离；不设时写 `%LOCALAPPDATA%\Clearner`。任何测试都不得碰真实数据目录。
-- 冒烟断言用 `data-judge`、`.display-name`、`.save-state-*`、`.toolchain-*`、`.cm-content`、`data-problem-id`（学习路径 / 列表 / 教程页的题目链接与题面面板都有，列表项另带 `data-completed`；跨页同名钩子用 `data-route="learning-path|problems|workspace|tutorial|settings"` 限定）、`data-recommended-type / data-recommended-id / data-all-completed`、`data-unit-id / data-unit-status`、`data-lesson-id / data-lesson-status / data-tutorial-read`、`data-tutorial-id`、`data-quiz-id / data-quiz-status`、`.toc button[data-anchor]`（当前项 `aria-current="location"`）、`[data-read]`、`button.mark-read`、`#font-size`、`pre[data-sample="input|expected"]` 等稳定钩子，不依赖中文文案；改这些钩子要同步 `frontend/scripts/smoke.mjs`。WebDriver 的 `getText()` 会带上 CSS `::before` 的文字，比对前先剥掉标签。
+- 冒烟断言用 `data-judge`、`.display-name`、`.save-state-*`、`.toolchain-*`、`.cm-content`、`data-problem-id`（学习路径 / 列表 / 教程页的题目链接与题面面板都有，列表项另带 `data-completed`；跨页同名钩子用 `data-route="learning-path|problems|workspace|tutorial|quiz|settings"` 限定）、`data-recommended-type / data-recommended-id / data-all-completed`、`data-unit-id / data-unit-status`、`data-lesson-id / data-lesson-status / data-tutorial-read`、`data-tutorial-id`、`data-quiz-id / data-quiz-status`、`.toc button[data-anchor]`（当前项 `aria-current="location"`）、`[data-read]`、`button.mark-read`、`#font-size`、`pre[data-sample="input|expected"]`、测验页 `[data-route="quiz"][data-quiz-id][data-quiz-state="answering|result"]` / `data-quiz-score / -total / -passed / -history-count` / `fieldset[data-question-id] input[data-option-id]` / `button[data-quiz-submit]` / `[data-correct]` / `.outcome-explanation` / `[data-answered-count]` / `button[data-quiz-retake]`、用户菜单 `.workspace-header button[data-user-name]` / `.user-menu [role='menuitem'][data-menu-id$='-switch']`（antd 6 `Dropdown` 的 `classNames.root`）/ `[data-switch-user] li.user-item[data-user-id][data-current]` / `button[data-switch-to]` / `#display-name`、设置页 `[data-settings-section="notices"] button[data-notices-load]` / `pre.notices[data-notices-text]` / `[data-notices-unavailable]` / `[data-settings-section="clear"] [data-clear-user]` / `button[data-clear-start]` / `.ant-modal.confirm-clear-step-1 / -2`、工作区 `section[data-summary="history"] [data-summary-status]` 等稳定钩子，不依赖中文文案；改这些钩子要同步 `frontend/scripts/smoke.mjs`。WebDriver 的 `getText()` 会带上 CSS `::before` 的文字，比对前先剥掉标签。
 - 布局高度链 `html/body/#root → .app-shell{height:100%} → .app-body{flex:1;min-height:0} → main{flex:1;min-height:0}` 是工作区三栏、教程正文滚动、阅读进度判定的前提：antd `<App>` 必须写 `component={false}`（默认包裹层 `div.ant-app` 没有高度，会把整条链打断成整页滚动）；页面里再包任何无高度的 wrapper 也会同样打断。
 
 ## 内容包契约（阶段 1a）
@@ -267,8 +276,8 @@ stdin EOF 依赖自定义 `StdinWriter`：先 `FlushFileBuffers`，再关闭服�
 ## 学习路径与教程进度契约（阶段 1b）
 
 - `derive_learning_path` 是纯函数（`crates/application/src/learning.rs`）：输入内容包 + 该用户的 `problem_progress` / `tutorial_progress` 行，输出状态树与推荐项。改 SRS LRN-012～014 或架构 §9.1 时同步这里和它的单元测试；完成状态永远是派生值，不落库。
-- 推荐**按单元推进**（LRN-014）：manifest 顺序第一个未全部完成的大单元内依次「第一个未完成小单元 → 第一道未完成综合练习 → 未通过的测验」，不跨单元；全部完成 `recommendedItem: null ∧ allCompleted: true`。1(b) 没有测验成绩源：`QuizNode.status` 恒 `NOT_PASSED`、分数 `null`，路径页测验节点不可点；1(c) 接 `quiz_attempts` 时只补数据源与链接，不改 DTO 形状。
-- `LearningService::path` 固定 2 条查询（`progress_rows` + `tutorial_progress_rows`），不得按小单元逐个查询（NFR-PERF-004）。
+- 推荐**按单元推进**（LRN-014）：manifest 顺序第一个未全部完成的大单元内依次「第一个未完成小单元 → 第一道未完成综合练习 → 未通过的测验」，不跨单元；全部完成 `recommendedItem: null ∧ allCompleted: true`。1(c) 起测验成绩来自 `quiz_attempts`（`learning::quiz_outcome_map`，语义见下文「阶段 1(c) 契约」），路径页测验节点是指向 `/quizzes/:id` 的 `Link`，DTO 形状与 1(b) 相同。
+- `LearningService::path` 固定 3 条查询（`progress_rows` + `tutorial_progress_rows` + `quiz_outcome_rows`），不得按小单元 / 测验逐个查询（NFR-PERF-004）。
 - 已读判定 (a)「到底 ∧ 累计停留 ≥ 30 s」只按本次访问计、只在页面可见时累计（纯逻辑在 `lib/readingProgress.ts`，`useReadingProgress` 只做接线）；(b)「标记为已读」。两者都走 `update_tutorial_progress{readState, anchorId}`。
 - `tutorial_progress` upsert：`read_state = MAX(旧, 新)`（已读只升不降）、`last_anchor = COALESCE(新, 旧)`（`anchorId = null` 不动位置）。位置只在 unmount / 关闭握手（`saveStore.registerFlushHook`）时写，无周期写；「标记已读」发 `anchorId: null`，只升已读不动位置；与上次已写值相同不发；恢复滚动不触发写。
 - `anchorId` 不在该教程锚点集合 → `CONTENT_CORRUPT{reason: unknown-anchor, tutorialId, anchorId}` 且不写入；关闸后 `update_tutorial_progress` 被拒（与 `save_code` 一致）。`TutorialService::get` 是唯一读教程 `index.md` 的地方。
@@ -277,7 +286,25 @@ stdin EOF 依赖自定义 `StdinWriter`：先 `FlushFileBuffers`，再关闭服�
 - tsconfig `exactOptionalPropertyTypes`：不给可选属性传 `undefined`，用条件展开 `{...(x ? { prop: v } : {})}`。
 - hash 路由下目录跳转用按钮 + `scrollIntoView`（`<a href="#id">` 会被当成路由），标题 `id` 来自 remark 插件写入的 `node.data.id`；`.tutorial-body` 是滚动容器，标题 `scroll-margin-top` 要小于 `useReadingProgress` 的 8 px 提前量，跳转后当前项才会高亮。
 - 教程 / 题面里的外链用 `MarkdownLink`：只显示「文本（地址）」的 `<span>`，不产生 `target` / `onclick`（架构 §13.3）。
-- 改教程标题、派生规则或学习路径 DTO 后必跑：`cargo test --locked -p application`、`cargo test --locked -p content --test content`、`cargo test --locked -p clearner-desktop`、`cd frontend; npm run test`；冒烟第 5–10 / 30–38 项覆盖路径 / 教程 / 设置。
+- 改教程标题、派生规则或学习路径 DTO 后必跑：`cargo test --locked -p application`、`cargo test --locked -p content --test content`、`cargo test --locked -p clearner-desktop`、`cd frontend; npm run test`；冒烟第 5–10 / 30–36 / 46–49 项覆盖路径 / 教程 / 设置。
+
+## 阶段 1(c) 契约：测验 / 会话 / 清空 / 许可 / E2E
+
+- 会话没有表：`SessionRing`（`crates/application/src/session.rs`）是进程内一个随机 ID，`UserContext.sessionId` 与它比对；`switch_user` / `clear_progress` 成功后 `rotate()`，此前发出的所有 `UserContext` 立即 `SESSION_EXPIRED`。各 service 不再各存一份 `session_id`，统一经 `users.check_session(ctx)`。
+- 应用级协调区 `coordination: Arc<tokio::sync::RwLock<()>>`：**所有写命令**（保存 / 重置 / 启动判题 / 提交测验 / 暂存草稿 / 教程进度 / 设置 / 建档）在 `gate.check()` 之后、`check_session` 之前取 `read()`，彼此互不阻塞；`switch_user` / `clear_progress` 取 `write()` 并要求 `judges.is_idle()`（`Active` / `Cancelling` 都算忙 → `USER_SWITCH_BLOCKED{reason: judge-active}`，旧上下文照常可用、不写任何数据）。锁顺序固定 `gate → coordination → session → 各服务内部锁`；`SessionRing` 用 std 锁、锁内不 await；`start_judge` 的读锁在 spawn 前释放，不跨任务。新增写命令必须照此取读锁，否则与切换 / 清空不再互斥（架构 §9.3）。
+- `switch_user` 与 `clear_progress` 都返回完整 `BootContext`，轮换与组装在同一把写锁内完成；前端与 `SESSION_EXPIRED` 重引导共用 `applyBootContext` 一条路。两者都是 `account.rs` 的自由函数（与 `boot_context` 同构，避免服务间 `Arc` 循环）。
+- `clear_user_progress` 是单事务：`problem_progress` 不删行，`generation + 1`、`revision + 1`、清完成事实与 `last_task_id`（代码文件保留）；再删 `submission_summaries` / `tutorial_progress` / `quiz_attempts` / `quiz_drafts`；不动 `user_settings`、不动其它用户。内存里的上一份判题报告同时丢弃（`forget_last_report`），否则 `get_judge_result` 仍能查到清空前的结果。
+- `quiz-core` 只做纯评分：`QuizKey` 由 `content::QuizMeta` 映射而来，`score()` 按 QUIZ-004 判分、按 QUIZ-005 防御性复查（多选也要求 ≥ 2 个正确项，与 `content::validate` 一致）。错误映射固定：判分键矛盾 → `QUIZ_CONTENT_INVALID{stage: "key"}`；答案引用非法（未知题 / 未知选项 / 重复选项 / 单选多选）→ `{stage: "answers", field, reason}` 且**不建任何记录**；`client_attempt_id` 空 / > 64 字符 → `INTERNAL_ERROR{reason: invalid-client-attempt-id}`；存储故障 → `QUIZ_STORAGE_FAILED`（`Connect / Migration / Corrupt` 保留原码），绝不映射成判题 `SYSTEM_ERROR`。
+- 幂等：`quiz_attempts` 以 `(user_id, client_attempt_id)` 唯一，`answer_digest` = `canonical_answers`（题 id 排序、选项排序去重）。同 id 同摘要 → 原样返回已存 `result_json`；quiz_id 或摘要不同 → `QUIZ_ATTEMPT_CONFLICT`。插入 + 回读 + 删草稿在一个事务。前端一次提交动作一个 `crypto.randomUUID()`，`QUIZ_STORAGE_FAILED` / `INTERNAL_ERROR` 重试复用同一 id（`quizStore` 的 `REUSE_ATTEMPT_ID_CODES`），其余错误换新 id。
+- 成绩 append-only：`storage::quiz` 只有 insert / select，**唯一**的 `DELETE FROM quiz_attempts` 在 `clear_user_progress` 事务内（架构 §12.2）。`result_json` 只存提交后可展示的快照（每题得分 / 正确答案 / 解析），不含 user_id / sessionId。
+- 学习路径成绩语义（`learning::quiz_outcome_map`）：`passed` = 任一版本曾通过；`lastScore` = 最新一条（任意版本）；`bestScore` = **仅当前 content_version** 内最高，无则 `null`。`get_quiz_history` 返回全部版本、`submitted_at DESC`；`get_quiz_result(attempt_id)` 不存在 / 非本人 → `null`。
+- `QuizView` 永不带 `correct` / `explanation`（QUIZ-003），两者只在提交后的 `QuizAttemptDetail` 出现；草稿只在 `content_version == 当前` 时回传，提交消费草稿。前端 `quizStore.writeDraft` 在 `view === null` 时不写（空答案会覆盖已存草稿）。
+- `get_third_party_notices` 不带 `user_context`，永远不返回错误：工具链缺失 / `licenses.txt` 不存在 / 读失败一律 `available = false`（INS-003）。清单路径由 `toolchain::locate()` 的父目录推出，不硬编码 `.toolchain`。
+- `judgeStore.cancel` 与 `JudgeFinished` 有竞争：终态事件先到时不得再把 `phase` 置回 `cancelling`（`state.taskId === taskId && state.phase !== null` 才置）。
+- Playwright E2E（`frontend/e2e/`，`npm run test:e2e`）跑的是 `vite --mode e2e` 下的浏览器页面 + MockGateway，不经过 Tauri IPC 与 GCC；真实 IPC 仍只有手动冒烟。别名正则必须锚定 `^(?:\.\.?\/)+gateways$`，否则 `gateways/types` / `gateways/ipc` 被劫持（表现为 `toIpcError` 为 undefined）。`baseURL` / `server.host` 用 `127.0.0.1`（本机 Vite 的 `localhost` 只听 `::1`）。用例一律用真实点击导航，`page.goto` 只用于刷新（hash 路由下直接改 `location.hash` 不触发路由重渲染）。故障 / 竞争场景由 `window.__clearnerMock.scenario(name)` 切换：`judge-active` / `switch-blocked` / `quiz-conflict` / `quiz-storage-fail` / `notices-unavailable`。mock 文件放 `e2e/`（`src/` 之外，生产包不可能包含），`check:offline` 再查一遍 dist 不含哨兵。
+- `Root` 清空用户范围 store 的 effect 必须是 `useLayoutEffect`（按 `sessionId`）：页面载入数据的 `useEffect` 在被动 effect 阶段才跑，若在它们之后清空，载入结果会被当作旧序号丢弃、页面停在空白。
+- 冒烟 / E2E 点 antd `Modal` 内的按钮前先等动画停稳（`waitForStill`：连续两次轮询的 `getElementRect` 相同），zoom-in 期间 `elementClick` 会落到遮罩上；`Dropdown` 浮层挂 body，菜单项在 `body` 下找。
+- 改测验 / 会话 / 清空相关代码后必跑：`cargo test --locked -p quiz-core`、`cargo test --locked -p storage --test quiz`、`cargo test --locked -p application`、`cargo test --locked -p clearner-desktop`、`cd frontend; npm run test && npm run test:e2e`；冒烟第 37–45 / 54–65 项覆盖测验 / 切换 / 历史摘要 / 清空。
 
 ## 真实工具链回归
 
@@ -285,6 +312,6 @@ stdin EOF 依赖自定义 `StdinWriter`：先 `FlushFileBuffers`，再关闭服�
 
 没有 `.toolchain/ucrt64` 且未设置 `CLEARNER_TOOLCHAIN_DIR` 时，matrix 测试会跳过，而 selftest 会报操作错误。不要把 matrix 的跳过当成真实 Windows/GCC 验证通过；完整回归应同时确认 `cargo test --workspace --locked` 与 `judge-cli selftest` 实际执行成功。
 
-`crates/application/tests/application.rs` 里的 `real_toolchain_judges_sum_two_numbers` 同样在缺工具链时跳过并打印「跳过不等于通过」；其余 application 测试用 mock 工具链（`MockProgram`）。`content-lint` 测试里的 `*_with_toolchain` 用例同理，`toolchain_available()` 返回 `None` 时会打印跳过原因。桌面壳没有自动化 UI 测试进 CI，`tauri-driver` 冒烟是手动回归，跑完把结论写进 `docs/phase-1-report.md`。
+`crates/application/tests/application.rs` 里的 `real_toolchain_judges_sum_two_numbers` 同样在缺工具链时跳过并打印「跳过不等于通过」；其余 application 测试用 mock 工具链（`MockProgram`）。`content-lint` 测试里的 `*_with_toolchain` 用例同理，`toolchain_available()` 返回 `None` 时会打印跳过原因；`notices_text_lists_gcc_package` 缺工具链时同样跳过。桌面壳（Tauri WebView + 真实 IPC）没有自动化 UI 测试进 CI——Playwright E2E 跑的是 MockGateway 的浏览器版，`tauri-driver` 冒烟是手动回归，跑完把结论写进 `docs/phase-1-report.md`。
 
 内容回归还有一条：`content-lint --profile coverage` 的 ⑨ 用真实 GCC 编译全部 `template.c`、跑全部 `solution.c` 与教程可运行示例。`--skip regression` 只给没有工具链的 Linux CI 用，本地不要加。
