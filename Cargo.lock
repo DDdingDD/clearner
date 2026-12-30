@@ -115,11 +115,13 @@ dependencies = [
  "async-trait",
  "content",
  "dirs",
+ "hex",
  "judge-core",
  "judge-windows",
  "quiz-core",
  "serde",
  "serde_json",
+ "sha2 0.10.9",
  "storage",
  "tempfile",
  "time",
@@ -626,6 +628,7 @@ dependencies = [
  "tauri",
  "tauri-build",
  "tauri-plugin-single-instance",
+ "tempfile",
  "tokio",
  "tracing",
  "tracing-appender",
@@ -1641,6 +1644,19 @@ dependencies = [
  "libc",
  "system-deps 9.0.1",
  "x11",
+]
+
+[[package]]
+name = "gen-notices"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "clap",
+ "hex",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+ "tempfile",
 ]
 
 [[package]]

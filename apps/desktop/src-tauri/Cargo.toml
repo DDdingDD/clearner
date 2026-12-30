@@ -36,6 +36,8 @@ uuid.workspace = true
 [dev-dependencies]
 # 只为 DTO 测试构造 `SubmissionSummary`；桌面运行期不直接依赖存储层（架构 §6 分层）。
 storage.workspace = true
+# 日志清扫与窗口测试用临时目录。
+tempfile.workspace = true
 
 [lints]
 workspace = true

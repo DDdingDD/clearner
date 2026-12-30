@@ -9,6 +9,8 @@ publish.workspace = true
 [dependencies]
 content.workspace = true
 dirs.workspace = true
+# 工具链完整性校验（INS-003 (b) 级）：复算 files.json 指纹与逐文件 SHA-256。
+hex.workspace = true
 judge-core.workspace = true
 # 只在 Windows 上有内容；Linux 上编译为空壳（架构 §18.2），因此 application 在 Linux 只 check 不 test。
 judge-windows.workspace = true
@@ -16,6 +18,7 @@ judge-windows.workspace = true
 quiz-core.workspace = true
 serde.workspace = true
 serde_json.workspace = true
+sha2.workspace = true
 storage.workspace = true
 time.workspace = true
 tokio.workspace = true

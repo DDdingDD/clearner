@@ -1,0 +1,49 @@
+{
+  "packages": [
+    {
+      "name": "judge-core",
+      "version": "0.1.0",
+      "id": "path+file:///C:/git/clearner/crates/judge-core#0.1.0",
+      "source": null,
+      "license": null,
+      "license_file": null,
+      "repository": null
+    },
+    {
+      "name": "serde",
+      "version": "1.0.219",
+      "id": "registry+https://github.com/rust-lang/crates.io-index#serde@1.0.219",
+      "source": "registry+https://github.com/rust-lang/crates.io-index",
+      "license": "MIT OR Apache-2.0",
+      "license_file": null,
+      "repository": "https://github.com/serde-rs/serde"
+    },
+    {
+      "name": "windows-sys",
+      "version": "0.59.0",
+      "id": "registry+https://github.com/rust-lang/crates.io-index#windows-sys@0.59.0",
+      "source": "registry+https://github.com/rust-lang/crates.io-index",
+      "license": null,
+      "license_file": "LICENSE-APACHE",
+      "repository": null
+    },
+    {
+      "name": "some-git-dep",
+      "version": "0.1.0",
+      "id": "git+https://example.com/x/y?rev=abc#0.1.0",
+      "source": "git+https://example.com/x/y?rev=abc",
+      "license": "MIT",
+      "license_file": null,
+      "repository": null
+    },
+    {
+      "name": "serde",
+      "version": "1.0.219",
+      "id": "registry+https://github.com/rust-lang/crates.io-index#serde@1.0.219",
+      "source": "registry+https://github.com/rust-lang/crates.io-index",
+      "license": "MIT OR Apache-2.0",
+      "license_file": null,
+      "repository": "https://github.com/serde-rs/serde"
+    }
+  ]
+}

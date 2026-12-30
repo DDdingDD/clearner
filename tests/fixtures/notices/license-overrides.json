@@ -1,0 +1,10 @@
+{
+  "overrides": [
+    {
+      "group": "rust",
+      "name": "windows-sys",
+      "license": "MIT OR Apache-2.0",
+      "reason": "夹具：crate 元数据只有 license_file（LICENSE-APACHE / LICENSE-MIT），两者都在仓库里"
+    }
+  ]
+}

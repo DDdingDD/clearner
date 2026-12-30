@@ -64,8 +64,16 @@ jobs:
       - name: 工具链自检（gcc --version + 含空格/中文路径下编译 hello world）
         run: cargo run -p fetch-toolchain -- probe
 
-      - name: 测试（judge-core 契约 / quiz-core 评分 / judge-windows 执行器与 spike / judge-cli 夹具矩阵 / storage / application / 桌面 DTO）
+      # fetch 刚写出 files.json，这里核对的其实是「解压 + 裁剪是否确定」；桌面应用启动期用同一清单做 (b) 级校验（SRS INS-003）。
+      - name: 工具链完整性清单（files.json 逐文件大小 + SHA-256）
+        run: cargo run -p fetch-toolchain -- verify
+
+      - name: 测试（judge-core 契约 / quiz-core 评分 / judge-windows 执行器与 spike / judge-cli 夹具矩阵 / storage / application / 桌面 DTO / gen-notices）
         run: cargo test --workspace
+
+      # 改了依赖没重新生成清单、或升级后 license-overrides.json 指向了不存在的条目，都在这里拦住（SRS INS-006）。
+      - name: 第三方许可清单未漂移（与 Cargo.lock / package-lock.json / toolchain.lock.json 一致，无缺许可证条目）
+        run: cargo run -p gen-notices -- --check
 
       - name: 夹具矩阵表格（与 cargo test 同一矩阵，便于看耗时）
         run: cargo run -p judge-cli -- selftest
