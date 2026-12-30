@@ -18,6 +18,8 @@ use crate::content_source::ContentTemplates;
 use crate::judge::{JudgeManager, Spawner, ToolchainState, ToolchainStatus};
 use crate::learning::LearningService;
 use crate::problems::ProblemService;
+use crate::quiz::QuizService;
+use crate::session::{Coordination, SessionRing, new_coordination};
 use crate::settings::SettingsService;
 use crate::shutdown::ShutdownGate;
 use crate::toolchain;
@@ -27,8 +29,10 @@ use crate::user::{UserService, UserSummary};
 /// 组装完成的应用服务；桌面层把它放进 Tauri state。
 pub struct AppServices {
     pub root: PathBuf,
-    /// 本进程会话 ID：前端每个请求都要原样带回（架构 §7.3）。
-    pub session_id: String,
+    /// 本进程会话：前端每个请求都要原样带回 `sessionId`（架构 §7.3）；切换用户 / 清空进度时轮换。
+    pub session: SessionRing,
+    /// 应用级协调区：所有写命令取读锁，切换用户 / 清空进度取写锁（架构 §9.3）。
+    pub coordination: Coordination,
     pub storage: Arc<Storage>,
     /// 只读内容包：题目、教程、测验的唯一来源（架构 §13）。
     pub content: Arc<ContentPack>,
@@ -38,9 +42,17 @@ pub struct AppServices {
     pub learning: Arc<LearningService>,
     pub tutorials: Arc<TutorialService>,
     pub settings: Arc<SettingsService>,
+    pub quizzes: Arc<QuizService>,
     pub judges: Arc<JudgeManager>,
     pub gate: Arc<ShutdownGate>,
     pub startup: StartupReport,
+}
+
+impl AppServices {
+    /// 当前会话 ID 的副本。
+    pub fn session_id(&self) -> String {
+        self.session.get()
+    }
 }
 
 /// 启动期清扫结果（§9.2）；异常只记警告，不阻止启动。
@@ -78,50 +90,62 @@ pub async fn bootstrap(
 ) -> Result<AppServices, OperationError> {
     let storage = Arc::new(Storage::open(&OpenOptions { root: root.clone() }).await?);
     let startup = startup_sweep(&storage, content.as_ref()).await?;
-    let session_id = uuid::Uuid::new_v4().simple().to_string();
+    let session = SessionRing::new();
+    let coordination = new_coordination();
     let gate = ShutdownGate::new();
-    let users = Arc::new(UserService::new(storage.clone()));
+    let users = Arc::new(UserService::new(
+        storage.clone(),
+        session.clone(),
+        coordination.clone(),
+    ));
     let code = Arc::new(CodeService::new(
         storage.clone(),
         users.clone(),
         content.clone(),
-        session_id.clone(),
         gate.clone(),
+        coordination.clone(),
     ));
     let problems = Arc::new(ProblemService::new(
         storage.clone(),
         users.clone(),
         content.clone(),
-        session_id.clone(),
     ));
     let learning = Arc::new(LearningService::new(
         storage.clone(),
         users.clone(),
         content.clone(),
-        session_id.clone(),
     ));
     let tutorials = Arc::new(TutorialService::new(
         storage.clone(),
         users.clone(),
         content.clone(),
         gate.clone(),
-        session_id.clone(),
+        coordination.clone(),
     ));
     let settings = Arc::new(SettingsService::new(
         storage.clone(),
         users.clone(),
-        session_id.clone(),
+        coordination.clone(),
+    ));
+    let quizzes = Arc::new(QuizService::new(
+        storage.clone(),
+        users.clone(),
+        content.clone(),
+        gate.clone(),
+        coordination.clone(),
     ));
     let judges = Arc::new(JudgeManager::new(
         storage.clone(),
         code.clone(),
         content.clone(),
         gate.clone(),
+        coordination.clone(),
         spawner,
     ));
     Ok(AppServices {
         root,
-        session_id,
+        session,
+        coordination,
         storage,
         content,
         users,
@@ -130,6 +154,7 @@ pub async fn bootstrap(
         learning,
         tutorials,
         settings,
+        quizzes,
         judges,
         gate,
         startup,
@@ -206,7 +231,7 @@ pub async fn boot_context(
 ) -> Result<BootContext, OperationError> {
     let user = services.users.current().await?;
     Ok(BootContext {
-        session_id: services.session_id.clone(),
+        session_id: services.session_id(),
         needs_profile: user.is_none(),
         user,
         data_dir: services.root.to_string_lossy().to_string(),

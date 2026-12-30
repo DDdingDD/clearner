@@ -1,11 +1,11 @@
 //! 学习路径派生（SRS LRN-001～015；架构 §9.1 派生表、§8.1 `get_learning_path`）。
 //!
 //! [`derive_learning_path`] 是纯函数：内容包 + 当前用户的全部进度行 → 整棵路径树与推荐项，
-//! 派生值不落库（LRN-012）。查询次数固定（`problem_progress` + `tutorial_progress` 各一次），
+//! 派生值不落库（LRN-012）。查询次数固定（`problem_progress` + `tutorial_progress` + `quiz_attempts` 各一次），
 //! 不随内容条目数增长（NFR-PERF-004）。
 //!
-//! 测验成绩在阶段 1(c) 接入 `quiz_attempts` 后由 [`LearningFacts::quiz_outcomes`] 提供；1(b) 传空表，
-//! 因此大单元不会 `COMPLETED`，推荐项会停在第一个未完成单元的测验上（LRN-013）。
+//! 测验成绩来自 `quiz_attempts`，由 [`quiz_outcome_map`] 一次取回后折叠成 [`QuizOutcome`]（D11）：
+//! 通过看任一版本，最近成绩看最新一条，最佳成绩只在当前内容版本内比较。
 
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -17,6 +17,7 @@ use storage::{ProgressRow, Storage, TutorialProgressRow};
 
 use crate::code::UserContext;
 use crate::problems::{ProblemListItem, lesson_problems, list_item, progress_map};
+use crate::quiz::quiz_storage;
 use crate::tutorials::tutorial_map;
 use crate::user::UserService;
 
@@ -38,7 +39,7 @@ pub enum UnitStatus {
     Completed,
 }
 
-/// 测验状态（LRN-013）；阶段 1(b) 没有成绩来源，恒为 `NOT_PASSED`。
+/// 测验状态（LRN-013）：`PASSED` = 任一内容版本有过通过记录。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "SCREAMING_SNAKE_CASE")]
 pub enum QuizStatus {
@@ -46,7 +47,8 @@ pub enum QuizStatus {
     Passed,
 }
 
-/// 路径上的测验节点（LRN-003）：只有标题与成绩摘要，不含题目。
+/// 路径上的测验节点（LRN-003）：只有标题与成绩摘要，不含题目；`lastScore` 跨版本取最新一条，
+/// `bestScore` 只在当前内容版本内取最高（无则 `None`）。
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct QuizNode {
@@ -118,12 +120,36 @@ pub struct LearningPath {
     pub all_completed: bool,
 }
 
-/// 某测验的通过状态与成绩摘要（LRN-013）；阶段 1(c) 由 `quiz_attempts` 填充。
+/// 某测验的通过状态与成绩摘要（LRN-013、D11），由 [`quiz_outcome_map`] 从 `quiz_attempts` 折叠。
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct QuizOutcome {
     pub passed: bool,
     pub last_score: Option<u32>,
     pub best_score: Option<u32>,
+}
+
+/// 当前用户全部测验的成绩事实，按 `quiz_id` 索引；学习路径派生恒定一次查询。
+pub(crate) async fn quiz_outcome_map(
+    storage: &Storage,
+    user_id: &str,
+    content_version: &str,
+) -> Result<HashMap<String, QuizOutcome>, OperationError> {
+    Ok(storage
+        .quiz_outcome_rows(user_id, content_version)
+        .await
+        .map_err(quiz_storage)?
+        .into_iter()
+        .map(|row| {
+            (
+                row.quiz_id.clone(),
+                QuizOutcome {
+                    passed: row.ever_passed,
+                    last_score: Some(row.last_score),
+                    best_score: row.best_score_current,
+                },
+            )
+        })
+        .collect())
 }
 
 /// 派生输入：内容包 + 当前用户的全部进度；全部只读。
@@ -292,31 +318,24 @@ pub struct LearningService {
     storage: Arc<Storage>,
     users: Arc<UserService>,
     content: Arc<ContentPack>,
-    session_id: String,
 }
 
 impl LearningService {
-    pub fn new(
-        storage: Arc<Storage>,
-        users: Arc<UserService>,
-        content: Arc<ContentPack>,
-        session_id: String,
-    ) -> Self {
+    pub fn new(storage: Arc<Storage>, users: Arc<UserService>, content: Arc<ContentPack>) -> Self {
         Self {
             storage,
             users,
             content,
-            session_id,
         }
     }
 
-    /// 当前用户的路径树；固定两条进度查询。
+    /// 当前用户的路径树；固定三条进度查询（练习、教程、测验成绩）。
     pub async fn path(&self, ctx: &UserContext) -> Result<LearningPath, OperationError> {
-        self.users.check_session(ctx, &self.session_id).await?;
+        self.users.check_session(ctx).await?;
         let problems = progress_map(&self.storage, &ctx.user_id).await?;
         let tutorials = tutorial_map(&self.storage, &ctx.user_id).await?;
-        // 阶段 1(c)：换成 quiz_attempts 的成绩查询。
-        let quiz_outcomes = HashMap::new();
+        let quiz_outcomes =
+            quiz_outcome_map(&self.storage, &ctx.user_id, self.content.content_version()).await?;
         Ok(derive_learning_path(&LearningFacts {
             content: &self.content,
             problems: &problems,

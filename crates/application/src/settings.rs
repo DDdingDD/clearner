@@ -11,6 +11,7 @@ use serde::Serialize;
 use storage::{Storage, USER_SETTING_FONT_SIZE};
 
 use crate::code::UserContext;
+use crate::session::Coordination;
 use crate::user::UserService;
 
 /// 字号取值范围（px）；默认值与 `CodeEditor` 的初始字号一致。
@@ -34,32 +35,33 @@ pub struct SettingsPatch {
 pub struct SettingsService {
     storage: Arc<Storage>,
     users: Arc<UserService>,
-    session_id: String,
+    coordination: Coordination,
 }
 
 impl SettingsService {
-    pub fn new(storage: Arc<Storage>, users: Arc<UserService>, session_id: String) -> Self {
+    pub fn new(storage: Arc<Storage>, users: Arc<UserService>, coordination: Coordination) -> Self {
         Self {
             storage,
             users,
-            session_id,
+            coordination,
         }
     }
 
     pub async fn get(&self, ctx: &UserContext) -> Result<UserSettings, OperationError> {
-        self.users.check_session(ctx, &self.session_id).await?;
+        self.users.check_session(ctx).await?;
         Ok(UserSettings {
             font_size: self.font_size(&ctx.user_id).await?,
         })
     }
 
-    /// 只改 `patch` 里 `Some` 的项；越界不写入。
+    /// 只改 `patch` 里 `Some` 的项；越界不写入。写前取协调区读锁（与切换用户互斥）。
     pub async fn update(
         &self,
         ctx: &UserContext,
         patch: &SettingsPatch,
     ) -> Result<UserSettings, OperationError> {
-        self.users.check_session(ctx, &self.session_id).await?;
+        let _coordination = self.coordination.read().await;
+        self.users.check_session(ctx).await?;
         if let Some(size) = patch.font_size {
             if !(FONT_SIZE_MIN..=FONT_SIZE_MAX).contains(&size) {
                 return Err(OperationError::from_code(OperationErrorCode::InternalError)

@@ -30,6 +30,8 @@ pub struct MockProgram {
     pub drain_stdin: bool,
     /// 读完 stdin 后按输入计算 stdout（模拟真正解题的程序）；优先于 `stdout`。
     pub compute: Option<Compute>,
+    /// `terminate_tree` 不生效：用来把任务稳定地停在 `Cancelling`（直到看门狗强制收尾）。
+    pub ignore_cancel: bool,
 }
 
 /// 由 stdin 字节算出 stdout 文本。
@@ -85,6 +87,14 @@ impl MockProgram {
             ..Self::default()
         }
     }
+
+    /// 同 [`Self::hangs`]，且无视终止请求：任务只能等看门狗强制收尾。
+    pub fn hangs_ignoring_cancel() -> Self {
+        Self {
+            ignore_cancel: true,
+            ..Self::hangs()
+        }
+    }
 }
 
 /// 按 `ProcessSpec` 决定程序行为；通常按 `program` 文件名区分 gcc 与学生程序。
@@ -132,6 +142,7 @@ impl ProcessExecutor for MockExecutor {
         let (tx, rx) = oneshot::channel();
         let cancel = CancellationToken::new();
         let task_cancel = cancel.clone();
+        let ignores_cancel = program.ignore_cancel;
         let stdin_is_open = !matches!(spec.stdin, StdinMode::Closed);
 
         tokio::spawn(async move {
@@ -183,6 +194,7 @@ impl ProcessExecutor for MockExecutor {
                 rx,
                 outcome: None,
                 cancel,
+                ignores_cancel,
             }),
         })
     }
@@ -207,6 +219,7 @@ struct MockHandle {
     rx: oneshot::Receiver<ExitOutcome>,
     outcome: Option<ExitOutcome>,
     cancel: CancellationToken,
+    ignores_cancel: bool,
 }
 
 #[async_trait]
@@ -224,7 +237,9 @@ impl ProcessHandle for MockHandle {
     }
 
     async fn terminate_tree(&mut self) {
-        self.cancel.cancel();
+        if !self.ignores_cancel {
+            self.cancel.cancel();
+        }
     }
 
     fn peak_memory_bytes(&self) -> Option<u64> {

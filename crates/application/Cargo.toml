@@ -12,6 +12,8 @@ dirs.workspace = true
 judge-core.workspace = true
 # 只在 Windows 上有内容；Linux 上编译为空壳（架构 §18.2），因此 application 在 Linux 只 check 不 test。
 judge-windows.workspace = true
+# 客观题纯评分（ADR-012）：application 负责把 content::QuizMeta 映射成判分键并映射错误码。
+quiz-core.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 storage.workspace = true

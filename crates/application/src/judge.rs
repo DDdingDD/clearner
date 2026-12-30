@@ -32,6 +32,7 @@ use tokio_util::sync::CancellationToken;
 use crate::clock::now_rfc3339;
 use crate::code::{CodeService, SaveCodeRequest, UserContext};
 use crate::content_source;
+use crate::session::Coordination;
 use crate::shutdown::{CANCEL_GRACE, ShutdownGate, ShutdownReport};
 use crate::toolchain;
 
@@ -236,6 +237,9 @@ pub struct JudgeManager {
     code: Arc<CodeService>,
     content: Arc<ContentPack>,
     gate: Arc<ShutdownGate>,
+    /// 应用级协调区：`start` 在读锁内完成「单任务检查 + 判题前保存 + 置 Active」，
+    /// 切换用户 / 清空进度拿不到写锁就意味着没有判题正在启动。
+    coordination: Coordination,
     spawner: Spawner,
     toolchain: Mutex<ToolchainStatus>,
     factory: Mutex<Option<ServiceFactory>>,
@@ -248,6 +252,7 @@ impl JudgeManager {
         code: Arc<CodeService>,
         content: Arc<ContentPack>,
         gate: Arc<ShutdownGate>,
+        coordination: Coordination,
         spawner: Spawner,
     ) -> Self {
         Self {
@@ -255,6 +260,7 @@ impl JudgeManager {
             code,
             content,
             gate,
+            coordination,
             spawner,
             toolchain: Mutex::new(ToolchainStatus {
                 state: ToolchainState::Checking,
@@ -307,8 +313,9 @@ impl JudgeManager {
 
     /// 启动判题（架构 §8.2、SRS JDG-016 / SAV-004）。
     ///
-    /// 顺序：关闸 → `sessionId` → 题目 → 工具链 → 单任务 → 64 KiB → 判题前保存（推进 revision）
-    /// → 构造 `JudgeRequest` → 置 `Active` → 派发。任何校验失败都不保存、不启动。
+    /// 顺序：关闸 → 协调区读锁 → `sessionId` → 题目 → 工具链 → 单任务 → 64 KiB → 判题前保存
+    /// （推进 revision）→ 构造 `JudgeRequest` → 置 `Active` → 释放两把锁 → 派发。
+    /// 任何校验失败都不保存、不启动。读锁在派发前释放，不跨任务持有。
     pub async fn start(
         self: &Arc<Self>,
         ctx: &UserContext,
@@ -316,6 +323,7 @@ impl JudgeManager {
         sink: Arc<dyn EventSink>,
     ) -> Result<StartJudgeResult, OperationError> {
         self.gate.check()?;
+        let coordination = self.coordination.read().await;
         self.code.check_session(ctx).await?;
         let StartJudgeRequest {
             problem_id,
@@ -356,9 +364,10 @@ impl JudgeManager {
                 limits.source_judge_limit_bytes,
             ));
         }
+        // 已持有协调区读锁：走不再取锁的 save_locked。
         let saved = self
             .code
-            .save(
+            .save_locked(
                 ctx,
                 &SaveCodeRequest {
                     problem_id: problem_id.clone(),
@@ -393,6 +402,7 @@ impl JudgeManager {
         };
         *state = State::Active(record.clone());
         drop(state);
+        drop(coordination);
 
         let manager = self.clone();
         (self.spawner)(Box::pin(async move { manager.run_task(record).await }));
@@ -501,6 +511,15 @@ impl JudgeManager {
     /// 没有运行中 / 取消中的任务（阶段 1c `switch_user` 在协调区内检查）。
     pub async fn is_idle(&self) -> bool {
         self.state.lock().await.is_idle()
+    }
+
+    /// 丢弃内存里的上一份报告（`clear_progress` 在协调区写锁内、确认空闲后调用）：
+    /// 摘要已从事务里删除，内存里那份不能再作为「本进程最近一次结果」被查到。
+    pub async fn forget_last_report(&self) {
+        let mut state = self.state.lock().await;
+        if let State::Idle { .. } = &*state {
+            *state = State::Idle { last_report: None };
+        }
     }
 
     /// 关闭流程：关闸已由调用方完成；这里取消运行中任务并最多等 `CANCEL_GRACE`

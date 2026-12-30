@@ -14,6 +14,7 @@ use storage::{NewTutorialProgress, Storage, TutorialProgressRow};
 
 use crate::code::UserContext;
 use crate::problems::{ProblemListItem, lesson_problems, not_found, progress_map};
+use crate::session::Coordination;
 use crate::shutdown::ShutdownGate;
 use crate::user::UserService;
 
@@ -77,7 +78,7 @@ pub struct TutorialService {
     users: Arc<UserService>,
     content: Arc<ContentPack>,
     gate: Arc<ShutdownGate>,
-    session_id: String,
+    coordination: Coordination,
 }
 
 impl TutorialService {
@@ -86,14 +87,14 @@ impl TutorialService {
         users: Arc<UserService>,
         content: Arc<ContentPack>,
         gate: Arc<ShutdownGate>,
-        session_id: String,
+        coordination: Coordination,
     ) -> Self {
         Self {
             storage,
             users,
             content,
             gate,
-            session_id,
+            coordination,
         }
     }
 
@@ -102,7 +103,7 @@ impl TutorialService {
         ctx: &UserContext,
         tutorial_id: &str,
     ) -> Result<TutorialDetail, OperationError> {
-        self.users.check_session(ctx, &self.session_id).await?;
+        self.users.check_session(ctx).await?;
         let Some(record) = self.content.tutorial(tutorial_id) else {
             return Err(not_found("tutorialId", tutorial_id));
         };
@@ -141,7 +142,8 @@ impl TutorialService {
         })
     }
 
-    /// 写入阅读进度。关闸后拒写（与 `code.rs` 一致）；锚点不属于该教程 → `CONTENT_CORRUPT` 且不落库。
+    /// 写入阅读进度。关闸后拒写（与 `code.rs` 一致），写前取协调区读锁；锚点不属于该教程 →
+    /// `CONTENT_CORRUPT` 且不落库。
     pub async fn update_progress(
         &self,
         ctx: &UserContext,
@@ -149,7 +151,8 @@ impl TutorialService {
         update: &TutorialProgressUpdate,
     ) -> Result<TutorialProgressResult, OperationError> {
         self.gate.check()?;
-        self.users.check_session(ctx, &self.session_id).await?;
+        let _coordination = self.coordination.read().await;
+        self.users.check_session(ctx).await?;
         let Some(record) = self.content.tutorial(tutorial_id) else {
             return Err(not_found("tutorialId", tutorial_id));
         };

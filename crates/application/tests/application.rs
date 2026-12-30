@@ -45,7 +45,7 @@ async fn create_user(services: &AppServices) -> UserContext {
     let user = services.users.create("测试用户").await.expect("建档应成功");
     UserContext {
         user_id: user.user_id,
-        session_id: services.session_id.clone(),
+        session_id: services.session_id(),
     }
 }
 
@@ -254,7 +254,7 @@ async fn reopen_restores_current_user_and_code() {
     // 模拟重启：同一数据目录重新 bootstrap，session 变化但用户与代码保留（DAT-002）。
     let services = boot(temp.path()).await;
     assert_eq!(services.startup.last_shutdown_clean, Some(true));
-    assert_ne!(services.session_id, ctx.session_id);
+    assert_ne!(services.session_id(), ctx.session_id);
     let user = services
         .users
         .current()
@@ -264,7 +264,7 @@ async fn reopen_restores_current_user_and_code() {
     assert_eq!(user.user_id, ctx.user_id);
     let ctx = UserContext {
         user_id: user.user_id,
-        session_id: services.session_id.clone(),
+        session_id: services.session_id(),
     };
     let snapshot = services.code.load(&ctx, PROBLEM).await.expect("load_code");
     assert_eq!(snapshot.source, "int main(void) { return 0; }\n");
@@ -830,7 +830,7 @@ async fn get_judge_result_gives_report_for_latest_summary_for_older_and_none_for
     let services = boot(temp.path()).await;
     let ctx = UserContext {
         user_id: ctx.user_id.clone(),
-        session_id: services.session_id.clone(),
+        session_id: services.session_id(),
     };
     let after_restart = services
         .judges
@@ -1058,7 +1058,7 @@ async fn content_reorganization_preserves_old_code_and_completion() {
     let user = services.users.current().await.unwrap().expect("旧用户仍在");
     let ctx = UserContext {
         user_id: user.user_id,
-        session_id: services.session_id.clone(),
+        session_id: services.session_id(),
     };
     for problem_id in old_problems {
         let snapshot = services
@@ -1378,7 +1378,7 @@ async fn learning_path_reflects_tutorial_reading_and_submit_ac() {
     assert!(!input.tutorial.read);
     assert_eq!(input.problems[0].problem_id, PROBLEM);
     assert!(!input.problems[0].completed);
-    // 线上形状：推荐项按 type 打标签；测验节点 1(b) 恒未通过、成绩为 null。
+    // 线上形状：推荐项按 type 打标签；尚无成绩的测验节点未通过、成绩为 null。
     let json = serde_json::to_value(&path).expect("序列化");
     assert_eq!(json["recommendedItem"]["type"], "LESSON");
     assert_eq!(json["recommendedItem"]["lessonId"], "first-program");
@@ -1580,7 +1580,7 @@ async fn learning_progress_and_settings_are_per_user_and_reject_stale_sessions()
     let bob_row = services.users.create("第二用户").await.expect("建档");
     let bob = UserContext {
         user_id: bob_row.user_id,
-        session_id: services.session_id.clone(),
+        session_id: services.session_id(),
     };
 
     services
@@ -1651,7 +1651,7 @@ async fn learning_progress_and_settings_are_per_user_and_reject_stale_sessions()
     let services = boot(temp.path()).await;
     let alice_again = UserContext {
         user_id: alice.user_id,
-        session_id: services.session_id.clone(),
+        session_id: services.session_id(),
     };
     let path = services
         .learning

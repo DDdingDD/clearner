@@ -74,6 +74,8 @@ pub struct ProblemDetail {
     pub content_version: String,
     pub completed: bool,
     pub content_updated: bool,
+    /// 最近一次判题任务（任意模式）；前端据此经 `get_judge_result` 取重启后的历史摘要（JDG-011）。
+    pub last_task_id: Option<String>,
 }
 
 /// 参考解答（RST-008）：只在用户请求后返回；不改变任何完成状态。
@@ -91,21 +93,14 @@ pub struct ProblemService {
     storage: Arc<Storage>,
     users: Arc<UserService>,
     content: Arc<ContentPack>,
-    session_id: String,
 }
 
 impl ProblemService {
-    pub fn new(
-        storage: Arc<Storage>,
-        users: Arc<UserService>,
-        content: Arc<ContentPack>,
-        session_id: String,
-    ) -> Self {
+    pub fn new(storage: Arc<Storage>, users: Arc<UserService>, content: Arc<ContentPack>) -> Self {
         Self {
             storage,
             users,
             content,
-            session_id,
         }
     }
 
@@ -116,7 +111,7 @@ impl ProblemService {
         ctx: &UserContext,
         filter: &ProblemFilter,
     ) -> Result<Vec<ProblemListItem>, OperationError> {
-        self.users.check_session(ctx, &self.session_id).await?;
+        self.users.check_session(ctx).await?;
         if let Some(unit_id) = &filter.unit_id
             && self.content.unit(unit_id).is_none()
         {
@@ -169,7 +164,7 @@ impl ProblemService {
         ctx: &UserContext,
         problem_id: &str,
     ) -> Result<ProblemDetail, OperationError> {
-        self.users.check_session(ctx, &self.session_id).await?;
+        self.users.check_session(ctx).await?;
         let Some(record) = self.content.problem(problem_id) else {
             return Err(not_found("problemId", problem_id));
         };
@@ -177,6 +172,9 @@ impl ProblemService {
         let version = self.content.content_version();
         let progress = progress_map(&self.storage, &ctx.user_id).await?;
         let (completed, content_updated) = completion_of(progress.get(problem_id), version);
+        let last_task_id = progress
+            .get(problem_id)
+            .and_then(|row| row.last_task_id.clone());
         let limits = ResourceLimits::default();
         Ok(ProblemDetail {
             problem_id: problem_id.to_string(),
@@ -194,6 +192,7 @@ impl ProblemService {
             content_version: version.to_string(),
             completed,
             content_updated,
+            last_task_id,
         })
     }
 
@@ -202,7 +201,7 @@ impl ProblemService {
         ctx: &UserContext,
         problem_id: &str,
     ) -> Result<Solution, OperationError> {
-        self.users.check_session(ctx, &self.session_id).await?;
+        self.users.check_session(ctx).await?;
         if self.content.problem(problem_id).is_none() {
             return Err(not_found("problemId", problem_id));
         }

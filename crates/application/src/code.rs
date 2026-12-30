@@ -3,6 +3,7 @@
 //! 每个 `(userId, problemId)` 一把异步临界区：保存 / 判题前保存 / 重置在临界区内做
 //! sessionId → generation → revision 校验并写盘，串行化同一题的所有写入。
 //! 陈旧写一律拒绝（`STALE_GENERATION` / `STALE_REVISION`），文件保持最后一次成功保存的内容。
+//! 写入口都先取应用级协调区读锁（与切换用户 / 清空进度的写锁互斥，见 [`crate::session`]）。
 
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
@@ -12,6 +13,7 @@ use judge_core::{OperationError, OperationErrorCode, ResourceLimits};
 use serde::{Deserialize, Serialize};
 use storage::{CodeRow, Storage};
 
+use crate::session::Coordination;
 use crate::shutdown::ShutdownGate;
 use crate::user::UserService;
 
@@ -60,8 +62,8 @@ pub struct CodeService {
     storage: Arc<Storage>,
     users: Arc<UserService>,
     content: Arc<ContentPack>,
-    session_id: String,
     gate: Arc<ShutdownGate>,
+    coordination: Coordination,
     locks: Arc<Mutex<HashMap<(String, String), ProblemLock>>>,
 }
 
@@ -70,26 +72,22 @@ impl CodeService {
         storage: Arc<Storage>,
         users: Arc<UserService>,
         content: Arc<ContentPack>,
-        session_id: String,
         gate: Arc<ShutdownGate>,
+        coordination: Coordination,
     ) -> Self {
         Self {
             storage,
             users,
             content,
-            session_id,
             gate,
+            coordination,
             locks: Arc::new(Mutex::new(HashMap::new())),
         }
     }
 
-    pub fn session_id(&self) -> &str {
-        &self.session_id
-    }
-
     /// 只校验身份（判题管理器在进入单任务临界区之前调用）。
     pub async fn check_session(&self, ctx: &UserContext) -> Result<(), OperationError> {
-        self.users.check_session(ctx, &self.session_id).await
+        self.users.check_session(ctx).await
     }
 
     /// 读源码；没有行也没有文件时返回模板（generation=1、revision=0）。
@@ -122,8 +120,20 @@ impl CodeService {
         })
     }
 
-    /// 保存：关闸检查 → 身份 → 题目 → 大小 → 临界区内校验版本并写盘。
+    /// 保存：协调区读锁 → [`Self::save_locked`]。
     pub async fn save(
+        &self,
+        ctx: &UserContext,
+        req: &SaveCodeRequest,
+    ) -> Result<CodeRow, OperationError> {
+        let _coordination = self.coordination.read().await;
+        self.save_locked(ctx, req).await
+    }
+
+    /// 关闸检查 → 身份 → 题目 → 大小 → 临界区内校验版本并写盘。
+    /// 调用方必须已持有协调区读锁（[`Self::save`] 或判题管理器的 `start`）；不要再在这里取锁，
+    /// 否则与排队中的写锁互相等待。
+    pub(crate) async fn save_locked(
         &self,
         ctx: &UserContext,
         req: &SaveCodeRequest,
@@ -195,6 +205,7 @@ impl CodeService {
         generation: i64,
     ) -> Result<ResetCodeResult, OperationError> {
         self.gate.check()?;
+        let _coordination = self.coordination.read().await;
         self.check_session(ctx).await?;
         let Some(problem) = self.content.problem(problem_id) else {
             return Err(content_not_found(problem_id));
