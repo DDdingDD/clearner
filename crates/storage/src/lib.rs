@@ -9,11 +9,13 @@
 //! - [`code_files`]：`problem_progress` 行 + `users/<uid>/code/<pid>/main.c` 的原子保存与模板恢复（§12.3）；
 //! - [`submissions`]：任务级判题摘要（每题保留 20 条）与 SUBMIT + AC 完成事实；
 //! - [`tutorial_progress`]：教程已读状态与最近阅读锚点（`tutorial_progress`，阶段 1(b)）；
+//! - [`quiz`]：测验成绩 `quiz_attempts`（只追加）与草稿 `quiz_drafts`，以及 `clear_user_progress` 事务（阶段 1(c)）；
 //! - [`recovery`]：启动期清扫 `tmp/`、消费 `pending_cleanup`、按三条崩溃规则修复代码目录；
 //! - [`error`]：`StorageError` 及其到 `OperationError` 的映射。
 
 pub mod code_files;
 pub mod error;
+pub mod quiz;
 pub mod recovery;
 pub mod settings;
 pub mod sqlite;
@@ -23,6 +25,9 @@ pub mod users;
 
 pub use code_files::{CODE_FILE_NAME, CodeRow, ProgressRow, StoredCode};
 pub use error::StorageError;
+pub use quiz::{
+    ClearProgressReport, DraftRow, InsertAttempt, NewQuizAttempt, QuizAttemptRow, QuizOutcomeRow,
+};
 pub use recovery::{PendingCleanupRow, ProblemTemplates, RecoveryReport, UNKNOWN_CONTENT_VERSION};
 pub use settings::USER_SETTING_FONT_SIZE;
 pub use sqlite::{OpenOptions, Storage};

@@ -58,13 +58,13 @@ async fn open_applies_migrations_and_pragmas() {
     assert!(dir.path().join("clearner.db").is_file());
     assert_eq!(storage.journal_mode().await.expect("journal_mode"), "wal");
     assert!(storage.foreign_keys_enabled().await.expect("foreign_keys"));
-    assert_eq!(storage.applied_migration_count().await.expect("迁移数"), 3);
+    assert_eq!(storage.applied_migration_count().await.expect("迁移数"), 4);
 
     // 重开不应重复迁移，也不应丢数据。
     let user_id = create_user(&storage).await;
     drop(storage);
     let reopened = open(dir.path()).await;
-    assert_eq!(reopened.applied_migration_count().await.expect("迁移数"), 3);
+    assert_eq!(reopened.applied_migration_count().await.expect("迁移数"), 4);
     assert_eq!(
         reopened
             .get_user(&user_id)
@@ -715,7 +715,7 @@ async fn migration_0002_keeps_rows_created_under_0001() {
     pool.close().await;
 
     let storage = open(dir.path()).await;
-    assert_eq!(storage.applied_migration_count().await.expect("迁移数"), 3);
+    assert_eq!(storage.applied_migration_count().await.expect("迁移数"), 4);
     let row = storage
         .load_code_row("u1", "hello-sum")
         .await
@@ -781,7 +781,7 @@ async fn migration_0003_keeps_rows_created_under_0002() {
     pool.close().await;
 
     let storage = open(dir.path()).await;
-    assert_eq!(storage.applied_migration_count().await.expect("迁移数"), 3);
+    assert_eq!(storage.applied_migration_count().await.expect("迁移数"), 4);
     let row = storage
         .load_code_row("u1", "hello-sum")
         .await
@@ -806,6 +806,113 @@ async fn migration_0003_keeps_rows_created_under_0002() {
 
     // 新表可写且按用户隔离。
     assert_new_tables_writable(&storage, "u1").await;
+}
+
+/// 只应用 0001～0003 建库并写入旧数据（含 1(b) 的教程进度与设置），供 0004 升级测试使用。
+async fn seed_database_at_0003(dir: &Path) {
+    use std::borrow::Cow;
+
+    let options = sqlx::sqlite::SqliteConnectOptions::new()
+        .filename(dir.join("clearner.db"))
+        .create_if_missing(true)
+        .foreign_keys(true);
+    let pool = sqlx::sqlite::SqlitePoolOptions::new()
+        .connect_with(options)
+        .await
+        .expect("裸连接");
+    let mut migrator = sqlx::migrate!("./migrations");
+    let up_to_0003: Vec<sqlx::migrate::Migration> = migrator
+        .migrations
+        .iter()
+        .filter(|migration| migration.version <= 3)
+        .cloned()
+        .collect();
+    assert_eq!(up_to_0003.len(), 3);
+    migrator.migrations = Cow::Owned(up_to_0003);
+    migrator.run(&pool).await.expect("只应用 0001～0003");
+    for sql in [
+        "INSERT INTO users (user_id, display_name, created_at, updated_at) VALUES ('u1', '旧用户', 't', 't')",
+        "INSERT INTO problem_progress \
+         (user_id, problem_id, code_path, generation, revision, content_version, updated_at, \
+          completed_at, completed_content_version, last_task_id) \
+         VALUES ('u1', 'hello-sum', 'x', 1, 5, '2026.11', 't', 't2', '2026.11', 'judge-old')",
+        "INSERT INTO tutorial_progress (user_id, tutorial_id, lesson_id, read_state, last_anchor, last_read_at) \
+         VALUES ('u1', 'intro', 'lesson-1', 1, 'first', 't')",
+        "INSERT INTO user_settings (user_id, key, value, updated_at) VALUES ('u1', 'font_size', '18', 't')",
+    ] {
+        sqlx::query(sql).execute(&pool).await.expect("写入旧行");
+    }
+    pool.close().await;
+}
+
+#[tokio::test]
+async fn migration_0004_keeps_rows_created_under_0003() {
+    let dir = tempfile::tempdir().expect("临时目录");
+    seed_database_at_0003(dir.path()).await;
+
+    // Storage::open 触发 0004（只新增表，不改旧表）。
+    let storage = open(dir.path()).await;
+    assert_eq!(storage.applied_migration_count().await.expect("迁移数"), 4);
+    let row = storage
+        .load_code_row("u1", "hello-sum")
+        .await
+        .expect("查行")
+        .expect("旧行仍在");
+    assert_eq!((row.generation, row.revision), (1, 5));
+    let progress = storage.list_progress_rows().await.expect("进度列表");
+    assert_eq!(progress[0].completed_at.as_deref(), Some("t2"));
+    assert_eq!(progress[0].last_task_id.as_deref(), Some("judge-old"));
+    let tutorials = storage
+        .tutorial_progress_rows("u1")
+        .await
+        .expect("教程进度");
+    assert_eq!(tutorials.len(), 1);
+    assert_eq!(tutorials[0].last_anchor.as_deref(), Some("first"));
+    assert_eq!(
+        storage
+            .get_user_setting("u1", "font_size")
+            .await
+            .expect("读设置"),
+        Some("18".to_string())
+    );
+
+    // 0004 新增的两张表在升级后的库里可写、可读；清空进度仍保留旧代码行。
+    assert!(
+        storage
+            .quiz_attempt_rows("u1", "intro-c-quiz")
+            .await
+            .expect("成绩")
+            .is_empty()
+    );
+    storage
+        .upsert_quiz_draft("u1", "intro-c-quiz", "{}", "2026.12")
+        .await
+        .expect("写草稿");
+    assert!(
+        storage
+            .quiz_draft("u1", "intro-c-quiz")
+            .await
+            .expect("读草稿")
+            .is_some()
+    );
+    storage.clear_user_progress("u1").await.expect("清空进度");
+    let row = storage
+        .load_code_row("u1", "hello-sum")
+        .await
+        .expect("查行")
+        .expect("代码行保留");
+    assert_eq!(
+        (row.generation, row.revision),
+        (2, 6),
+        "升级前的旧行同样只增不减"
+    );
+    assert!(
+        storage
+            .tutorial_progress_rows("u1")
+            .await
+            .expect("教程进度")
+            .is_empty()
+    );
 }
 
 /// 0003 新增的两张表在升级后的库里可写、可读。
