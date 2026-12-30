@@ -3,12 +3,14 @@
   "private": true,
   "version": "0.1.0",
   "type": "module",
-  "description": "Clearner 桌面前端（阶段 0(b) 最小骨架：编辑器、自动保存、判题、关闭握手）",
+  "description": "Clearner 桌面前端（阶段 1：编辑器、自动保存、判题、测验、用户切换、关闭握手）",
   "scripts": {
     "dev": "vite",
-    "typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p tsconfig.node.json",
+    "typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p tsconfig.node.json && tsc --noEmit -p e2e/tsconfig.json",
     "build": "npm run typecheck && vite build",
+    "check:offline": "node scripts/check-offline-assets.mjs",
     "test": "vitest run",
+    "test:e2e": "playwright test",
     "desktop:dev": "cd ../apps/desktop && ../../frontend/node_modules/.bin/tauri dev",
     "smoke": "node scripts/smoke.mjs"
   },
@@ -31,7 +33,9 @@
     "zustand": "^5.1.1"
   },
   "devDependencies": {
+    "@playwright/test": "^1.66.1",
     "@tauri-apps/cli": "2.13.1",
+    "@types/node": "^26.6.12",
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.4.0",

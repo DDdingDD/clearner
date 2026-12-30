@@ -8,9 +8,12 @@
 *.tmp
 /judge-tmp/
 
-# 前端依赖与构建产物（阶段 0(b)）；tauri-cli 在 gen/schemas 下生成的本地 schema 也不入库
+# 前端依赖与构建产物（阶段 0(b)）；tauri-cli 在 gen/schemas 下生成的本地 schema 也不入库；
+# Playwright 的 test-results（trace 等失败附件）与 HTML 报告也不入库
 node_modules/
 /frontend/dist/
+/frontend/test-results/
+/frontend/playwright-report/
 /apps/desktop/src-tauri/gen/schemas/
 
 # 编辑器与系统

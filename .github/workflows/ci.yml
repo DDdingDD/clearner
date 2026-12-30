@@ -1,10 +1,11 @@
-# 阶段 0 CI（架构 §19）：
+# 阶段 1 CI（架构 §19）：
 # - Windows：格式 + clippy → 按仓库里的 lock 拉取 MSYS2 ucrt64 工具链 → cargo test --workspace
 #   （含真实工具链的夹具矩阵、judge-windows spike、storage / application / 桌面 DTO 测试）
-#   → judge-cli selftest 表格；前端另跑类型检查、单元测试与生产构建（桌面 crate 走 dev 配置，
+#   → judge-cli selftest 表格；前端另跑类型检查、单元测试、生产构建与离线检查（桌面 crate 走 dev 配置，
 #   不内嵌 dist，cargo test 不依赖前端产物）；
-# - Linux：只验证 judge-core / storage 的可移植性（首版不支持 Linux 桌面，架构 §18.2），
-#   桌面壳 crate 不编译。
+# - Linux：只验证平台无关 crate 的可移植性（judge-core / quiz-core / storage / content / content-lint，
+#   首版不支持 Linux 桌面，架构 §18.2），桌面壳 crate 不编译；
+# - E2E：Playwright + MockGateway（架构 §18.1），只起 vite，不需要 Rust 侧。
 
 name: CI
 
@@ -42,14 +43,15 @@ jobs:
           cache: npm
           cache-dependency-path: frontend/package-lock.json
 
-      # 放在工具链步骤之前，尽早失败
-      - name: 前端检查（类型 / 单元测试 / 生产构建）
+      # 放在工具链步骤之前，尽早失败；离线检查在 build 之后（它扫 dist/）。
+      - name: 前端检查（类型 / 单元测试 / 生产构建 / 离线检查）
         working-directory: frontend
         run: |
           npm ci
           npm run typecheck
           npm run test
           npm run build
+          npm run check:offline
 
       - name: 格式与 clippy
         run: |
@@ -62,16 +64,19 @@ jobs:
       - name: 工具链自检（gcc --version + 含空格/中文路径下编译 hello world）
         run: cargo run -p fetch-toolchain -- probe
 
-      - name: 测试（judge-core 契约 / judge-windows 执行器与 spike / judge-cli 夹具矩阵 / storage / application / 桌面 DTO）
+      - name: 测试（judge-core 契约 / quiz-core 评分 / judge-windows 执行器与 spike / judge-cli 夹具矩阵 / storage / application / 桌面 DTO）
         run: cargo test --workspace
 
       - name: 夹具矩阵表格（与 cargo test 同一矩阵，便于看耗时）
         run: cargo run -p judge-cli -- selftest
 
+      - name: 内容包全检（①–⑩ 含真实 GCC 回归）
+        run: cargo run -p content-lint -- --profile coverage
+
   linux:
-    name: Linux（judge-core / storage 可移植性）
+    name: Linux（平台无关 crate 可移植性）
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
 
@@ -82,13 +87,51 @@ jobs:
       - uses: Swatinem/rust-cache@v2
 
       # storage 自带 SQLite（bundled）可在 Linux 编译运行；application 依赖 judge-windows，只 check 不 test。
-      - name: judge-core 与 storage 测试
-        run: cargo test -p judge-core -p storage --locked
+      # content-lint 的 *_with_toolchain 用例在没有工具链时跳过（打印「跳过不等于通过」）。
+      - name: 平台无关 crate 测试
+        run: cargo test -p judge-core -p quiz-core -p storage -p content -p content-lint --locked
 
-      - name: judge-core 与 storage clippy
-        run: cargo clippy -p judge-core -p storage --all-targets --locked -- -D warnings
+      - name: 平台无关 crate clippy
+        run: cargo clippy -p judge-core -p quiz-core -p storage -p content -p content-lint --all-targets --locked -- -D warnings
+
+      # 内容包结构 / 语义检查（①–⑧）；⑨ 的真实 GCC 回归需要 ucrt64 工具链，Linux CI 跳过。
+      - name: 内容包检查（无工具链，跳过回归段）
+        run: cargo run -p content-lint --locked -- --profile coverage --skip regression
 
       # judge-cli / judge-windows / application 在 Linux 上要能编译（执行器运行时才报不支持）；
       # Linux 不构建桌面壳（架构 §18.2）。
       - name: 其余 crate 可编译（不含 clearner-desktop）
         run: cargo check --workspace --exclude clearner-desktop --locked
+
+  e2e:
+    name: E2E（Playwright + MockGateway）
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: 安装依赖
+        working-directory: frontend
+        run: npm ci
+
+      - name: 安装 Chromium
+        working-directory: frontend
+        run: npx playwright install --with-deps chromium
+
+      # webServer 自己起 `vite --mode e2e`（1421）；CI 上不复用已有服务器。
+      - name: 运行 E2E
+        working-directory: frontend
+        run: npm run test:e2e
+
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: playwright-report
+          path: frontend/test-results/
+          retention-days: 7

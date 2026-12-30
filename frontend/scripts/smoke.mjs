@@ -11,12 +11,16 @@
  * 可选环境变量：`CLEARNER_SMOKE_EXE` 指定被测 exe；`CLEARNER_SMOKE_EMBEDDED=1` 表示该 exe 已内嵌前端资产
  * （`cargo build --release --locked --features tauri/custom-protocol -p clearner-desktop`），此时不起 vite。
  *
- * 流程：起 vite(1420) → 起 tauri-driver(4444) → 新建会话 → 建档 → 学习路径（12 单元 / 24 小单元 / 36 题）
+ * 流程：起 vite(1420) → 起 tauri-driver(4444) → 新建会话 → 建档 → 学习路径（12 单元 / 24 小单元 / 36 题 / 12 测验可点）
  *      → 顶栏进练习列表 → 点进「两数之和」→ 编辑器挂载 → 键入 → 自动保存落盘 → 运行(WA) → 提交(WA)
  *      → 粘贴正确程序提交(AC) → 返回列表看到「已完成」→ 再进题
  *      → 顶栏回学习路径（反映 AC）→ 进教程（标题 id / 目录 / 跳转高亮）→ 标记已读 → 返回看到小单元「进行中 / 已读」
- *      → 设置页改字号 → 经学习路径进题，编辑器字号生效 → 关闭握手(WM_CLOSE → 前端刷盘 → 自行退出)
- *      → 重开同一数据目录直接进学习路径且已读 / 已完成 / 字号都持久化 → 进题内容一致
+ *      → 进测验：提交前无答案 / 解析 → 全选正确项提交 → 满分通过、解析可见、历史 1 条 → 再测一次 → 路径显示已通过
+ *      → 用户菜单：新建第二个档案并切换 → 路径为空且显示新用户名 → 切回原档案进度恢复
+ *      → 设置页改字号 → 许可区可用或提示不可用 → 经学习路径进题，编辑器字号生效
+ *      → 关闭握手(WM_CLOSE → 前端刷盘 → 自行退出)
+ *      → 重开同一数据目录直接进学习路径且已读 / 已完成 / 字号都持久化 → 进题内容一致 + 上次提交摘要（JDG-011）
+ *      → 清空学习进度：第一次确认取消不改数据 → 两次确认后进度清空、代码文件保留
  *      → 第二实例立即退出 → 再次关闭握手。
  * 只用 `webdriver` 包的原始 W3C 协议命令（没有 webdriverio 的 `$`/`waitUntil` 便捷方法）。
  * `data-problem-id` 在学习路径、练习列表、教程页都有：列表相关断言一律用 `[data-route="problems"]` 限定。
@@ -151,6 +155,28 @@ const propOf = async (driver, element, name) =>
   String(unwrap(await driver.getElementProperty(elementId(element), name), "getElementProperty") ?? "");
 const click = (driver, element) => unwrap(driver.elementClick(elementId(element)), "elementClick");
 const sendKeys = (driver, element, text) => unwrap(driver.elementSendKeys(elementId(element), text), "elementSendKeys");
+
+/**
+ * 等待元素出现且几何位置连续两次读数一致（间隔一个轮询周期）后再交还给调用方点击。
+ * antd 对话框入场有约 0.3 s 的缩放动画：WebDriver 的 elementClick 按命中测试那一刻的几何中心派发事件，
+ * 动画中按钮下一帧就移开了，点击「成功」却没有触发 onClick——对话框内的按钮一律等停稳再点。
+ */
+async function waitForStill(driver, selector, timeoutMs, message) {
+  let previous = null;
+  return waitFor(async () => {
+    const element = await find(driver, selector);
+    if (!element) {
+      return null;
+    }
+    const rect = unwrap(await driver.getElementRect(elementId(element)), `getElementRect ${selector}`);
+    const box = `${Math.round(rect.x)},${Math.round(rect.y)},${Math.round(rect.width)},${Math.round(rect.height)}`;
+    if (previous === box) {
+      return element;
+    }
+    previous = box;
+    return null;
+  }, timeoutMs, message);
+}
 
 async function findFile(dir, name) {
   if (!existsSync(dir)) {
@@ -304,8 +330,9 @@ async function main() {
     await click(driver, await find(driver, "button[type=submit]"));
 
     // 5. 学习路径页（LRN-001/004/014）：建档后进学习路径；推荐项是第一个未完成小单元；
-    //    首版内容 12 大单元 / 24 小单元 / 12 测验 / 36 题，测验节点只显示不可点。
+    //    首版内容 12 大单元 / 24 小单元 / 12 测验 / 36 题，测验节点是指向测验页的链接（1c）。
     const PROBLEM = "sum-two-numbers";
+    const QUIZ = "intro-c-quiz";
     const PATH = '[data-route="learning-path"]';
     const recommended = await waitFor(() => find(driver, `${PATH} [data-recommended-type]`), 30_000, "学习路径页未出现");
     check("建档后进入学习路径页", (await findAll(driver, PATH)).length === 1);
@@ -322,10 +349,10 @@ async function main() {
     check("学习路径列出 12 大单元 / 24 小单元 / 12 测验", unitCount === 12 && lessonCount === 24 && quizCount === 12, `${unitCount}/${lessonCount}/${quizCount}`);
     check("学习路径列出 36 道练习", (await findAll(driver, `${PATH} [data-problem-id]`)).length === 36);
     check("全部小单元未开始", (await findAll(driver, `${PATH} [data-lesson-status="NOT_STARTED"]`)).length === 24);
-    const firstQuiz = await find(driver, `${PATH} [data-quiz-id="intro-c-quiz"]`);
+    const firstQuiz = await find(driver, `${PATH} [data-quiz-id="${QUIZ}"]`);
     check(
-      "测验节点不可点且标为未通过",
-      firstQuiz !== null && (await attrOf(driver, firstQuiz, "data-quiz-status")) === "NOT_PASSED" && (await findAll(driver, `${PATH} .quiz-node a`)).length === 0,
+      "测验节点是指向测验页的链接且初始未通过",
+      firstQuiz !== null && (await attrOf(driver, firstQuiz, "data-quiz-status")) === "NOT_PASSED" && (await findAll(driver, `${PATH} .quiz-node a[href='#/quizzes/${QUIZ}']`)).length === 1,
     );
     const firstTutorial = await find(driver, `${PATH} [data-tutorial-id="first-c-program"]`);
     check(
@@ -495,11 +522,134 @@ async function main() {
     );
     check("小单元：教程已读、练习未完成 → 进行中", (await attrOf(driver, readLesson, "data-lesson-status")) === "IN_PROGRESS");
 
-    // 15. 设置页（EDT-003）：只读信息来自 BootContext；字号改 20 后，经学习路径进题，编辑器字号随之变化。
+    // 15. 测验（QUIZ-001～011）：路径页测验链接可点 → 提交前页面没有任何答案 / 解析、提交按钮禁用 →
+    //     全选正确项提交 → 满分通过、逐题解析可见、历史 1 条 → 再测一次回到作答态 → 返回路径看到 PASSED。
+    //     正确答案从内容包读（本机脚本允许读 content/；前端产物里没有）。
+    const quizPage = `[data-route="quiz"][data-quiz-id="${QUIZ}"]`;
+    const quizJson = JSON.parse(await readFile(path.join(repoRoot, "content", "quizzes", QUIZ, "quiz.json"), "utf8"));
+    await click(driver, await waitFor(() => find(driver, `${PATH} .quiz-node a[href='#/quizzes/${QUIZ}']`), 10_000, "未找到测验链接"));
+    await waitFor(() => find(driver, `${quizPage}[data-quiz-state="answering"]`), 30_000, "测验页未进入作答态");
+    const questionCount = (await findAll(driver, `${quizPage} fieldset[data-question-id]`)).length;
+    check(
+      "测验页：题目数正确、提交前无答案与解析、提交按钮禁用、无历史",
+      questionCount === quizJson.questions.length &&
+        (await findAll(driver, `${quizPage} [data-correct]`)).length === 0 &&
+        (await findAll(driver, `${quizPage} .outcome-explanation`)).length === 0 &&
+        (await find(driver, `${quizPage} button[data-quiz-submit][disabled]`)) !== null &&
+        (await attrOf(driver, await find(driver, quizPage), "data-quiz-history-count")) === "0",
+      `${questionCount} 题`,
+    );
+    for (const question of quizJson.questions) {
+      for (const optionId of question.correct) {
+        await click(
+          driver,
+          await find(driver, `${quizPage} fieldset[data-question-id="${question.questionId}"] input[data-option-id="${optionId}"]`),
+        );
+      }
+    }
+    const answeredText = await textOf(driver, await find(driver, `${quizPage} [data-answered-count]`));
+    check(
+      "全选正确项后已答数等于题数且提交可用",
+      answeredText.includes(`${quizJson.questions.length} / ${quizJson.questions.length}`) &&
+        (await find(driver, `${quizPage} button[data-quiz-submit]:not([disabled])`)) !== null,
+      answeredText,
+    );
+    await click(driver, await find(driver, `${quizPage} button[data-quiz-submit]`));
+    await waitFor(() => find(driver, `${quizPage}[data-quiz-state="result"][data-quiz-passed="true"]`), 30_000, "提交后未进入通过的结果态");
+    const quizScore = await attrOf(driver, await find(driver, quizPage), "data-quiz-score");
+    const quizTotal = await attrOf(driver, await find(driver, quizPage), "data-quiz-total");
+    const correctCount = (await findAll(driver, `${quizPage} [data-correct="true"]`)).length;
+    const explanationCount = (await findAll(driver, `${quizPage} .outcome-explanation`)).length;
+    check(
+      "提交满分通过：逐题正确、解析可见、历史 1 条",
+      quizScore === String(quizJson.totalScore) &&
+        quizTotal === String(quizJson.totalScore) &&
+        correctCount === quizJson.questions.length &&
+        explanationCount === quizJson.questions.length &&
+        (await attrOf(driver, await find(driver, quizPage), "data-quiz-history-count")) === "1",
+      `${quizScore}/${quizTotal} · ${correctCount} 题正确 · ${explanationCount} 条解析`,
+    );
+    await click(driver, await find(driver, `${quizPage} button[data-quiz-retake]`));
+    await waitFor(() => find(driver, `${quizPage}[data-quiz-state="answering"]`), 10_000, "再测一次未回到作答态");
+    check(
+      "再测一次回到作答态：无选中项、历史仍 1 条",
+      (await findAll(driver, `${quizPage} input:checked`)).length === 0 &&
+        (await attrOf(driver, await find(driver, quizPage), "data-quiz-history-count")) === "1",
+    );
+    await click(driver, await find(driver, `${quizPage} .quiz-toolbar a[href='#/']`));
+    await waitFor(() => find(driver, `${PATH} [data-quiz-id="${QUIZ}"][data-quiz-status="PASSED"]`), 15_000, "返回路径后测验未标为已通过");
+    check("返回学习路径：测验已通过（LRN-013）", true);
+
+    // 16. 用户切换（USR-005）：头部用户名打开菜单 → 对话框列出 1 个档案（当前）→ 新建第二个档案并切换 →
+    //     顶栏显示新用户名、路径为空 → 切回原档案进度恢复（会话轮换后页面随 sessionId 重载）。
+    // 菜单项的 `data-menu-id` 形如 `<uuid>-switch`（rc-menu 用「-」连接 key）；浮层根带 `classNames.root="user-menu"`。
+    const openSwitchDialog = async () => {
+      await click(driver, await waitFor(() => find(driver, ".workspace-header button[data-user-name]"), 10_000, "未找到用户菜单按钮"));
+      await click(
+        driver,
+        await waitFor(() => find(driver, ".user-menu [role='menuitem'][data-menu-id$='-switch']"), 10_000, "用户菜单未出现「切换用户」"),
+      );
+      return waitForStill(driver, "[data-switch-user]", 10_000, "切换对话框未出现");
+    };
+    const displayName = async () => {
+      const element = await find(driver, ".workspace-header .display-name");
+      return element ? textOf(driver, element) : "";
+    };
+    await openSwitchDialog();
+    const listedUsers = await findAll(driver, "[data-switch-user] li.user-item[data-user-id]");
+    const originalUserId = listedUsers[0] ? await attrOf(driver, listedUsers[0], "data-user-id") : "";
+    check(
+      "切换对话框列出唯一档案并标为当前",
+      listedUsers.length === 1 && (await attrOf(driver, listedUsers[0], "data-current")) === "true",
+    );
+    await sendKeys(driver, await find(driver, "[data-switch-user] #display-name"), "第二档案");
+    await click(driver, await find(driver, "[data-switch-user] button[type=submit]"));
+    await waitFor(async () => (await displayName()) === "第二档案" || null, 15_000, "切换到新档案后顶栏未显示新用户名");
+    await waitFor(() => find(driver, `${PATH} [data-quiz-id="${QUIZ}"]`), 15_000, "切换后学习路径未重载");
+    check(
+      "新建档案并切换：顶栏显示新用户名、进度为空",
+      (await displayName()) === "第二档案" &&
+        (await findAll(driver, `${PATH} [data-lesson-status="NOT_STARTED"]`)).length === 24 &&
+        (await find(driver, `${PATH} [data-problem-id="${PROBLEM}"][data-completed="true"]`)) === null &&
+        (await attrOf(driver, await find(driver, `${PATH} [data-quiz-id="${QUIZ}"]`), "data-quiz-status")) === "NOT_PASSED",
+    );
+    await openSwitchDialog();
+    await waitFor(
+      () => find(driver, `[data-switch-user] li.user-item[data-user-id="${originalUserId}"] button[data-switch-to]:not([disabled])`),
+      10_000,
+      "切换对话框未列出原档案",
+    );
+    check("切换对话框列出 2 个档案", (await findAll(driver, "[data-switch-user] li.user-item[data-user-id]")).length === 2);
+    await click(driver, await find(driver, `[data-switch-user] button[data-switch-to="${originalUserId}"]`));
+    await waitFor(async () => (await displayName()) === "冒烟测试" || null, 15_000, "切回原档案后顶栏未显示原用户名");
+    await waitFor(() => find(driver, `${PATH} [data-problem-id="${PROBLEM}"][data-completed="true"]`), 15_000, "切回原档案后进度未恢复");
+    check(
+      "切回原档案：练习已完成、测验已通过",
+      (await attrOf(driver, await find(driver, `${PATH} [data-quiz-id="${QUIZ}"]`), "data-quiz-status")) === "PASSED" &&
+        (await find(driver, `${PATH} [data-lesson-id="variables-output"][data-tutorial-read="true"]`)) !== null,
+    );
+
+    // 17. 设置页（EDT-003、INS-006）：只读信息来自 BootContext；许可区可用或提示不可用；
+    //     字号改 20 后，经学习路径进题，编辑器字号随之变化。
     await click(driver, await waitFor(() => find(driver, ".workspace-header a[href='#/settings']"), 10_000, "未找到顶栏设置链接"));
     const fontInput = await waitFor(() => find(driver, '[data-route="settings"] #font-size'), 15_000, "设置页未出现");
     const infoText = await textOf(driver, await find(driver, ".settings-info"));
     check("设置页只读信息显示当前用户与数据目录", infoText.includes("冒烟测试") && infoText.includes(dataDir), infoText);
+    const clearUser = await find(driver, '[data-settings-section="clear"] [data-clear-user]');
+    check("清空进度区显示当前用户", clearUser !== null && (await textOf(driver, clearUser)) === "冒烟测试");
+    await click(driver, await waitFor(() => find(driver, '[data-settings-section="notices"] button[data-notices-load]'), 10_000, "未找到许可区按钮"));
+    await waitFor(
+      () => find(driver, "[data-settings-section='notices'] pre.notices[data-notices-text], [data-settings-section='notices'] [data-notices-unavailable]"),
+      15_000,
+      "许可清单既未显示也未提示不可用",
+    );
+    const noticeBlocks = await findAll(driver, "[data-settings-section='notices'] pre.notices[data-notices-text]");
+    const noticeUnavailable = (await findAll(driver, "[data-settings-section='notices'] [data-notices-unavailable]")).length;
+    check(
+      "第三方许可：清单可用或明确提示不可用（INS-006）",
+      noticeBlocks.length + noticeUnavailable === 1,
+      noticeBlocks.length === 1 ? `${(await textOf(driver, noticeBlocks[0])).length} 字符` : "未随构建提供",
+    );
     await click(driver, fontInput);
     await pressKeys(driver, [[KEY_CTRL, "a"]]);
     await sendKeys(driver, fontInput, "20");
@@ -511,7 +661,7 @@ async function main() {
     const editorFont = String(await driver.executeScript("return getComputedStyle(document.querySelector('.cm-editor')).fontSize;", []));
     check("字号设置作用于编辑器", editorFont === "20px", editorFont);
 
-    // 16. 关闭握手（TBD-22）：向主窗口投递 WM_CLOSE，前端刷完保存队列后确认关闭，进程应自行退出且日志标记 clean。
+    // 18. 关闭握手（TBD-22）：向主窗口投递 WM_CLOSE，前端刷完保存队列后确认关闭，进程应自行退出且日志标记 clean。
     await sendKeys(driver, fontEditor, "\n// before-close");
     const closeScript = path.join(targetDir, "smoke-close.ps1");
     // 不用 P/Invoke FindWindow：PowerShell 调用 .NET 方法时会把 `$null` 字符串参数转成空串，
@@ -543,17 +693,16 @@ async function main() {
       driver = null; // 进程已退出，会话随之结束，不再 deleteSession
     }
 
-    // 17. 重启恢复（DAT-002；架构 §19(b)「自动保存 → 原子替换 → 重启后内容一致」）：
+    // 19. 重启恢复（DAT-002；架构 §19(b)「自动保存 → 原子替换 → 重启后内容一致」）：
     //     同一数据目录再次拉起，应跳过建档直接进学习路径（hash 路由从根开始），已完成 / 已读 / 字号都持久化；
-    //     进题后编辑器内容与关闭前一致。
+    //     进题后编辑器内容与关闭前一致，结果面板显示上次提交的摘要（JDG-011，逐用例详情已随会话消失）。
     const restartStart = Date.now();
     driver = await WebDriver.newSession(SESSION);
     await waitFor(() => find(driver, PATH), 30_000, "重启后学习路径页未出现");
     const restartMs = Date.now() - restartStart;
     check("重启直接进入学习路径（无需建档）", (await find(driver, "#display-name")) === null, `${restartMs} ms`);
-    const nameElement = await find(driver, ".workspace-header .display-name");
-    const nameText = nameElement ? await textOf(driver, nameElement) : "";
-    check("重启后当前用户正确", nameText === "冒烟测试", nameText);
+    await waitFor(async () => (await displayName()) === "冒烟测试" || null, 15_000, "重启后顶栏未显示当前用户");
+    check("重启后当前用户正确", (await displayName()) === "冒烟测试");
     await waitFor(() => find(driver, `${PATH} [data-lesson-id="variables-output"][data-tutorial-read="true"]`), 15_000, "重启后阅读进度未持久化");
     check("重启后阅读进度持久化（教程已读）", true);
     const restartedProblem = await find(driver, `${PATH} [data-problem-id="${PROBLEM}"]`);
@@ -568,8 +717,51 @@ async function main() {
     const restartedText = await textOf(driver, restartedEditor);
     check("重启后内容与关闭前一致", restartedText.includes("scanf") && restartedText.includes("// before-close"));
     check("重启后未见「未正常退出」提示", (await findAll(driver, ".notice")).length === 0);
+    // 上次提交（AC）的完整报告已随会话消失，只剩摘要：题面 lastTaskId → get_judge_result。
+    const summary = await waitFor(() => find(driver, 'section[data-summary="history"]'), 15_000, "重启后未显示上次提交摘要");
+    // 状态挂在摘要区内的 `span.status[data-summary-status]`；没有逐用例表格（table.results）。
+    const summaryStatus = await find(driver, 'section[data-summary="history"] [data-summary-status]');
+    check(
+      "重启后工作区显示上次提交摘要（JDG-011）",
+      summaryStatus !== null && (await attrOf(driver, summaryStatus, "data-summary-status")) === "AC" && (await findAll(driver, "table.results")).length === 0,
+      await textOf(driver, summary),
+    );
 
-    // 18. 单实例（INS-007）：运行中再启动一份 exe，第二实例应在进入 setup 前退出：退出码 0、不新增启动日志。
+    // 20. 清空学习进度（DAT-003/004）：设置页 → 第一次确认「取消」不改数据 → 两次确认后回到路径：
+    //     练习未完成、测验未通过、小单元未开始；代码文件与内容保留；会话轮换后旧摘要不再出现。
+    const openClearDialog = async () => {
+      await click(driver, await waitFor(() => find(driver, ".workspace-header a[href='#/settings']"), 10_000, "未找到顶栏设置链接"));
+      await click(driver, await waitFor(() => find(driver, '[data-settings-section="clear"] button[data-clear-start]'), 15_000, "未找到清空进度按钮"));
+      return waitForStill(driver, ".ant-modal.confirm-clear-step-1", 10_000, "第一次确认未出现");
+    };
+    await openClearDialog();
+    // antd confirm：取消按钮不是 primary；第一次确认的「继续」与第二次的「确认清空」是 primary。
+    await click(driver, await find(driver, ".ant-modal.confirm-clear-step-1 .ant-btn:not(.ant-btn-primary)"));
+    await waitFor(async () => (await findAll(driver, ".ant-modal.confirm-clear-step-1")).length === 0, 10_000, "取消后第一次确认未关闭");
+    await click(driver, await waitFor(() => find(driver, ".workspace-header a[href='#/']"), 10_000, "未找到顶栏学习路径链接"));
+    await waitFor(() => find(driver, `${PATH} [data-problem-id="${PROBLEM}"][data-completed="true"]`), 15_000, "取消清空后进度不应变化");
+    check("清空进度：第一次确认取消后进度不变", true);
+    await openClearDialog();
+    await click(driver, await find(driver, ".ant-modal.confirm-clear-step-1 .ant-btn-primary"));
+    await waitForStill(driver, ".ant-modal.confirm-clear-step-2", 10_000, "第二次确认未出现");
+    await click(driver, await find(driver, ".ant-modal.confirm-clear-step-2 .ant-btn-primary"));
+    await waitFor(() => find(driver, PATH), 15_000, "清空后未回到学习路径");
+    await waitFor(() => find(driver, `${PATH} [data-quiz-id="${QUIZ}"]`), 15_000, "清空后学习路径未重载");
+    check(
+      "两次确认后进度清空：练习未完成、测验未通过、小单元未开始",
+      (await find(driver, `${PATH} [data-problem-id="${PROBLEM}"][data-completed="true"]`)) === null &&
+        (await attrOf(driver, await find(driver, `${PATH} [data-quiz-id="${QUIZ}"]`), "data-quiz-status")) === "NOT_PASSED" &&
+        (await findAll(driver, `${PATH} [data-lesson-status="NOT_STARTED"]`)).length === 24,
+    );
+    check("清空后代码文件保留", (await readFile(mainC, "utf8")).includes("// before-close"));
+    await click(driver, await find(driver, `${PATH} [data-problem-id="${PROBLEM}"]`));
+    const clearedEditor = await waitFor(() => find(driver, ".cm-content"), 30_000, "清空后进题编辑器未挂载");
+    check(
+      "清空后进题：代码内容一致、无历史摘要",
+      (await textOf(driver, clearedEditor)).includes("scanf") && (await findAll(driver, 'section[data-summary="history"]')).length === 0,
+    );
+
+    // 21. 单实例（INS-007）：运行中再启动一份 exe，第二实例应在进入 setup 前退出：退出码 0、不新增启动日志。
     const secondStart = Date.now();
     const secondCode = await runCommand(appExe, [], { CLEARNER_DATA_DIR: dataDir });
     const secondMs = Date.now() - secondStart;
@@ -581,7 +773,7 @@ async function main() {
     );
     check("主实例仍在运行", await isProcessAlive("clearner.exe"));
 
-    // 19. 重启后的关闭路径同样走握手并干净退出。
+    // 22. 重启后的关闭路径同样走握手并干净退出。
     const postAgain = await postClose();
     check("重启后再次发送关闭请求", postAgain === 0, `WM_CLOSE post exit=${postAgain}`);
     const exitedAgain = await waitExit(20_000);
