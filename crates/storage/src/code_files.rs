@@ -49,6 +49,11 @@ impl Storage {
         self.root().join("tmp").join(user_id)
     }
 
+    /// 用户目录 `%LOCALAPPDATA%\Clearner\users\<userId>`：删除档案时整目录移除（USR-006）。
+    pub fn user_root(&self, user_id: &str) -> PathBuf {
+        self.root().join("users").join(user_id)
+    }
+
     pub async fn load_code_row(
         &self,
         user_id: &str,

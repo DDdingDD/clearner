@@ -1,16 +1,16 @@
 //! 测验成绩 `quiz_attempts` 与作答草稿 `quiz_drafts`（架构 §12.2；SRS QUIZ-007～011），
 //! 以及「清空学习进度」事务（DAT-003/004；架构 §12.3 #7）。
 //!
-//! 成绩只追加：这里没有更新 / 删除单条成绩的接口，唯一的 `DELETE FROM quiz_attempts` 在
-//! [`Storage::clear_user_progress`] 事务内。`result_json` 的形状由应用层定义，这里只当文本存取。
+//! 成绩只追加：这里没有更新 / 删除单条成绩的接口，`DELETE FROM quiz_attempts` 只出现在两个整用户事务里——
+//! [`Storage::clear_user_progress`]（阶段 1(c)）与 [`crate::users::Storage::delete_user`]（阶段 2(a)）。
+//! `result_json` 的形状由应用层定义，这里只当文本存取。
 
 use std::collections::BTreeMap;
 
 use sqlx::FromRow;
-use sqlx::sqlite::SqliteConnection;
 
 use crate::error::StorageError;
-use crate::sqlite::{Storage, now_rfc3339};
+use crate::sqlite::{Storage, affected, delete_where_user, now_rfc3339};
 
 /// 待写入的一条成绩；`submitted_at` 由存储层盖章。
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -330,10 +330,10 @@ impl Storage {
         .await?;
         let report = ClearProgressReport {
             problems_reset: affected(&reset),
-            summaries_removed: removed(&mut tx, "submission_summaries", user_id).await?,
-            tutorials_removed: removed(&mut tx, "tutorial_progress", user_id).await?,
-            attempts_removed: removed(&mut tx, "quiz_attempts", user_id).await?,
-            drafts_removed: removed(&mut tx, "quiz_drafts", user_id).await?,
+            summaries_removed: delete_where_user(&mut tx, "submission_summaries", user_id).await?,
+            tutorials_removed: delete_where_user(&mut tx, "tutorial_progress", user_id).await?,
+            attempts_removed: delete_where_user(&mut tx, "quiz_attempts", user_id).await?,
+            drafts_removed: delete_where_user(&mut tx, "quiz_drafts", user_id).await?,
         };
         tx.commit().await?;
         Ok(report)
@@ -364,23 +364,6 @@ fn fold_outcomes(facts: Vec<OutcomeFact>, content_version: &str) -> Vec<QuizOutc
         }
     }
     by_quiz.into_values().collect()
-}
-
-async fn removed(
-    tx: &mut SqliteConnection,
-    table: &str,
-    user_id: &str,
-) -> Result<u32, StorageError> {
-    // 表名来自本模块的固定字面量，不是外部输入。
-    let result = sqlx::query(&format!("DELETE FROM {table} WHERE user_id = ?"))
-        .bind(user_id)
-        .execute(&mut *tx)
-        .await?;
-    Ok(affected(&result))
-}
-
-fn affected(result: &sqlx::sqlite::SqliteQueryResult) -> u32 {
-    u32::try_from(result.rows_affected()).unwrap_or(u32::MAX)
 }
 
 #[cfg(test)]

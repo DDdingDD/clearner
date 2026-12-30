@@ -585,6 +585,7 @@ async fn clear_progress_does_not_touch_other_users() {
     assert_eq!(count(&storage, "quiz_drafts", &bob).await, 1);
 }
 
+/// schema 层断言：外键 `ON DELETE CASCADE` 是 `delete_user` 逐表删除的兜底（应用路径见下方 `delete_user_*`）。
 #[tokio::test]
 async fn attempts_and_drafts_cascade_on_user_delete() {
     let dir = tempfile::tempdir().expect("临时目录");
@@ -614,4 +615,131 @@ async fn attempts_and_drafts_cascade_on_user_delete() {
         .expect("删用户");
     assert_eq!(count(&storage, "quiz_attempts", &user_id).await, 0);
     assert_eq!(count(&storage, "quiz_drafts", &user_id).await, 0);
+}
+
+// ---------------------------------------------------------------- 重命名 / 删除档案（USR-006，阶段 2(a)）
+
+#[tokio::test]
+async fn rename_user_updates_name_keeps_id_created_at_and_order() {
+    let dir = tempfile::tempdir().expect("临时目录");
+    let storage = open(dir.path()).await;
+    let alice = create_user(&storage, "甲").await;
+    let bob = create_user(&storage, "乙").await;
+    let before = storage
+        .get_user(&alice)
+        .await
+        .expect("查用户")
+        .expect("存在");
+
+    let renamed = storage
+        .rename_user(&alice, "  甲二  ")
+        .await
+        .expect("重命名")
+        .expect("应返回更新后的行");
+    // 存储层不做 trim（校验与规范化在应用层），只负责改 display_name / updated_at。
+    assert_eq!(renamed.user_id, alice);
+    assert_eq!(renamed.display_name, "  甲二  ");
+    assert_eq!(
+        renamed.created_at, before.created_at,
+        "created_at 不变，列表顺序不变"
+    );
+    assert_eq!(
+        storage
+            .get_user(&alice)
+            .await
+            .expect("查用户")
+            .expect("存在")
+            .display_name,
+        "  甲二  "
+    );
+    // 显示名称可重复；其它档案不受影响。
+    storage
+        .rename_user(&bob, "  甲二  ")
+        .await
+        .expect("重名允许")
+        .expect("存在");
+    let names: Vec<String> = storage
+        .list_users()
+        .await
+        .expect("列表")
+        .into_iter()
+        .map(|u| u.display_name)
+        .collect();
+    assert_eq!(names, vec!["  甲二  ", "  甲二  "]);
+
+    // 不存在的用户 → None，不报错。
+    assert!(
+        storage
+            .rename_user("no-such-user", "x")
+            .await
+            .expect("不应报错")
+            .is_none()
+    );
+}
+
+#[tokio::test]
+async fn delete_user_removes_everything_and_cleans_dirs() {
+    let dir = tempfile::tempdir().expect("临时目录");
+    let storage = open(dir.path()).await;
+    let victim = create_user(&storage, "待删").await;
+    let keeper = create_user(&storage, "保留").await;
+    seed_progress(&storage, &victim).await;
+    seed_progress(&storage, &keeper).await;
+    let code_path = storage.code_path(&victim, "hello-sum");
+    assert!(code_path.is_file(), "删前代码文件应存在");
+    let tmp_dir = storage.tmp_root(&victim);
+    std::fs::create_dir_all(&tmp_dir).expect("建 tmp 目录");
+
+    let report = storage.delete_user(&victim).await.expect("删除档案");
+    assert_eq!(
+        report,
+        storage::DeleteUserReport {
+            progress_removed: 1,
+            summaries_removed: 1,
+            tutorials_removed: 1,
+            settings_removed: 1,
+            attempts_removed: 1,
+            drafts_removed: 1,
+            code_dir_removed: true,
+            tmp_dir_removed: true,
+        }
+    );
+
+    // 用户行、全部用户表、代码目录、tmp 目录都没了。
+    assert!(storage.get_user(&victim).await.expect("查用户").is_none());
+    assert!(
+        storage
+            .progress_rows(&victim)
+            .await
+            .expect("进度行")
+            .is_empty()
+    );
+    assert!(
+        !storage.user_root(&victim).exists(),
+        "users/<uid>/ 应整目录移除"
+    );
+    assert!(!tmp_dir.exists(), "tmp/<uid>/ 应移除");
+    assert_eq!(storage.list_users().await.expect("列表").len(), 1);
+
+    // 另一个档案原样不动。
+    let kept = storage
+        .load_code(&keeper, "hello-sum")
+        .await
+        .expect("读代码")
+        .expect("保留");
+    assert_eq!(kept.source, "int main(void) { return 0; }\n");
+    assert_eq!(count(&storage, "quiz_attempts", &keeper).await, 1);
+    assert!(storage.code_path(&keeper, "hello-sum").is_file());
+}
+
+#[tokio::test]
+async fn delete_user_without_dirs_reports_true() {
+    let dir = tempfile::tempdir().expect("临时目录");
+    let storage = open(dir.path()).await;
+    let user_id = create_user(&storage, "无目录").await;
+    let report = storage.delete_user(&user_id).await.expect("删除档案");
+    // 从未保存过代码：目录本来就不存在，也算已清理。
+    assert!(report.code_dir_removed);
+    assert!(report.tmp_dir_removed);
+    assert_eq!(report.progress_removed, 0);
 }

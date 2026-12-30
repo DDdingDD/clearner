@@ -5,7 +5,7 @@
 //!
 //! 模块一览：
 //! - [`sqlite`]：连接、`PRAGMA`（WAL / NORMAL / 外键 / `busy_timeout`）与 `sqlx::migrate!`；
-//! - [`users`] / [`settings`]：用户档案、应用级白名单设置与每用户设置（`app_settings` / `user_settings`）；
+//! - [`users`] / [`settings`]：用户档案（含阶段 2(a) 的重命名 / 删除）、应用级白名单设置与每用户设置（`app_settings` / `user_settings`）；
 //! - [`code_files`]：`problem_progress` 行 + `users/<uid>/code/<pid>/main.c` 的原子保存与模板恢复（§12.3）；
 //! - [`submissions`]：任务级判题摘要（每题保留 20 条）与 SUBMIT + AC 完成事实；
 //! - [`tutorial_progress`]：教程已读状态与最近阅读锚点（`tutorial_progress`，阶段 1(b)）；
@@ -33,4 +33,4 @@ pub use settings::USER_SETTING_FONT_SIZE;
 pub use sqlite::{OpenOptions, Storage};
 pub use submissions::{Completion, NewSubmission, SUBMISSIONS_KEEP, SubmissionSummary};
 pub use tutorial_progress::{NewTutorialProgress, TutorialProgressRow};
-pub use users::UserRow;
+pub use users::{DeleteUserReport, UserRow};

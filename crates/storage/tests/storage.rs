@@ -379,6 +379,40 @@ async fn settings_round_trip() {
     );
 }
 
+/// 工具链完整性校验缓存（INS-003）：应用级键、JSON 文本原样存取、重开仍在；不需要迁移。
+#[tokio::test]
+async fn toolchain_integrity_round_trip() {
+    let dir = tempfile::tempdir().expect("临时目录");
+    let storage = open(dir.path()).await;
+    assert_eq!(storage.toolchain_integrity().await.expect("读"), None);
+
+    let record = r#"{"fingerprint":"bb30","lockSha256":"8f73","appVersion":"0.1.0","verifiedAt":"2026-12-30T00:00:00Z","fileCount":4,"totalBytes":62}"#;
+    storage
+        .set_toolchain_integrity(record)
+        .await
+        .expect("写校验记录");
+    assert_eq!(
+        storage.toolchain_integrity().await.expect("读"),
+        Some(record.to_string())
+    );
+
+    drop(storage);
+    let reopened = open(dir.path()).await;
+    assert_eq!(
+        reopened.toolchain_integrity().await.expect("重开读"),
+        Some(record.to_string())
+    );
+    // 覆盖写而不是追加。
+    reopened
+        .set_toolchain_integrity(r#"{"fingerprint":"new"}"#)
+        .await
+        .expect("覆盖");
+    assert_eq!(
+        reopened.toolchain_integrity().await.expect("读"),
+        Some(r#"{"fingerprint":"new"}"#.to_string())
+    );
+}
+
 #[tokio::test]
 async fn tutorial_progress_upsert_merges_read_and_anchor() {
     let dir = tempfile::tempdir().expect("临时目录");
@@ -611,6 +645,7 @@ async fn sweep_tmp_dirs_removes_only_tmp_subdirs() {
     );
 }
 
+/// schema 层断言：外键 `ON DELETE CASCADE` 是 `delete_user` 逐表删除的兜底（应用路径见 `tests/quiz.rs` 的 `delete_user_*`）。
 #[tokio::test]
 async fn foreign_key_cascades_on_user_delete() {
     let dir = tempfile::tempdir().expect("临时目录");

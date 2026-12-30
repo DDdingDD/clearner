@@ -7,7 +7,10 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use sqlx::SqlitePool;
-use sqlx::sqlite::{SqliteConnectOptions, SqliteJournalMode, SqlitePoolOptions, SqliteSynchronous};
+use sqlx::sqlite::{
+    SqliteConnectOptions, SqliteConnection, SqliteJournalMode, SqlitePoolOptions,
+    SqliteQueryResult, SqliteSynchronous,
+};
 
 use crate::error::StorageError;
 
@@ -118,4 +121,23 @@ pub(crate) fn now_rfc3339() -> String {
     time::OffsetDateTime::now_utc()
         .format(&time::format_description::well_known::Rfc3339)
         .unwrap_or_else(|_| "1970-01-01T00:00:00Z".to_string())
+}
+
+/// `rows_affected` 收窄为 `u32`（清空进度 / 删除档案的报告与测试断言用）。
+pub(crate) fn affected(result: &SqliteQueryResult) -> u32 {
+    u32::try_from(result.rows_affected()).unwrap_or(u32::MAX)
+}
+
+/// 事务内删除某用户在 `table` 的全部行并返回删除数。清空进度与删除档案共用；
+/// 表名只能来自本 crate 的固定字面量，不是外部输入。
+pub(crate) async fn delete_where_user(
+    tx: &mut SqliteConnection,
+    table: &str,
+    user_id: &str,
+) -> Result<u32, StorageError> {
+    let result = sqlx::query(&format!("DELETE FROM {table} WHERE user_id = ?"))
+        .bind(user_id)
+        .execute(&mut *tx)
+        .await?;
+    Ok(affected(&result))
 }
