@@ -30,7 +30,7 @@ cargo run --locked -p fetch-toolchain -- probe
 cargo run --locked -p fetch-toolchain -- verify
 ```
 
-`fetch` 按已入库的 `packaging/toolchain.lock.json` 下载、校验 SHA-256、解包并裁剪到 `.toolchain/ucrt64/`，同时写出逐文件清单 `.toolchain/files.json`（大小 + SHA-256 + 指纹；与 `report.json` / `licenses.txt` 同层，`ucrt64/` 自身不含它）。`probe` 验证 GCC 及含空格、中文路径下的编译运行；它用 `reg.exe` 读系统 ANSI 代码页，代码页表示不了中文（en-US CI runner 的 ACP 1252）时编译期 TEMP/TMP 退到 ASCII 目录并打印「跳过（非 ASCII TEMP 未验证，跳过不等于验证通过）」——MSYS2 的 `cc1` / `as` 用 ANSI API 在 TEMP 下建临时文件，含中文的 TEMP 在那里必败（TBD-12 的前提，`judge-windows` spike 的临时根同样处理）。`verify` 按 `files.json` 逐文件核对磁盘（任一不符退出码 1）；桌面应用启动期用同一清单做 (b) 级校验（SRS INS-003），CI 在 `fetch` 后跑它。
+`fetch` 按已入库的 `packaging/toolchain.lock.json` 下载、校验 SHA-256、解包并裁剪到 `.toolchain/ucrt64/`，同时写出逐文件清单 `.toolchain/files.json`（大小 + SHA-256 + 指纹；与 `report.json` / `licenses.txt` 同层，`ucrt64/` 自身不含它）。`probe` 验证 GCC 及含空格、中文路径下的编译运行；它用 `reg.exe` 读系统 ANSI 代码页，代码页表示不了中文（en-US CI runner 的 ACP 1252）时编译期 TEMP/TMP 退到 ASCII 目录并打印「跳过（非 ASCII TEMP 未验证，跳过不等于验证通过）」——MSYS2 的 `cc1` / `as` 用 ANSI API 在 TEMP 下建临时文件，含中文的 TEMP 在那里必败（TBD-12 的前提，`judge-windows` spike 的临时根同样处理）。给这条逻辑写测试时注意：注入 ACP 只改变**我们**选哪个 TEMP，`as` 看的是真实代码页——非中文系统上模拟 ACP=936 必败，`fetch-toolchain` 的单测在那种系统上只验证回退路径、对严格路径断言 `Err` 并打印跳过（跳过不等于验证通过）。`verify` 按 `files.json` 逐文件核对磁盘（任一不符退出码 1）；桌面应用启动期用同一清单做 (b) 级校验（SRS INS-003），CI 在 `fetch` 后跑它。
 
 只有需要更新依赖闭包和 lock 时才运行 `fetch-toolchain resolve`；它会重写 `packaging/toolchain.lock.json`，不是日常安装步骤。`fetch-toolchain info` 可查看当前 lock。
 

@@ -257,8 +257,10 @@ mod tests {
         assert!(acp.is_some_and(|acp| acp > 0), "reg.exe query 应返回 ACP");
     }
 
-    /// 真实工具链：模拟 en-US runner 的 ACP=1252 → TEMP 退到 ASCII 目录并记下原因；
-    /// ACP=936 与 `None`（未知）→ TEMP 就是中文目录、不跳过。缺工具链时打印跳过（跳过不等于验证通过）。
+    /// 真实工具链：模拟 en-US runner 的 ACP=1252 → TEMP 退到 ASCII 目录并记下原因（任何系统上都成立）；
+    /// ACP=936 与 `None`（未知）→ TEMP 就是中文目录、不跳过。后一段只在系统代码页真能表示中文时才可能编译通过：
+    /// 注入的 ACP 只影响我们选哪个 TEMP，`as` 用的是**真实**代码页，非中文系统上（en-US runner，run 52898825786）
+    /// 模拟 936 必败——断言其失败并打印跳过原因（跳过不等于验证通过）。缺工具链时打印跳过。
     #[test]
     fn probe_falls_back_to_ascii_tmp_only_when_acp_cannot_encode_chinese() {
         let root = crate::workspace_root();
@@ -277,11 +279,25 @@ mod tests {
         assert!(simulated.skipped_non_ascii_tmp.is_some());
         assert_ne!(simulated.compile_tmp_dir, simulated.temp_dir);
         assert!(!simulated.compile_tmp_dir.contains('中'));
+        let system_acp = system_acp();
         for acp in [Some(936), None] {
-            let report =
-                run_probe_with(&toolchain, &manifest.layout, acp).expect("ACP=936 下自检应通过");
-            assert!(report.skipped_non_ascii_tmp.is_none());
-            assert_eq!(report.compile_tmp_dir, report.temp_dir);
+            let report = run_probe_with(&toolchain, &manifest.layout, acp);
+            if system_acp.is_none_or(acp_encodes_chinese) {
+                let report = report.expect("中文代码页系统上 ACP=936 的自检应通过");
+                assert!(report.skipped_non_ascii_tmp.is_none());
+                assert_eq!(report.compile_tmp_dir, report.temp_dir);
+            } else {
+                let err =
+                    report.expect_err("非中文代码页系统上含中文的 TEMP 编译必败（as 用 ANSI API）");
+                assert!(
+                    format!("{err:#}").contains("编译失败"),
+                    "应是编译失败而非其它错误：{err:#}"
+                );
+                eprintln!(
+                    "跳过：系统 ANSI 代码页 {} 无法表示中文，ACP=936 / 未知 的非 ASCII TEMP 路径未验证（跳过不等于验证通过）",
+                    system_acp.unwrap_or_default()
+                );
+            }
         }
     }
 }
