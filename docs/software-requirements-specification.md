@@ -774,7 +774,7 @@ stderr 不参与比较。即使 stdout 匹配，只要退出码非零，该用�
 | 本地用户档案 | 用户 ID、显示名称、创建时间、上次当前用户 | 用户数据目录中的本地数据库 |
 | 用户源代码 | 每个用户每题当前 `.c` 文件 | `%LOCALAPPDATA%\com.clearner.desktop\users\<userId>\code` |
 | 学习数据 | 教程状态、完成状态、最近结果、测验成绩、设置 | 本地数据库，以用户 ID 关联 |
-| 临时数据 | 代码快照、编译产物、测试工作目录 | `%LOCALAPPDATA%\com.clearner.desktop\tmp\<userId>\judge-<taskId>\`，按用户 ID 与任务 ID 分段，路径宜为纯 ASCII（编译期 `TEMP`/`TMP` 指到任务目录，GCC 用 ANSI API 建临时文件，要求系统 ANSI 代码页能表示路径字符——中文 Windows 的中文用户名可用，非中文 locale 不可，TBD-12） |
+| 临时数据 | 代码快照、编译产物、测试工作目录 | `%LOCALAPPDATA%\com.clearner.desktop\tmp\<userId>\judge-<taskId>\`，按用户 ID 与任务 ID 分段，路径宜为纯 ASCII（编译期 `TEMP`/`TMP` 指到任务目录，GCC 用 ANSI API 建临时文件，要求系统 ANSI 代码页能表示路径字符——中文 Windows 的中文用户名可用，非中文 locale 不可，TBD-12；2(c) D33 在判题诊断与「设置 → 工具链」中明示纯 ASCII 用户名 / 安装路径和系统区域设置指引） |
 | 日志 | 应用故障、判题/测验系统错误和必要诊断 | 用户数据目录中的有界日志目录 |
 
 ### 9.2 逻辑数据实体
@@ -906,7 +906,7 @@ stderr 不参与比较。即使 stdout 匹配，只要退出码非零，该用�
 |---|---|
 | NFR-REL-001 | 学生程序崩溃、死循环或持续输出不得导致主应用退出。 |
 | NFR-REL-002 | 任务结束、取消和关闭应用后，不应遗留正常可观察到的相关编译或学生进程。 |
-| NFR-REL-003 | 连续执行至少 100 次正确、错误和超时混合提交，不应出现持续的进程、临时目录或内存增长。 |
+| NFR-REL-003 | 连续执行至少 100 次正确、错误和超时混合提交，不应出现持续的进程、临时目录或内存增长。（阶段 2(c) 自动化：`cargo test --locked -p application --test stability -- --ignored`，实测见 `docs/phase-2-report.md` §11） |
 | NFR-REL-004 | 异常关闭或单次判题失败不得损坏其他题目的代码和进度。 |
 | NFR-REL-005 | 内置编译器故障后，教程、编辑、测验和本地数据仍应可用。 |
 | NFR-REL-006 | 重复测验提交、用户切换或应用重启不得产生重复成绩、跨用户写入或历史成绩覆盖。 |
@@ -1195,7 +1195,7 @@ stderr 不参与比较。即使 stdout 匹配，只要退出码非零，该用�
 | TBD-09 | 后续 Linux 支持的发行版、WebKitGTK 依赖、包格式和内置工具链/sysroot 方案 | Linux 适配立项时 |
 | TBD-10 | 未来 Web 版是否上线及其账号、隐私、服务端部署和远程判题隔离范围 | Web 版另行立项时 |
 | TBD-11 | 学生可执行文件的运行库 DLL 依赖（`libgcc_s_seh-1`、`libwinpthread-1` 等）与 `-static-libgcc` 方案 | 阶段 0 |
-| TBD-12 | 工具链目录与判题临时目录是否必须为纯 ASCII 路径（中文用户名、含空格路径） | 阶段 0 |
+| TBD-12 | 工具链目录与判题临时目录是否必须为纯 ASCII 路径（中文用户名、含空格路径）。阶段 0 已关闭宽字符 API 部分；2(b) 收窄为「系统 ANSI 代码页表示不了路径字符时编译失败」（中文 Windows 目标用户不受影响）；2(c) 实验矩阵（`docs/phase-2-report.md` §11.4）确认工具链路径、TEMP、`-o` 输出目录三处都受 ACP 限制，8.3 短路径修法被否定。**D33 已选定并实施方案 A**：保持 `SYSTEM_ERROR{TOOLCHAIN_UNAVAILABLE}` 分类，命中 MSYS2 ANSI 路径失败特征时在 message 中说明限制与修复方向，设置页工具链区常驻纯 ASCII 用户名 / 安装路径与系统区域设置指引；不实施硬链接树或 ASCII 任务根，路径限制本身保留 | 阶段 0；2(c) D33 已关闭（轻量方案） |
 | TBD-13 | 子进程创建方式：`CreateProcessW` + `CREATE_SUSPENDED` + Job Object + `ResumeThread` 的完整可行性，含 Job 分配失败处理与 Job 嵌套 | 阶段 0 |
 | TBD-14 | WER 崩溃对话框抑制与 `CREATE_NO_WINDOW`（避免每个用例闪烁控制台窗口） | 阶段 0 |
 | TBD-15 | Windows 管道并发模型：Tokio 匿名管道的阻塞线程行为、退出等待与 stdout 独占读的死锁风险 | 阶段 0 |

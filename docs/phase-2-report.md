@@ -1,6 +1,6 @@
 # 阶段 2(a) 应用层补全 + 阶段 2(b) 打包 — 实施报告
 
-> 状态：**阶段 2(a) / 2(b) 已提交并 push（2(a) `65a5337..103dce9` 七个提交 + `075f955`；2(b) `6758588..d253096` 九个提交；CI 修复 `403c5a8` / `86e3e1f` / `413e52f` / `0021ea8`；HEAD == `origin/main`，2026-12-31）。CI run 52903036825（`0021ea8`）三个 job 全绿；2(c) 验证见 §9。**2(a) 范围：USR-006 重命名 / 删除档案、INS-003 工具链三段自检、INS-006 Rust / npm 全量许可清单、日志总大小上限、文档漂移修正。2(a) **不在范围**：安装包 / WebView2 / `content/` 安装布局（TBD-08）、代码签名（TBD-19）、许可全文（TBD-23）——三项由 2(b) 处理（§10）；稳定性 ≥ 100 次与标准账户 / 干净 VM 实测留 2(c)。结构沿用 `phase-1-report.md`，决策编号接 1(c) 的 D15（2(a) D16–D22，2(b) D23–D32）。
+> 状态：**阶段 2(a) / 2(b) 已提交并 push（2(a) `65a5337..103dce9` 七个提交 + `075f955`；2(b) `6758588..d253096` 九个提交；CI 修复 `403c5a8` / `86e3e1f` / `413e52f` / `0021ea8`；HEAD == `origin/main`，2026-12-31）。CI run 52903036825（`0021ea8`）三个 job 全绿；2(c) 自动化与 TBD-12 实验见 §11（人工项清单 §11.5）。**2(a) 范围：USR-006 重命名 / 删除档案、INS-003 工具链三段自检、INS-006 Rust / npm 全量许可清单、日志总大小上限、文档漂移修正。2(a) **不在范围**：安装包 / WebView2 / `content/` 安装布局（TBD-08）、代码签名（TBD-19）、许可全文（TBD-23）——三项由 2(b) 处理（§10）；稳定性 ≥ 100 次与标准账户 / 干净 VM 实测留 2(c)。结构沿用 `phase-1-report.md`，决策编号接 1(c) 的 D15（2(a) D16–D22，2(b) D23–D32）。
 
 ## 1. 范围与产出
 
@@ -149,7 +149,7 @@ debug 构建的 `sha2` 没有优化，(b) 级慢 7 倍，只影响开发态（de
 |---|---|---|
 | 人工走一遍 2(a) 流程 | 用户菜单：重命名当前 / 非当前档案（顶栏与列表即时更新）、删除的两步确认文案（代码、进度、成绩、设置一并删除，不可恢复）、当前档案没有「删除」、判题中「删除」禁用并有提示；设置页：工具链区校验记录、「重新校验完整性」看进度条、三组许可清单展开 50 条以上 | 本机人工 |
 | 开机后首次冷启动 ×5（含 (b) 级校验） | 本机 SSD 热态 (b) 级 1.5 s；HDD / 杀软实时扫描下首启未测 | 本机人工 |
-| 标准账户 / 干净 VM 实测、稳定性 ≥ 100 次混合提交 | 2(c)；2(b) 的安装走查只在开发机（非提权进程）做过，见 §10.8 | 2(c) |
+| 标准账户 / 干净 VM 实测 | 2(c) 人工项，见 §11.5；2(b) 的安装走查只在开发机（非提权进程）做过，见 §10.8。稳定性 ≥ 100 次混合提交已自动化（§11.2 / §11.3） | 2(c) |
 | CI Windows job 失败 | 2(a) 已 push（`65a5337..103dce9` + `075f955`）。GitHub Actions 运行 52693915018（`103dce9`）/ 52716971623（`075f955`）：Linux 与 E2E 两个 job 通过，Windows job 停在「工具链自检（`fetch-toolchain probe`：含空格 / 中文临时目录编译运行 hello world）」步骤，其后的 `verify` / `cargo test --workspace` / `gen-notices --check` / selftest / content-lint 在 CI 上尚未跑到；本机同一步骤通过。日志需要 GitHub 登录才能下载；**2(b) 已在本机复现并定位**（runner 的 ANSI 代码页 1252 表示不了中文，GCC 的 TEMP/TMP 路径变成 `?`），probe 与 spike 改为代码页不能表示中文时退到 ASCII TEMP 并打印跳过，见 §10.6 第 14 条与 §10.8；后续 run 52891970826 的 probe 已过，第 12 步失败的两个根因（CRLF checkout、夹具被 `.gitignore` 吃掉）见第 15 / 16 条，run 52898825786 的第三个根因（fetch-toolchain 单测的 ACP=936 假设）见第 17 条；**run 52903036825（`0021ea8`）三个 job 全部通过——main 上首次全绿**，Windows job 第 1–15 步全部执行 | 已关闭（run 52903036825） |
 | 阅读位置「重开不恢复」 | 1c 遗留，待用户复述 | 待用户复述 |
 | TBD-23 许可全文 | 2(b) 关闭，见 §10 | — |
@@ -157,7 +157,7 @@ debug 构建的 `sha2` 没有优化，(b) 级慢 7 倍，只影响开发态（de
 
 ## 9. 下一步
 
-**2(c) 验证**：稳定性测试（≥ 100 次混合提交）、标准账户 / 干净 VM（含断网）实测安装 / 卸载 / 数据目录、开机后首次冷启动；代码签名（TBD-19）在用户决定提供证书时开启（§10.3 D26）。2(b) 的打包与安装走查见 §10。
+**2(c) 验证**：稳定性 ≥ 100 次混合提交已自动化并实测（§11.2 / §11.3）；TBD-12 实验结论与 **D33 轻量修法（明确诊断 + 路径指引）**见 §11.4。剩余均为人工项：标准账户 / 干净 VM（含断网）实测安装 / 卸载 / 数据目录、开机后首次冷启动、`release.yml` 首跑（清单见 §11.5）；代码签名（TBD-19）在用户决定提供证书时开启（§10.3 D26）。2(b) 的打包与安装走查见 §10。
 
 ## 10. 阶段 2(b)：安装包 / 固定版 WebView2 / 许可全文
 
@@ -328,4 +328,88 @@ debug 构建的 `sha2` 没有优化，(b) 级慢 7 倍，只影响开发态（de
 | 单语言安装器 | 英文系统也是简体中文 | 记录 |
 | 人工走一遍 2(b) 流程 | 安装后设置页四组许可、点「查看全文」看 gcc 三份许可拼接、WebView2 组全文；卸载器两种勾选 | 本机人工 |
 | CI Windows job 失败 | run 52888051774（`d253096`）第 8 步 clippy 1.101 `assert_is_empty`，已修（`86e3e1f`）；run 52891970826（`86e3e1f`）第 12 步因 runner checkout 为 CRLF 与 `.gitignore` 吃掉 gen-notices 夹具失败，已修（`413e52f`，10.6 第 15 / 16 条）；run 52898825786（`413e52f`）第 12 步越过 packaging / content-lint，停在 fetch-toolchain 单测的 ACP=936 假设（10.6 第 17 条），已修并给第 12 步加 `--no-fail-fast`（`0021ea8`）；**run 52903036825（`0021ea8`）三个 job 全部通过——main 上首次全绿**：Windows job 第 1–15 步全部执行，fetch-webview2 / gen-notices / judge-cli / judge-core / judge-windows / quiz-core / storage 的测试与第 13–15 步（`gen-notices --check` / 矩阵表 / `content-lint`）首次在 CI 上真正执行 | 已关闭 |
-| TBD-12 收窄：非中文 locale + 非 ASCII 用户名 | 判题把编译期 `TEMP=TMP=<任务目录>\tmp` 指到 `%LOCALAPPDATA%\com.clearner.desktop\…`，用户名含系统 ACP 表示不了的字符（如 en-US Windows 的中文用户名）时 `as` 创建临时文件失败 → 学生看到的是 CE，实际是环境问题。中文 Windows（目标用户）不受影响。可选修法：编译期 TEMP 用任务目录的 8.3 短路径（`GetShortPathNameW`，依赖卷上启用 8.3 名）或单独的 ASCII 根；阶段 3 前决定 | 2(c) / 阶段 3 |
+| TBD-12 收窄：非中文 locale + 非 ASCII 用户名 | 判题把编译期 `TEMP=TMP=<任务目录>\tmp` 指到 `%LOCALAPPDATA%\com.clearner.desktop\…`，用户名含系统 ACP 表示不了的字符（如 en-US Windows 的中文用户名）时 `as` 创建临时文件失败 → 按现有分类逻辑是 **`SYSTEM_ERROR{TOOLCHAIN_UNAVAILABLE}`**（编译器退出码 1 但没有指向 `main.c` 的诊断），不是学生代码的 CE；本行此前「学生看到的是 CE」的写法不准确。中文 Windows（目标用户）不受影响。**2(c) 完成实验矩阵并由用户拍板 D33 方案 A（§11.4）：保持状态分类，命中 MSYS2 ANSI 路径失败特征时明确 message，设置页常驻安装路径 / 用户名指引；不实施硬链接树、ASCII 任务根或已被否定的 8.3 短路径** | 已关闭（D33；路径限制保留并明示） |
+
+## 11. 阶段 2(c)：稳定性自动化 + TBD-12 实验与决策
+
+### 11.1 范围
+
+- **自动化（本节）**：SRS NFR-REL-003 / E10 的「≥ 100 次正确、错误、超时混合提交」——`crates/application/tests/stability.rs`，真实 GCC + 真实 Windows 进程，覆盖 Rust 侧 `AppServices` / `JudgeManager` / storage / 事件 tap；主应用全程不重启。WebView2 / 前端不在其中（靠人工实测）。
+- **仍是人工项**：标准账户 / 干净 VM 断网安装与首启、卸载两种勾选、开机冷启动 ×5、`release.yml` 首跑与 artifact 比对（§11.5）。
+- **TBD-12**：实验矩阵与 D33 决策见 §11.4；按用户选定的方案 A 只改诊断 message 与设置页指引，不改目录布局或判题状态分类。
+
+### 11.2 稳定性测试设计
+
+命令：`cargo test --locked -p application --test stability -- --ignored --nocapture`（`#[ignore]`，默认 100 次；`CLEARNER_STABILITY_ITERATIONS` 改次数，< 100 打印「跳过不等于验证通过」；缺工具链打印跳过）。`tempfile` 隔离数据目录，3 个用户轮转，10 个固定场景一轮 × 10 轮，全部打 `hello-clearner`（1 公开 + 5 隐藏用例）。
+
+| # | 场景 | 模式 | 期望 |
+|---|---|---|---|
+| 1 | 正确（参考解答） | SUBMIT | `Ac`，写完成事实 |
+| 2 | 正确（参考解答） | RUN | `PublicPassed` |
+| 3 | 错误答案（模板） | SUBMIT | `Wa` |
+| 4 | 编译错误 | SUBMIT | `Ce` |
+| 5 | 死循环 | SUBMIT | `Tle` |
+| 6 | 持续申请并触碰内存（spike 的 `MEMORY_HOG` 同款） | SUBMIT | `Mle` |
+| 7 | 空指针写入 | SUBMIT | `Re` |
+| 8 | 无限输出 | SUBMIT | `Ole` |
+| 9 | 派生 3 个空转子进程后正常输出 | RUN | `PublicPassed`；子进程由 Job `KILL_ON_JOB_CLOSE` 回收 |
+| 10 | 死循环，启动 300 ms 后取消 | RUN | `Cancelled`；偶数轮 `cancel`（≤ 3 s），奇数轮 `begin_shutdown` → `abort_shutdown`（≤ 8 s，NFR-REL-008） |
+
+每次提交后的不变量：状态与 `persisted` 符合预期、事件 `sequence` 严格递增、`revision` 恰好 +1（If-Match）、`running_images_under([工具链, 数据根/tmp])` 轮询 ≤ 2 s 后为空（覆盖 gcc / cc1 / as / ld / collect2 与学生进程残留）、所有用户 `tmp/<uid>/` 下无 `judge-*` 目录。每轮结束在判题空闲时 `switch_user` 一次（走完整会话轮换）；第 3 / 7 轮在 TLE 判题进行中断言 `USER_SWITCH_BLOCKED{judge-active}`。收尾按 `min(该用户提交数, SUBMISSIONS_KEEP=20)` 断言摘要条数（裁剪计入）、完成事实只在轮到「正确 SUBMIT」的用户上出现。
+
+两个测量原语在 `judge_windows::process`（Win32 的家，各带单元测试）：`running_images_under`（ToolHelp 快照 + `OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION)` + `QueryFullProcessImageNameW`，只读、打不开的进程跳过）与 `own_working_set_bytes`（`GetProcessMemoryInfo`）。判题流程本身不做进程枚举，只按 Job 回收（避免 PID 复用误杀）。
+
+**场景 9 的两个实测事实**（写测试时踩到，值得记录）：
+
+1. 判题**只等主进程退出 + 两路管道 EOF**（`judge-core` 另有 DRAIN_GRACE 兜底），**不等整棵进程树**。所以「父进程 AC、子进程仍在空转」是合法且确定的通过路径，子进程由 Job 句柄关闭时的 `KILL_ON_JOB_CLOSE` 回收；任务目录能删除本身就是强信号（子进程活着时 `main.exe` 被映像锁定）。
+2. 子进程若通过 `CopyFileA` 复制自身 exe 再启动，**首次运行时杀毒软件逐个扫描新 exe** 会把父进程拖过 2 s 用例限时，状态在 `PublicPassed` / `Tle` 之间抖动（实测两种都出现过）。因此场景 9 改为直接以自身镜像 `CreateProcessA`（`bInheritHandles = FALSE`，子进程不持有判题管道），不复制 exe。
+
+### 11.3 实测（2026-12-31，本机 ACP 936，真实 ucrt64 工具链）
+
+| 项 | debug（`cargo test`） | release（`--release`） |
+|---|---|---|
+| 提交总数 / 总耗时 | 100 / 72 s | 100 / 85 s |
+| 状态分布 | `Ac` 10、`PublicPassed` 20、`Wa` 10、`Ce` 10、`Tle` 10、`Mle` 10、`Re` 10、`Ole` 10、`Cancelled` 10 | 同左（各场景计数一致） |
+| 单次提交耗时 p50 / p95 / max | 362 / 2214 / 2260 ms | 430 / 2453 / 4326 ms |
+| 取消最大耗时 | 16 ms | 140 ms |
+| 关闭握手最大耗时（含取消在途任务） | 32 ms | 62 ms |
+| 自身工作集：首采样 → 末采样 | 14.6 → 14.8 MiB | 11.1 → 11.7 MiB |
+| 第 3 采样点 → 末点增长 / 后半段斜率 | +225 280 B / +9 830 B·轮⁻¹ | +507 904 B / +46 694 B·轮⁻¹ |
+| 残留进程 / 残留任务目录 | 0 / 0 | 0 / 0 |
+
+内存复核阈值（与 D32 同思路「实测基线 + 复核阈值」，不是硬性承诺）：第 3 个采样点（热身结束）到末点总增长 ≤ 32 MiB，后半段最小二乘斜率 ≤ 1 MiB/轮。实测比阈值低约两个数量级。工作集测的是**测试进程自身**（`AppServices` + SQLite + tokio），不是学生进程。第三次 debug 复跑同样 100/100（86 s，增长 +147 456 B，斜率 −26 624 B/轮）——本机连续三次全绿后，`ci.yml` Windows job 在 `cargo test --workspace` 之后加了同一条稳定性步骤（架构 §18.2）。lint 清理后的最终代码状态又做第四次 debug 复跑，同样 100/100（71 s，增长 +339 968 B，斜率 +18 022 B/轮，取消最大 16 ms，关闭握手最大 31 ms，残留 0 / 0）。
+
+**一次未复现的异常**：首轮尝试中第 4 轮（round index 3）的关闭握手返回 `timed_out = true`（取消 5 s 未收尾 → 走 `force_finish` 强制收尾，架构 §9.2 允许的降级路径）。随后针对性探针（编译中取消 ×20 + 运行中取消 ×20）全部 ≤ 1.2 s，带完整 tracing 的 100 次跑也全部 ≤ 32 ms，未再复现；当时首轮运行伴随杀毒软件对新 exe 的扫描（场景 9 的抖动同源）。测试保留 `timed_out == false` 的严格断言——若 CI 上出现，应按真实缺陷排查而不是放宽。
+
+### 11.4 TBD-12 实验矩阵（2026-12-31，本机 ACP 936，用 GBK 表示不了的 emoji 构造不可表示路径）
+
+| 编号 | 布置 | 结果 |
+|---|---|---|
+| E0 | 全 ASCII 基线（显式 `PATH=<ucrt64>\bin`、TEMP/TMP ASCII） | 成功 |
+| E1 | 工具链经 emoji **junction**、TEMP ASCII | 成功——但 junction 被 GCC `realpath` 解析回真实 ASCII 路径，**不能**代表真实安装场景 |
+| E2 / E5 | 工具链 ASCII，仅 TEMP/TMP 非 ASCII | 失败：`as: Fatal error: can't create …\ccXXXX.o: Invalid argument` |
+| E4 | 工具链真实位于非 ASCII 目录、TEMP ASCII | 失败：`collect2.exe: fatal error: cannot find 'ld'`——**工具链自身路径也受 ACP 限制**，只修 TEMP 是半修 |
+| E6 | 工具链 / TEMP ASCII，`-o` 输出文件在非 ASCII 目录 | 失败：`ld.exe: cannot open output file`——**任务目录也必须是 ASCII** |
+| E7 | 仅源文件路径非 ASCII | 成功 |
+| E8 | 工具链 / 任务目录用 8.3 短路径 | 失败：gcc 内部把短路径展开回长路径，`liblto_plugin.dll` 加载失败 |
+| E9 | E8 + `-fno-use-linker-plugin` | 仍失败：`ld` 无法打开输出文件；且中文目录的短名形如 `真实~1`，在 en-US ACP 下依然不可表示 |
+| E10 | 真实非 ASCII 工具链经 **ASCII 硬链接树**、原始冻结编译参数 | 编译、运行成功（硬链接树不被 `realpath` 穿透） |
+
+**实验结论**：① 8.3 短路径方案被实验否定，不实施；② 完整修法 = ASCII 工具链硬链接树 **+** ASCII 任务根（E6 证明只搬工具链不够），还要一并设计运行目录位置、多用户 ACL、卸载清理，属于较大的布局改动；③ 轻量选项是只做明确诊断 + 安装路径 / 用户名指引。
+
+**D33（2026-12-31，用户拍板方案 A：轻量诊断与指引）**：TBD-12 作为已知平台限制关闭决策，不实施完整 ASCII 运行目录，也不恢复被 E8 / E9 否定的短路径。具体实现：
+
+- **状态分类不变**：E2 / E4 / E6 仍是 `SYSTEM_ERROR{TOOLCHAIN_UNAVAILABLE}`，学生 CE、其它系统错误与 SRS 7.6 的优先级均不变。
+- `judge-core::diagnostics::looks_like_ansi_path_failure` 识别实测 stderr 形态：`can't create` 或 `cannot open output file` 与 `Invalid argument` 同时出现（E2 / E6），或 `cannot find 'ld'`（E4）。命中时 `service.rs` 保留 `TOOLCHAIN_UNAVAILABLE`，只把 message 改为：若安装目录 / 数据目录含当前系统 ANSI 代码页无法表示的字符，则属于 TBD-12；建议使用纯 ASCII 的 Windows 用户名和安装路径，或把系统区域设置改为中文（简体，中国），并指向「设置 → 工具链」。`Permission denied` 不匹配；`cannot find 'ld'` 也可能是工具链残缺，所以 message 是条件说明，不断言路径就是根因。
+- 设置页工具链区新增常驻 `[data-toolchain-path-limit]` 指引：`Ready` 也显示，因为 files.json 完整性校验不覆盖 ANSI 路径限制。内容覆盖非 ASCII 用户名 / 安装目录 / 数据目录、纯 ASCII 与系统区域设置两种修复方向，并明确中文 Windows 默认配置不受影响。
+- 测试：`diagnostics` 单测固定 E2 / E4 / E6 样本与学生 CE、`Permission denied` 反例；`judge-core/tests/service.rs` 断言该失败仍是 `ToolchainUnavailable` 且 message 含 `TBD-12` / `ANSI` / `纯 ASCII`；Playwright `toolchain.spec.ts` 断言 `Ready` 下指引可见。
+
+未采用的完整 ASCII 硬链接树方案仅保留以上实验结论，不列为待做项；若未来目标用户范围改变，需要重新立项评估目录布局、ACL 与卸载清理。
+
+### 11.5 人工项清单（2(c) 收尾，需用户执行）
+
+- [ ] 标准账户安装（无 UAC 提权）、首启、判题、卸载两种勾选（删 / 不删数据目录）。
+- [ ] 干净 VM 断网：安装（不下载 WebView2 / GCC）、首启、判题、卸载；设置页四组许可与 gcc 许可全文。
+- [ ] 开机后首次冷启动 ×5（含 (b) 级工具链校验），记录耗时。
+- [ ] `release.yml` 首跑（`v*` tag 或手动触发），下载 artifact 比对 `.sha256` 与 `build-info.txt`。
+- [ ] 人工走一遍 2(a) / 2(b) 界面流程（§8 / §10.8 已列明细）。

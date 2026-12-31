@@ -961,7 +961,7 @@ Windows 和后续 Linux 应尽量使用相同 GCC major 版本。Linux 的 glibc
       └─ cases\<caseId>\
 ```
 
-临时目录路径**必须包含 `userId` 段**（SRS 9.1 要求绑定用户 ID 和任务 ID）：排查问题时能直接定位到是哪个用户的哪个任务，且清扫时可以按用户隔离。放在 `%LOCALAPPDATA%` 下而不是系统 `TEMP`，是因为 `TEMP` 可能被系统清理工具或其他程序删除，且不保证对当前用户可写。建议整条路径保持 ASCII-only（工具链可重定位性与非 ASCII 路径是两件事，见 SRS TBD-12）：编译期 `TEMP`/`TMP` 指到任务目录的 `tmp\`，而 MSYS2 的 `cc1` / `as` 用 ANSI API 在 TEMP 下创建 `.s` / `.o`，路径字符必须是系统 ANSI 代码页能表示的——中文 Windows（ACP 936）的中文用户名可用，非中文 locale 的非 ASCII 用户名会让 `as` 报 `can't create … .o`（2(b) 在 CI 上复现，见 `phase-2-report.md` §10.6 第 14 条）；整条判题链路本身走宽字符 API，cwd / 相对文件名不受影响。修法（任务目录改用 8.3 短路径作 TEMP，或单独的 ASCII 根）留阶段 3 前决定。
+临时目录路径**必须包含 `userId` 段**（SRS 9.1 要求绑定用户 ID 和任务 ID）：排查问题时能直接定位到是哪个用户的哪个任务，且清扫时可以按用户隔离。放在 `%LOCALAPPDATA%` 下而不是系统 `TEMP`，是因为 `TEMP` 可能被系统清理工具或其他程序删除，且不保证对当前用户可写。建议整条路径保持 ASCII-only（工具链可重定位性与非 ASCII 路径是两件事，见 SRS TBD-12）：编译期 `TEMP`/`TMP` 指到任务目录的 `tmp\`，而 MSYS2 的 `cc1` / `as` 用 ANSI API 在 TEMP 下创建 `.s` / `.o`，路径字符必须是系统 ANSI 代码页能表示的——中文 Windows（ACP 936）的中文用户名可用，非中文 locale 的非 ASCII 用户名会让 `as` 报 `can't create … .o`（2(b) 在 CI 上复现，见 `phase-2-report.md` §10.6 第 14 条）；整条判题链路本身走宽字符 API，cwd / 相对文件名不受影响。**2(c) 实验（`phase-2-report.md` §11.4）进一步确认工具链自身路径与 `-o` 输出目录同样受 ACP 限制，8.3 短路径修法被否定。D33 采用轻量方案 A**：保持 `SYSTEM_ERROR{TOOLCHAIN_UNAVAILABLE}` 分类，`judge-core::diagnostics::looks_like_ansi_path_failure` 命中实测的 `as` / `ld` 失败特征时，仅在 message 中说明 TBD-12 与修复方向；设置页工具链区以 `[data-toolchain-path-limit]` 常驻展示纯 ASCII 用户名 / 安装路径与系统区域设置指引。不实施 ASCII 硬链接树或 ASCII 任务根。
 
 安装目录中的教程、测试和模板视为只读资源，不在其中保存用户进度。代码目录只使用后端生成的不可变 `userId`，不能使用可重复、可修改的显示名称。卸载默认保留所有用户数据，并在卸载说明中明确；卸载器的「删除应用数据」勾选框（默认不勾）才删除上述数据目录（SRS DAT-006）。
 
@@ -1336,7 +1336,7 @@ flowchart LR
 | 跨重启恢复（Rust 集成测试） | 代码、阅读位置、字号、当前用户、未完成草稿的落库与重载；直接调用存储层，不经 WebView |
 | 桌面冒烟（`tauri-driver`） | **手动回归，不进 CI**：Tauri on Windows 需要 `tauri-driver` + 与 WebView2 同版本的 msedgedriver，跨进程重启与窗口重挂载极脆弱，把它当作主力 E2E 会让 CI 长期红。它只验证「真 WebView + 真 Rust + 真数据目录」这条链路能走通：启动 → 建档 → 学习路径 → 练习（键入 / 自动保存 / 运行 / 提交）→ 教程 → 测验 → 切换 / 重命名 / 删除用户 → 设置（字号、工具链校验、四组许可与按需全文）→ 关闭握手 → 重开恢复 → 清空进度 → 单实例 |
 | 安装验收 | 干净 Windows 断网、无开发工具、WebView2 和 GCC 均不下载；卸载默认保留所有用户代码、进度和成绩。**2(b)**：开发机上对 `npm run desktop:bundle` 产物做安装 / 卸载 / 对已安装 exe 跑冒烟的走查（`docs/phase-2-report.md` §10）；标准账户 + 干净 VM 断网实测留 2(c) |
-| 稳定性测试 | 至少 100 次混合提交，无持续进程、临时目录和内存增长 |
+| 稳定性测试 | 至少 100 次混合提交，无持续进程、临时目录和内存增长。**2(c)**：`crates/application/tests/stability.rs`（`#[ignore]` 手动跑，真实 GCC + 真实 Windows 进程；每次提交后扫描工具链 / 任务根下的进程镜像与 `judge-*` 目录，每 10 次采样自身工作集；取消 ≤ 3 s、关闭握手 ≤ 8 s），实测见 `docs/phase-2-report.md` §11 |
 
 **实现落点（阶段 1c）**：
 
@@ -1358,7 +1358,7 @@ flowchart LR
 
 Linux CI 的目的在于尽早发现平台无关层被 Windows API 污染，不等于提供 Linux 用户安装包。
 
-**当前实现（`.github/workflows/ci.yml`，阶段 1c）**：`windows` job —— 前端 `typecheck` / `test` / `build` / `check:offline` → `cargo fmt --check` + clippy → 按 `packaging/toolchain.lock.json` 拉取 ucrt64 工具链 → `cargo test --workspace` → `judge-cli selftest` → `content-lint --profile coverage`（含 ⑨）→ `gen-notices --check`（2(a) 起比对 lock 一致性与缺许可证条目，2(b) 起同时比对许可全文）；`linux` job —— `cargo test -p judge-core -p quiz-core -p storage -p content -p content-lint`（无工具链，`*_with_toolchain` 用例打印跳过）→ 同集合 clippy → `content-lint --profile coverage --skip regression` → `cargo check --workspace --exclude clearner-desktop`；`e2e` job —— `npx playwright install --with-deps chromium` → `npm run test:e2e`（webServer 自起 `vite --mode e2e`，CI 不复用已有服务器，失败上传 `test-results/`）。桌面冒烟仍是手动；安装验收的手动部分也是手动。
+**当前实现（`.github/workflows/ci.yml`，阶段 1c）**：`windows` job —— 前端 `typecheck` / `test` / `build` / `check:offline` → `cargo fmt --check` + clippy → 按 `packaging/toolchain.lock.json` 拉取 ucrt64 工具链 → `cargo test --workspace` → **稳定性 100 次混合提交（2(c)，`application --test stability -- --ignored`，真实 GCC）** → `judge-cli selftest` → `content-lint --profile coverage`（含 ⑨）→ `gen-notices --check`（2(a) 起比对 lock 一致性与缺许可证条目，2(b) 起同时比对许可全文）；`linux` job —— `cargo test -p judge-core -p quiz-core -p storage -p content -p content-lint`（无工具链，`*_with_toolchain` 用例打印跳过）→ 同集合 clippy → `content-lint --profile coverage --skip regression` → `cargo check --workspace --exclude clearner-desktop`；`e2e` job —— `npx playwright install --with-deps chromium` → `npm run test:e2e`（webServer 自起 `vite --mode e2e`，CI 不复用已有服务器，失败上传 `test-results/`）。桌面冒烟仍是手动；安装验收的手动部分也是手动。
 
 **发布前流水线（`.github/workflows/release.yml`，阶段 2(b)，决策 D30）**：`v*` tag 或 `workflow_dispatch` 触发，`windows-latest` 单 job —— `npm ci` → `cargo fetch --locked` → `fetch-toolchain fetch/verify` → `content-lint --profile release` → `fetch-webview2 fetch/verify` → `gen-notices --check` → Vitest → `npm run desktop:bundle`（即 §16.1 的 `tauri build --config` 叠加打包 overlay）→ `check:offline` → 形状检查（恰好一个 `*-setup.exe`、`target/release` 下无 `.toolchain/cache`、ucrt64 文件数 = `files.json.fileCount`）→ 输出 SHA-256 旁车文件与 `build-info.txt`（ref / commit / rustc / tauri-cli 版本、安装包与安装后体积；超过 SRS NFR-PKG-005 复核阈值 500 MiB / 2 GiB 时 `::warning::` 告警但不失败）→ `upload-artifact`（14 天）。不签名（D26）、不建 GitHub Release、不向任何外部服务上传；`.toolchain/cache`、`.webview2/cache`、`%LOCALAPPDATA%\tauri`（NSIS 工具）三处按各自 lock 的哈希缓存，打包后删掉 `target/release` 下的资源副本再让 rust-cache 存缓存。它不替代 ci.yml 的测试；tag 前应先让 main 上的 CI 全绿。
 

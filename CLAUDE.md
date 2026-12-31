@@ -4,14 +4,14 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## 当前范围与文档
 
-当前实现是 **阶段 0(a) Windows 判题命令行样机 + 阶段 0(b) 桌面最小骨架 + 阶段 1(a) 内容层与多题工作区 + 阶段 1(b) 学习路径 / 教程阅读进度 / 字号设置 + 阶段 1(c) 测验闭环 / 用户切换 / 清空学习进度 / 第三方许可 / Playwright E2E + 阶段 2(a) 档案重命名 / 删除、工具链三段自检、Rust / npm 许可清单、日志总大小上限 + 阶段 2(b) NSIS 安装包 / 固定版 WebView2 随包、数据目录改名、许可全文内嵌、release 工作流**，并已补齐首版内容包（Tauri 2 + React + CodeMirror 6 + SQLite；只读内容包 `content/`：12 个大单元、24 个小单元、24 篇教程、36 道练习、12 份测验），不是完整产品。`quiz-core`、测验页 / 成绩历史、用户切换、`clear_progress`、`rename_user` / `delete_user`、`files.json` 三段自检（`Corrupt` 态 + 手动重新校验）、编译期内嵌的四组许可清单与按需许可全文、启动期日志清扫、`npm run desktop:bundle` 产出的 NSIS 安装包（`currentUser`、固定版 WebView2 + `content/` + `.toolchain/` 随包，数据目录 `%LOCALAPPDATA%\com.clearner.desktop`）都已是现有代码；`docs/system-architecture.md` 中的代码签名（TBD-19，2(b) 决定暂不签名）、稳定性与标准账户 / 干净 VM 实测（2(c)）、Linux 桌面仍是规划。不要把设计文档中的规划当作现有代码。
+当前实现是 **阶段 0(a) Windows 判题命令行样机 + 阶段 0(b) 桌面最小骨架 + 阶段 1(a) 内容层与多题工作区 + 阶段 1(b) 学习路径 / 教程阅读进度 / 字号设置 + 阶段 1(c) 测验闭环 / 用户切换 / 清空学习进度 / 第三方许可 / Playwright E2E + 阶段 2(a) 档案重命名 / 删除、工具链三段自检、Rust / npm 许可清单、日志总大小上限 + 阶段 2(b) NSIS 安装包 / 固定版 WebView2 随包、数据目录改名、许可全文内嵌、release 工作流 + 阶段 2(c) 稳定性自动化 + TBD-12 方案 A 诊断 / 路径指引（D33；100 次混合提交已实测，人工实测项未做）**，并已补齐首版内容包（Tauri 2 + React + CodeMirror 6 + SQLite；只读内容包 `content/`：12 个大单元、24 个小单元、24 篇教程、36 道练习、12 份测验），不是完整产品。`quiz-core`、测验页 / 成绩历史、用户切换、`clear_progress`、`rename_user` / `delete_user`、`files.json` 三段自检（`Corrupt` 态 + 手动重新校验）、编译期内嵌的四组许可清单与按需许可全文、启动期日志清扫、`npm run desktop:bundle` 产出的 NSIS 安装包（`currentUser`、固定版 WebView2 + `content/` + `.toolchain/` 随包，数据目录 `%LOCALAPPDATA%\com.clearner.desktop`）都已是现有代码；`docs/system-architecture.md` 中的代码签名（TBD-19，2(b) 决定暂不签名）、稳定性与标准账户 / 干净 VM 实测（2(c)）、Linux 桌面仍是规划。不要把设计文档中的规划当作现有代码。
 
 - `docs/software-requirements-specification.md`：需求、判题状态和错误码的规范来源。
 - `docs/system-architecture.md`：协议、判题顺序、结果优先级、桌面分层与持久化设计；§13 内容架构；§16.1 安装布局。
 - `docs/phase-0-report.md`：阶段 0(a) 已冻结的工具链参数、Windows 实测结论及未决人工项。
 - `docs/phase-0b-report.md`：阶段 0(b) 冻结的桌面决策（目录、IPC 形状、revision 契约、关闭握手、单实例、SQLite 参数）、实测数据及未决人工项。
 - `docs/phase-1-report.md`：阶段 1 决策与实测（1(a) 主体章节 + §11 子阶段 1(b) + §12 子阶段 1(c)）。
-- `docs/phase-2-report.md`：阶段 2(a) 决策 D16–D22（§1–§9）+ 阶段 2(b) §10（决策 D23–D32、打包实测、安装 / 卸载走查与遗留项）。
+- `docs/phase-2-report.md`：阶段 2(a) 决策 D16–D22（§1–§9）+ 阶段 2(b) §10（决策 D23–D32、打包实测、安装 / 卸载走查与遗留项）+ 阶段 2(c) §11（稳定性 100 次实测、TBD-12 实验矩阵与 D33 轻量修法、剩余人工项）。
 - `docs/content-outline.md`：首版 12 个大单元、24 个小单元、36 道编程练习与 12 份测验的最终清单及边界设计（TBD-06b）。
 - `docs/content-sources.md`：外部主题参考、许可证核查与原创边界；不要把来源文件放进 `content/` 白名单目录。
 - `tests/fixtures/README.md`：判题夹具格式与通用断言、内容包夹具 `content/valid-minimal`、Schema 反向夹具 `schema-negative/`、标题锚点双解析器夹具 `markdown-headings/`、工具链清单夹具 `toolchain-files/minimal/`（fetch-toolchain 与 application 同读）、许可清单夹具 `notices/`（四个 lock 快照 + `license-tree/`）。
@@ -54,6 +54,7 @@ cargo fmt --all --check
 cargo clippy --workspace --all-targets --locked -- -D warnings
 cargo test --workspace --locked
 cargo run --locked -p judge-cli -- selftest
+cargo test --locked -p application --test stability -- --ignored --nocapture   # 2(c) 稳定性：100 次混合提交 + 真实 GCC，本机约 1.5 分钟；实测见 phase-2-report §11
 cargo run --locked -p content-lint -- --profile coverage      # 内容包全检（含真实 GCC 回归）；改 content/ 后必跑
 ```
 
@@ -382,6 +383,18 @@ stdin EOF 依赖自定义 `StdinWriter`：先 `FlushFileBuffers`，再关闭服�
 - 对已安装的 exe 跑冒烟：`CLEARNER_SMOKE_EXE = %LOCALAPPDATA%\Clearner\clearner.exe` + `CLEARNER_SMOKE_EMBEDDED = 1`；此时 WebView2 用随包的固定运行时（159.0.4402.78），msedgedriver 必须与**它**同版本（不是系统 Evergreen 的版本）。数据目录仍被冒烟隔离到 `target/smoke-data`，但 WebView2 用户数据 `<identifier>\EBWebView\` 会写真实位置。
 - 冒烟 77 项（2(a) 的 76 + 「gcc 许可全文可用、可收起」）；E2E 25 个用例（`notices.spec.ts` 四组 + 全文按需 / 收起 / 未收录 / 共用 textId）；桌面 crate 测试 38 个（`data_dir` 2 + `dto` 27 + `packaging` 5 + `logging` 4）。
 - 改打包 / 许可全文 / 数据目录相关代码后必跑：`cargo test --locked -p clearner-desktop`（含 `packaging` / `data_dir` / `dto`）、`cargo test --locked -p application --lib notices`、`cargo test --locked -p fetch-webview2`、`cargo run -q -p gen-notices -- --check`、`cd frontend; npm run test && npm run test:e2e`；改 overlay / 语言文件 / `.webview2` 版本后再打一次包并重跑已安装 exe 的冒烟。
+
+## 阶段 2(c) 契约：稳定性测试
+
+- `crates/application/tests/stability.rs`（`#![cfg(windows)]` + `#[ignore]`）是 SRS **NFR-REL-003 / E10** 的自动化部分：同一进程内 `bootstrap` 一次（主应用不重启）、3 个用户轮转、10 个固定场景一轮 × 10 轮 = 100 次混合提交，真实 GCC + 真实 Windows 进程，不经 Tauri / WebView2（那部分靠人工实测）。数据目录用 `tempfile` 隔离，绝不碰真实数据目录。
+- 运行：`cargo test --locked -p application --test stability -- --ignored --nocapture`。`CLEARNER_STABILITY_ITERATIONS` 改次数（按 10 取整；< 100 末尾打印「跳过不等于验证通过」）；缺工具链打印跳过原因直接返回——跳过不等于通过。
+- 10 个场景：正确 SUBMIT（`Ac`）/ 正确 RUN（`PublicPassed`）/ WA / CE / TLE / MLE / RE / OLE / 派生子进程 / 取消（偶数轮 `cancel`，奇数轮 `begin_shutdown` → `abort_shutdown`，不真退出进程）。场景 9 的子进程**直接以自身镜像启动、不复制 exe**（杀毒软件扫描新复制的 exe 曾把父进程拖过 2 s 用例限时，状态在 `PublicPassed` / `Tle` 间抖动），`bInheritHandles = FALSE`：判题只等主进程退出 + 两路管道 EOF（`judge-core` 的 DRAIN_GRACE 兜底），**不等整棵树**；空转的子进程由 Job `KILL_ON_JOB_CLOSE` 回收。
+- 每次提交后的不变量：状态与 `persisted`、事件 `sequence` 严格递增、`revision` 恰好 +1、`running_images_under([工具链, 数据根/tmp])` 轮询 ≤ 2 s 后为空、所有用户 `tmp/<uid>/` 下无 `judge-*` 目录。取消 ≤ 3 s、关闭握手 ≤ 8 s（NFR-REL-008）。
+- 内存阈值是「实测基线 + 复核阈值」（同 D32 思路）：第 3 个采样点到末点的自身工作集总增长、后半段最小二乘斜率，数值与实测见 `docs/phase-2-report.md` §11。测的是**测试进程自身**（含 `AppServices` / SQLite / tokio），不是学生进程（学生上限 256 MiB 由 Job 保证）。
+- 测量原语在 `judge_windows::process`：`running_images_under`（ToolHelp 快照 + `QueryFullProcessImageNameW`，只读、打不开的进程跳过）与 `own_working_set_bytes`（`GetProcessMemoryInfo`）；对应 windows feature `Win32_System_Diagnostics_ToolHelp` / `Win32_System_ProcessStatus`。判题流程本身不做进程枚举（只按 Job 回收，避免 PID 复用误杀），这些只给测试用。
+- 真实工具链定位共用 `application/tests/common/mod.rs::real_toolchain_dir`（`CLEARNER_TOOLCHAIN_DIR` → 仓库 `.toolchain/ucrt64`），与 `application.rs` 的真实工具链用例同一份。
+- CI：`ci.yml` Windows job 在 `cargo test --workspace` 之后跑同一条命令（本机连续 3 次全绿后才加入）；runner 的数据目录走 tempfile（`%TEMP%` 为 ASCII），不触发 TBD-12。排障用 `CLEARNER_TRACE=1` + `RUST_LOG=application=debug,judge_core=debug`（dev-dependency `tracing-subscriber`）把 tracing 打到 stderr。
+- **TBD-12 / D33（方案 A）**：工具链路径、编译期 TEMP/TMP、`-o` 输出目录都受系统 ANSI 代码页限制；8.3 短路径已被实验否定，不实施硬链接树或 ASCII 任务根。`judge-core::diagnostics::looks_like_ansi_path_failure` 只识别实测的 `as` / `ld` 失败形态（`can't create` / `cannot open output file` + `Invalid argument`，或 `cannot find 'ld'`），命中时只把 `SYSTEM_ERROR{TOOLCHAIN_UNAVAILABLE}` 的 message 改成 TBD-12 与修复指引，**不改学生 CE / 系统错误分类**；`Permission denied` 不匹配。设置页工具链区的 `[data-toolchain-path-limit]` 常驻说明纯 ASCII 用户名 / 安装路径与系统区域设置两种修复方向（Ready 也显示，完整性校验不覆盖路径限制）。
 
 ## 真实工具链回归
 
