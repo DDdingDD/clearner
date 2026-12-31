@@ -1,7 +1,8 @@
 # 阶段 2(b) 安装包构建（架构 §18.2；决策 D30）：
 # - 触发：`v*` tag 或手动；只在 Windows 跑，产出 NSIS 安装包（固定版 WebView2 + 内容包 + 工具链随包，架构 §16.1）；
 # - 不签名（TBD-19 开放，overlay 里没有任何签名键位）、不建 GitHub Release、不上传到任何外部服务——
-#   产物只作为 workflow artifact 保留 14 天，附带 SHA-256 旁车文件；
+#   产物只作为 workflow artifact 保留 14 天，附带 SHA-256 旁车文件与 build-info.txt（含安装包 / 安装后体积，
+#   超过 SRS NFR-PKG-005 复核阈值时只告警不失败，D32）；
 # - 测试 / clippy / E2E 由 ci.yml 负责，这里只做打包前置检查（锁文件一致、内容包 release 全检、许可清单与全文未漂移、
 #   前端单元测试）和打包后的形状检查（`target/release` 下没有 `.toolchain/cache`，dist 不引用远程资源）。
 
@@ -117,7 +118,10 @@ jobs:
           if ($actual -ne $expected) { throw "ucrt64 文件数 $actual != files.json fileCount $expected" }
           Write-Host "ucrt64 资源文件数：$actual（与 files.json 一致）"
 
-      - name: 记录体积与 SHA-256（旁车文件随 artifact 上传）
+      # SRS NFR-PKG-005 / TBD-04（决策 D32）：体积按「实测基线 + 复核阈值」管理，不作硬性承诺——超过阈值只告警
+      # （::warning::）不失败，但升级 WebView2 / 工具链前必须重新评估。安装后体积 ≈ target/release 下 clearner.exe +
+      # content/ + .toolchain/ + .webview2/ 之和（NSIS 生成的卸载器约 1 MiB，不计）；首版基线 342.42 MiB / 1121.9 MiB。
+      - name: 记录体积与 SHA-256（旁车文件随 artifact 上传；超 NFR-PKG-005 复核阈值时告警不失败）
         shell: pwsh
         env:
           REF_NAME: ${{ github.ref_name }}
@@ -125,14 +129,25 @@ jobs:
         run: |
           $installer = Get-ChildItem target/release/bundle/nsis/*-setup.exe
           $hash = (Get-FileHash $installer.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
-          $mib = [math]::Round($installer.Length / 1MB, 1)
+          $installerMiB = [math]::Round($installer.Length / 1MB, 1)
+          # clearner.exe 单独取：Get-ChildItem -Recurse 传文件路径会把该文件返回两次（重复计数）
+          $installedBytes = (Get-Item target/release/clearner.exe).Length + (Get-ChildItem target/release/content, target/release/.toolchain, target/release/.webview2 -Recurse -File | Measure-Object Length -Sum).Sum
+          $installedMiB = [math]::Round($installedBytes / 1MB, 1)
           "$hash  $($installer.Name)" | Out-File -Encoding utf8 -NoNewline "$($installer.FullName).sha256"
-          Write-Host "$($installer.Name)  $mib MiB  sha256=$hash"
+          Write-Host "$($installer.Name)  $installerMiB MiB  sha256=$hash"
+          Write-Host "安装后体积 ≈ $installedMiB MiB（clearner.exe + content/ + .toolchain/ + .webview2/）"
+          if ($installerMiB -gt 500) {
+            Write-Output "::warning::安装包 $installerMiB MiB 超过复核阈值 500 MiB（SRS NFR-PKG-005 / TBD-04）：升级 WebView2 / 工具链前重新评估体积与分发方案"
+          }
+          if ($installedMiB -gt 2048) {
+            Write-Output "::warning::安装后体积 $installedMiB MiB 超过复核阈值 2 GiB（SRS NFR-PKG-005 / TBD-04）：升级 WebView2 / 工具链前重新评估体积与分发方案"
+          }
           $tauriCli = (Get-Content frontend/node_modules/@tauri-apps/cli/package.json | ConvertFrom-Json).version
           $info = @(
             "name=$($installer.Name)"
             "bytes=$($installer.Length)"
             "sha256=$hash"
+            "installed_bytes_approx=$installedBytes"
             "ref=$env:REF_NAME"
             "commit=$env:COMMIT_SHA"
             "rustc=$(rustc --version)"

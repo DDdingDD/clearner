@@ -1,6 +1,6 @@
 # 阶段 2(a) 应用层补全 + 阶段 2(b) 打包 — 实施报告
 
-> 状态：**阶段 2(a) 已提交并 push（`65a5337..103dce9` 七个提交 + `075f955` CI 修复，HEAD == `origin/main`，2026-12-30）；阶段 2(b) 开发完成、尚未提交（§10）。**2(a) 范围：USR-006 重命名 / 删除档案、INS-003 工具链三段自检、INS-006 Rust / npm 全量许可清单、日志总大小上限、文档漂移修正。2(a) **不在范围**：安装包 / WebView2 / `content/` 安装布局（TBD-08）、代码签名（TBD-19）、许可全文（TBD-23）——三项由 2(b) 处理（§10）；稳定性 ≥ 100 次与标准账户 / 干净 VM 实测留 2(c)。结构沿用 `phase-1-report.md`，决策编号接 1(c) 的 D15（2(a) D16–D22，2(b) D23–D31）。
+> 状态：**阶段 2(a) 已提交并 push（`65a5337..103dce9` 七个提交 + `075f955` CI 修复，HEAD == `origin/main`，2026-12-30）；阶段 2(b) 开发完成、尚未提交（§10）。**2(a) 范围：USR-006 重命名 / 删除档案、INS-003 工具链三段自检、INS-006 Rust / npm 全量许可清单、日志总大小上限、文档漂移修正。2(a) **不在范围**：安装包 / WebView2 / `content/` 安装布局（TBD-08）、代码签名（TBD-19）、许可全文（TBD-23）——三项由 2(b) 处理（§10）；稳定性 ≥ 100 次与标准账户 / 干净 VM 实测留 2(c)。结构沿用 `phase-1-report.md`，决策编号接 1(c) 的 D15（2(a) D16–D22，2(b) D23–D32）。
 
 ## 1. 范围与产出
 
@@ -189,7 +189,7 @@ debug 构建的 `sha2` 没有优化，(b) 级慢 7 倍，只影响开发态（de
 | NFR-PKG-002 免管理员、不改 PATH | ✓ | `installMode: currentUser`；本机非提权启动安装器无 UAC，向导默认 `$INSTDIR = C:\Users\a\AppData\Local\Clearner`，注册表只写 `HKCU\…\Uninstall\Clearner`（`InstallLocation` / `UninstallString` / `EstimatedSize` 1 148 901 KiB）；标准账户实测留 2(c) |
 | NFR-PKG-003 第三方许可 | ✓ | 四组清单 + 许可全文（373 份）；无全文的 61 条在设置页明确说明原因，不静默 |
 | NFR-PKG-004 工具链版本与清单 | ✓ | `files.json` / `report.json` / `licenses.txt` 随包位于 `<INSTDIR>\.toolchain\`；设置页「1910 个文件 · 163.1 MB」+ 校验记录 |
-| NFR-PKG-005 / TBD-04 体积 | 实测 | 安装包 359 053 740 B（342.42 MiB）；安装后 1 176 475 670 B（1121.9 MiB），其中 WebView2 984 237 682 B（938.6 MiB）、工具链 171 018 102 B（163.1 MiB）、主程序 20 393 472 B（19.45 MiB）、内容包 0.4 MiB |
+| NFR-PKG-005 / TBD-04 体积 | ✓（基线 + 复核阈值） | 安装包 359 053 740 B（342.42 MiB）；安装后 1 176 475 670 B（1121.9 MiB），其中 WebView2 984 237 682 B（938.6 MiB）、工具链 171 018 102 B（163.1 MiB）、主程序 20 393 472 B（19.45 MiB）、内容包 0.4 MiB。WebView2 占安装后约 84%，体积主要由微软发版决定——用户 2026-12-31 决定不设硬性上限，NFR-PKG-005 改为「基线 + 复核阈值」（D32） |
 | NFR-PKG-006 WebView2 离线 | ✓ | 固定运行时随包；安装后进程路径实测 `C:\Users\a\AppData\Local\Clearner\.webview2\EBWebView\msedgewebview2.exe`（7 个进程），不是系统 `EdgeWebView\Application` 下的运行时 |
 | NFR-PKG-007 最小权限 | ✓（不变） | overlay 不改 `app.security` / capabilities |
 | NFR-PKG-008 代码签名 | **✗ 未满足** | D26 不签名；`tests/packaging.rs` 断言 overlay 没有任何签名键位 |
@@ -199,7 +199,7 @@ debug 构建的 `sha2` 没有优化，(b) 级慢 7 倍，只影响开发态（de
 | INS-006 许可全文（TBD-23 关闭） | ✓ | application 4 个单元测试、DTO `license_text_shape`、E2E、冒烟「按需查看 gcc 许可全文（copying-runtime-51de840a · 37 637 字符）」 |
 | DAT-006 数据位置 | ✓ | 首启日志 `data_dir=C:\Users\a\AppData\Local\com.clearner.desktop`；`data_dir.rs` 两个测试 |
 
-### 10.3 冻结决策（D23–D31）
+### 10.3 冻结决策（D23–D32）
 
 1. **数据目录改名（D23）**：`%LOCALAPPDATA%\Clearner`（1(b) 起）→ `%LOCALAPPDATA%\com.clearner.desktop`，等于 tauri `identifier` / `app_local_data_dir()`（WebView2 用户数据 `EBWebView\` 已在此）和 NSIS `${BUNDLEID}`；否则 `currentUser` 默认 `$INSTDIR = %LOCALAPPDATA%\Clearner` 会把程序与数据混在一个目录、卸载器「删除应用数据」删不到数据。无迁移。
 2. **打包 overlay + `desktop:bundle`（D24）**：基础 `tauri.conf.json` 保持 `bundle.active = false`（日常 `cargo build` 不复制 1 GB 资源）；`tauri.packaging.conf.json` 只含 `bundle` 段（资源五条映射、`fixedRuntime`、NSIS），不改标识符 / 版本 / 产品名 / 图标 / 构建钩子。
@@ -208,8 +208,9 @@ debug 构建的 `sha2` 没有优化，(b) 级慢 7 倍，只影响开发态（de
 5. **gen-notices 四组 + 全文（D27）**：`webview2.lock.json` 是第四个 lock；`license-texts.json` 与清单同一套 `generatedFrom` 哈希锚定，确定性输出（无时间戳、按 name 排序、按内容去重）；`withoutText.reason` 是闭集 `no-license-file | no-license-dir | not-utf8 | unreadable`。
 6. **许可全文编译期内嵌 + `get_license_text`（D28）**：安装包不另带文件、改全文必须重新编译；2.66 MB JSON 用 `OnceLock` 在首次点击时解析一次，不进启动路径；命令同步、不带 `user_context`、永不返回错误（未知 / 未收录 → `null`，前端显示「未收录」说明）。
 7. **NSIS 单语言 + 自定义语言文件只改 `deleteAppData`（D29）**：`languages: ["SimpChinese"]`、`displayLanguageSelector: false`（英文系统也中文，已知取舍）；`customLanguageFiles` 是整份替换，`nsis/SimpChinese.nsh` 是上游 tauri-cli 2.13.1 同名文件的复制，测试钉住 28 条 `LangString` 全在、只有 `deleteAppData` 文案不同且不含 `$`。
-8. **`release.yml`（D30）**：`workflow_dispatch` + `v*` tag，只在 `windows-latest` 跑；不签名、不建 Release、不上传外部服务——产物作为 artifact 保留 14 天，附 `.sha256` 旁车与 `build-info.txt`（ref / commit / rustc / tauri_cli）。
+8. **`release.yml`（D30）**：`workflow_dispatch` + `v*` tag，只在 `windows-latest` 跑；不签名、不建 Release、不上传外部服务——产物作为 artifact 保留 14 天，附 `.sha256` 旁车与 `build-info.txt`（ref / commit / rustc / tauri_cli、安装包与安装后体积；超过 NFR-PKG-005 复核阈值时 `::warning::` 不失败，D32）。
 9. **`installMode: currentUser`（D31）**：免管理员、无 UAC、`$INSTDIR = %LOCALAPPDATA%\<productName>`，注册表 HKCU；与 D23 配合实现「程序与数据分离」。
+10. **体积按「实测基线 + 复核阈值」管理（D32，2026-12-31 用户决定，关闭 TBD-04）**：首版基线 安装包 342.42 MiB / 安装后 1121.9 MiB（WebView2 159.0.4402.78）。WebView2 占安装后约 84%、内置工具链 14.5%，应用自有部分不足 20 MiB——体积主要由微软发版决定，写成硬性「应」只会在运行时升级后逼着改 SRS 或钉旧版本（拿不到安全更新），所以 NFR-PKG-005 改为：**宜** ≤ 500 MiB（安装包）/ ≤ 2 GiB（安装后），超出时在升级 WebView2 / 工具链之前必须重新评估体积与分发方案。机制：`release.yml` 把安装包与安装后体积写进 `build-info.txt`（安装后 ≈ `target/release` 下 `clearner.exe` + `content/` + `.toolchain/` + `.webview2/` 之和，NSIS 生成的卸载器约 1 MiB 不计；该脚本在本机对打包副本跑过，得 1121.9 MiB，与安装后实测一致——注意 `Get-ChildItem -Recurse` 传文件路径会把该文件返回两次，`clearner.exe` 要单独取长度），超阈值打 `::warning::` 但不使构建失败——「不作未经验证的硬性承诺」的原则不变。备选「只记录不设阈值」（体积回归无人察觉）与「硬性上限 400 MiB / 1.3 GiB」（理由同上）未采纳。
 
 ### 10.4 TBD 逐项
 
@@ -218,7 +219,7 @@ debug 构建的 `sha2` 没有优化，(b) 级慢 7 倍，只影响开发态（de
 | TBD-08 安装包 / WebView2 / `content/` 布局 | **关闭** | NSIS + 固定运行时随包（D25）；运行期定位零改动即覆盖安装布局（`<exe_dir>/content`、`walk_up` 找 `.toolchain/ucrt64`、清单在 `<工具链目录>/../files.json`）；安装 / 首启 / 卸载走查见 10.5.2 |
 | TBD-19 代码签名 | 开放 | 暂不签名（D26）；最迟在阶段 3 首次安装验收前关闭 |
 | TBD-23 许可全文 | **关闭** | 四组全文编译期内嵌（D27 / D28） |
-| TBD-04 体积目标 | 实测填入 | 342.42 MiB / 1121.9 MiB / 938.6 MiB；是否据此设上限留用户决定（NFR-PKG-005） |
+| TBD-04 体积目标 | **关闭**（2026-12-31） | 实测 342.42 MiB / 1121.9 MiB（WebView2 占 84%）；用户采纳「基线 + 复核阈值」（D32）：不设硬性上限，NFR-PKG-005 改为宜 ≤ 500 MiB / ≤ 2 GiB，超出时升级 WebView2 / 工具链前重新评估；`release.yml` 写入体积并在超阈值时告警不失败 |
 
 ### 10.5 实测数据
 
@@ -304,7 +305,7 @@ debug 构建的 `sha2` 没有优化，(b) 级慢 7 倍，只影响开发态（de
 |---|---|---|
 | `desktop:bundle` = `cd ../apps/desktop && ../../frontend/node_modules/.bin/tauri build …` | `… && tauri build …` | cmd.exe 路径截断（10.6 第 3 条） |
 | `deleteAppData` 文案含 `%LOCALAPPDATA%\com.clearner.desktop` | 「删除应用数据（全部档案的代码、进度、成绩、设置与日志）」 | NSIS 字符串里的 `$` 会被展开 |
-| `release.yml` 步骤 | 加 `cargo fetch --locked`、`content-lint --profile release`、`npm run test`、形状检查、`build-info.txt`、清理步骤；`npm run typecheck` 不单跑（`build` 已含） | `--check` 的输入依赖；发布前流水线独有绝对数量校验（架构 §18.2）；rust-cache 配额 |
+| `release.yml` 步骤 | 加 `cargo fetch --locked`、`content-lint --profile release`、`npm run test`、形状检查、`build-info.txt`（含安装后体积）与 NFR-PKG-005 复核阈值告警（D32）、清理步骤；`npm run typecheck` 不单跑（`build` 已含） | `--check` 的输入依赖；发布前流水线独有绝对数量校验（架构 §18.2）；rust-cache 配额 |
 | `texts.rs` 的 `generatedFrom` 记五个哈希 | 四个 lock 哈希 + `webview2LicenseSha256`（WebView2 许可文件自身的哈希，改文案也会漂移） | 与计划一致，记明第五个哈希是什么 |
 | 安装走查「标准账户」 | 本机管理员账户下的非提权进程 + UI Automation | 标准账户 / 干净 VM 留 2(c) |
 | 冒烟 77 | 首轮 76/77（窗口标题抢跑）→ 修复后 77/77 | 10.6 第 9 条 |
