@@ -1,13 +1,17 @@
-//! gen-notices 的库部分：三份来源 → 一份结构化第三方许可清单（SRS INS-006 / NFR-PKG-003，架构 §16.1）。
+//! gen-notices 的库部分：四份来源 → 一份结构化第三方许可清单 + 一份去重后的许可全文
+//! （SRS INS-006 / NFR-PKG-003 / TBD-23，架构 §16.1）。
 //!
 //! - Rust：`cargo metadata --locked --filter-platform x86_64-pc-windows-msvc` 的输出，只取 `source` 非空的包
 //!   （workspace 成员是自己的代码，不进清单）；
 //! - npm：`frontend/package-lock.json`（lock v3 的 `packages`，每条自带 `license`），跳过根目录与 `link:` 项；
-//! - 工具链：`packaging/toolchain.lock.json` 的包（许可证字符串来自 MSYS2 包数据库，原样保留）。
+//! - 工具链：`packaging/toolchain.lock.json` 的包（许可证字符串来自 MSYS2 包数据库，原样保留）；
+//! - `WebView2`：`packaging/webview2.lock.json` 的固定版运行时（一条；许可条款全文在 `licenseFile`）。
 //!
-//! 输出是**确定性**的：不含时间戳，只记三份 lock 文件的 SHA-256（`generatedFrom`），条目按 name / version
-//! 排序并去重，所以 `--check` 能与入库文件逐字节比对。许可全文不在本清单内（阶段 2(b)）。
+//! 两份输出都是**确定性**的：不含时间戳，只记 lock 文件的 SHA-256（`generatedFrom`），条目按 name / version
+//! 排序并去重，所以 `--check` 能与入库文件逐字节比对。全文的收集规则见 [`texts`] 模块。
 //! 元数据缺许可证的条目 `license = null`，必须在 `license-overrides.json` 里带理由补上，否则 `--check` 失败。
+
+pub mod texts;
 
 use std::collections::BTreeSet;
 use std::path::Path;
@@ -16,25 +20,32 @@ use anyhow::{Context, Result, bail};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
+pub use texts::{
+    LicenseText, LicenseTextsFile, MissingReason, TEXTS_SCHEMA, TextInputs, TextRef,
+    TextsGeneratedFrom, WithoutText, collect as collect_texts, render_texts,
+};
+
 pub const SCHEMA: u32 = 1;
 
-/// 清单分组；`license-overrides.json` 与前端三组展示用同一套名字。
+/// 清单分组；`license-overrides.json` 与前端四组展示用同一套名字。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Group {
     Toolchain,
     Rust,
     Npm,
+    Webview2,
 }
 
 impl Group {
-    pub const ALL: [Group; 3] = [Group::Toolchain, Group::Rust, Group::Npm];
+    pub const ALL: [Group; 4] = [Group::Toolchain, Group::Rust, Group::Npm, Group::Webview2];
 
     pub fn label(self) -> &'static str {
         match self {
             Group::Toolchain => "内置编译器工具链（MSYS2 ucrt64）",
             Group::Rust => "Rust 依赖（crates.io）",
             Group::Npm => "npm 依赖",
+            Group::Webview2 => "Microsoft Edge WebView2 固定版运行时",
         }
     }
 }
@@ -48,6 +59,7 @@ pub struct NoticesFile {
     pub toolchain: Vec<NoticeEntry>,
     pub rust: Vec<NoticeEntry>,
     pub npm: Vec<NoticeEntry>,
+    pub webview2: Vec<NoticeEntry>,
 }
 
 impl NoticesFile {
@@ -56,6 +68,7 @@ impl NoticesFile {
             Group::Toolchain => &self.toolchain,
             Group::Rust => &self.rust,
             Group::Npm => &self.npm,
+            Group::Webview2 => &self.webview2,
         }
     }
 
@@ -69,13 +82,14 @@ impl NoticesFile {
     }
 }
 
-/// 三份 lock 文件的 SHA-256：lock 变了清单就必须重新生成，哪怕条目集合恰好没变。
+/// 四份 lock 文件的 SHA-256：lock 变了清单就必须重新生成，哪怕条目集合恰好没变。
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct GeneratedFrom {
     pub cargo_lock_sha256: String,
     pub npm_lock_sha256: String,
     pub toolchain_lock_sha256: String,
+    pub webview2_lock_sha256: String,
 }
 
 /// 一条许可记录。`source` 是给人看的来源页（crates.io / npmjs.com / MSYS2 包页），
@@ -127,12 +141,13 @@ pub struct Override {
     pub reason: String,
 }
 
-/// 一次生成的全部输入；三段 JSON 文本与三份 lock 的哈希由调用方读入。
+/// 一次生成的全部输入；四段 JSON 文本与四份 lock 的哈希由调用方读入。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Inputs {
     pub cargo_metadata: String,
     pub npm_lock: String,
     pub toolchain_lock: String,
+    pub webview2_lock: String,
     pub generated_from: GeneratedFrom,
 }
 
@@ -291,6 +306,35 @@ pub fn toolchain_from_lock(json: &str) -> Result<Vec<NoticeEntry>> {
     Ok(entries.into_iter().collect())
 }
 
+// ------------------------------------------------------------------ WebView2
+
+/// `webview2.lock.json` 里用到的字段（与 `fetch-webview2::lock::Webview2Lock` 同形，这里只读）。
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct Webview2Lock {
+    product: String,
+    version: String,
+    /// 许可名称；lock 校验保证非空，这里再防一次（空串直接报错，不产 `license = null` 的条目）。
+    license: Option<String>,
+    download_page: String,
+}
+
+/// 从 `webview2.lock.json` 产固定版运行时的那一条：`name` 用 lock 的 `product`，来源页是官方下载页。
+/// 许可为空是 lock 损坏，报错而不是静默置 `null`——这一组只有一条，`--check` 的缺失检查不应被它触发。
+pub fn webview2_from_lock(json: &str) -> Result<Vec<NoticeEntry>> {
+    let lock: Webview2Lock =
+        serde_json::from_str(json).with_context(|| "解析 webview2.lock.json 失败".to_string())?;
+    let license = non_empty(lock.license).with_context(|| {
+        "webview2.lock.json 的 license 为空：固定版运行时的许可名称不能缺失".to_string()
+    })?;
+    Ok(vec![NoticeEntry::new(
+        &lock.product,
+        &lock.version,
+        Some(license),
+        Some(lock.download_page),
+    )])
+}
+
 // ------------------------------------------------------------------ 组装
 
 /// 组装清单并应用 override；override 指向不存在的条目视为过期配置，报错而不是静默忽略。
@@ -301,6 +345,7 @@ pub fn build(inputs: &Inputs, overrides: &OverridesFile) -> Result<NoticesFile> 
         toolchain: toolchain_from_lock(&inputs.toolchain_lock)?,
         rust: rust_from_metadata(&inputs.cargo_metadata)?,
         npm: npm_from_lock(&inputs.npm_lock)?,
+        webview2: webview2_from_lock(&inputs.webview2_lock)?,
     };
     let mut seen = BTreeSet::new();
     for entry in &overrides.overrides {
@@ -337,6 +382,7 @@ impl NoticesFile {
             Group::Toolchain => &mut self.toolchain,
             Group::Rust => &mut self.rust,
             Group::Npm => &mut self.npm,
+            Group::Webview2 => &mut self.webview2,
         }
     }
 }
@@ -368,14 +414,47 @@ mod tests {
                 cargo_lock_sha256: String::new(),
                 npm_lock_sha256: String::new(),
                 toolchain_lock_sha256: String::new(),
+                webview2_lock_sha256: String::new(),
             },
             toolchain: vec![NoticeEntry::new("tzdata", "1", None, None)],
             rust: vec![],
             npm: vec![NoticeEntry::new("foo", "2", Some("MIT".into()), None)],
+            webview2: vec![NoticeEntry::new(
+                "Microsoft Edge WebView2 Fixed Version Runtime",
+                "159.0.4402.78",
+                None,
+                None,
+            )],
         };
         let missing = file.missing_licenses();
-        assert_eq!(missing.len(), 1);
+        assert_eq!(missing.len(), 2);
         assert_eq!(missing[0].0, Group::Toolchain);
         assert_eq!(missing[0].1.name, "tzdata");
+        assert_eq!(missing[1].0, Group::Webview2);
+    }
+
+    /// `webview2.lock.json` 的 `license` 为空是 lock 损坏：报错，不产 `license = null` 的条目。
+    #[test]
+    fn webview2_entry_requires_license_in_lock() {
+        let ok = webview2_from_lock(
+            r#"{"product":"Microsoft Edge WebView2 Fixed Version Runtime","version":"159.0.4402.78",
+                "license":"Microsoft Edge WebView2 Runtime (Fixed Version) license terms",
+                "downloadPage":"https://developer.microsoft.com/en-us/microsoft-edge/webview2"}"#,
+        )
+        .expect("合法 lock");
+        assert_eq!(ok.len(), 1);
+        assert_eq!(ok[0].name, "Microsoft Edge WebView2 Fixed Version Runtime");
+        assert_eq!(ok[0].version, "159.0.4402.78");
+        assert_eq!(
+            ok[0].source.as_deref(),
+            Some("https://developer.microsoft.com/en-us/microsoft-edge/webview2")
+        );
+
+        let empty = webview2_from_lock(
+            r#"{"product":"Microsoft Edge WebView2 Fixed Version Runtime","version":"159.0.4402.78",
+                "license":"  ","downloadPage":"https://example.invalid/"}"#,
+        )
+        .expect_err("空 license 应报错");
+        assert!(empty.to_string().contains("license 为空"), "{empty}");
     }
 }

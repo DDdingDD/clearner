@@ -1,9 +1,10 @@
 {
   "schema": 1,
   "generatedFrom": {
-    "cargoLockSha256": "864fb099c940dea4aa16b72b3c7fd4ffd7e27e07362cd4095e562de077e28c43",
+    "cargoLockSha256": "767c1ea67cb65e87095b79470ee1ec68fca30301657b5733c0d8e3038195866f",
     "npmLockSha256": "28c6058e12c63bab2306a8b9052dfbc634f44ea81f165d272358bd9307fb1ff0",
-    "toolchainLockSha256": "8f733a1fd6403b1b7188ed50d55a6d9b373faf8bb9bd3ce1acd175458d5a6baa"
+    "toolchainLockSha256": "8f733a1fd6403b1b7188ed50d55a6d9b373faf8bb9bd3ce1acd175458d5a6baa",
+    "webview2LockSha256": "4e6efd40ce1f87a7662a4245829c814bc8c3fb79de3f4143c5d0fe38c4d2b05c"
   },
   "toolchain": [
     {
@@ -5283,6 +5284,14 @@
       "version": "2.0.4",
       "license": "MIT",
       "source": "https://www.npmjs.com/package/zwitch/v/2.0.4"
+    }
+  ],
+  "webview2": [
+    {
+      "name": "Microsoft Edge WebView2 Fixed Version Runtime",
+      "version": "159.0.4402.78",
+      "license": "Microsoft Edge WebView2 Runtime (Fixed Version) license terms",
+      "source": "https://developer.microsoft.com/en-us/microsoft-edge/webview2"
     }
   ]
 }

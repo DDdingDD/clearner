@@ -171,17 +171,28 @@ tests/fixtures/toolchain-files/minimal/
 
 ## 许可清单夹具（`notices/`）
 
-`tools/gen-notices` 的测试输入（SRS INS-006）：三份精简的 lock 快照 + 一份覆盖样例，都是 JSON，字段名与真实来源一致：
+`tools/gen-notices` 的测试输入（SRS INS-006）：四份精简的 lock 快照 + 一份覆盖样例 + 一棵许可全文目录树，JSON 字段名与真实来源一致：
 
 ```text
 tests/fixtures/notices/
 ├─ cargo-metadata.json     cargo metadata 的 packages 片段（snake_case）：workspace 成员（source null，应跳过）、
-│                          serde（去重）、windows-sys（license null 但有 license_file）、git 来源的包
+│                          serde（去重）、windows-sys（license null 但有 license_file）、git 来源的包 some-git-dep、
+│                          crc-catalog（LICENSES/ 目录多文件拼接）；不含 manifest_path，由测试注入绝对路径
 ├─ package-lock.json       npm lock v3 片段：根 ""（跳过）、link: 依赖（跳过）、别名包 `string-width-cjs`（记真实名字
-│                          string-width）、无 version / resolved 的 peer 条目（跳过）
+│                          string-width）、无 version / resolved 的 peer 条目（跳过）、@scope/pkg、无许可文件的 @scope/no-license
 ├─ toolchain.lock.json     与 packaging/toolchain.lock.json 同形的两个 MSYS2 包（license 原样保留）
-└─ license-overrides.json  补缺示例：一条带 reason 的覆盖；指向不存在条目的过期覆盖由测试在代码里构造（必须报错）
+├─ webview2.lock.json      与 packaging/webview2.lock.json 同形：一条 WebView2 固定版运行时，licenseFile 指向夹具内的
+│                          webview2-license.txt（真实 lock 指向 packaging/webview2-license.txt）
+├─ webview2-license.txt    几行占位条款（首行标明「夹具」），不是微软许可全文
+├─ license-overrides.json  补缺示例：一条带 reason 的覆盖；指向不存在条目的过期覆盖由测试在代码里构造（必须报错）
+└─ license-tree/           许可全文目录树（texts.rs 的输入；包目录 = registry/<name>-<version>/、node_modules/<lock 键去掉 node_modules/>）：
+   ├─ ucrt64/share/licenses/{gcc/{COPYING.RUNTIME,COPYING3},zlib/LICENSE}     工具链组按包短名取目录；清单里的 tzdata 无目录 → no-license-dir
+   ├─ registry/serde-1.0.219/LICENSE-APACHE 与 registry/windows-sys-0.59.0/LICENSE-APACHE  内容相同 → 同一 textId
+   ├─ registry/crc-catalog-2.5.0/LICENSES/{Apache-2.0.txt,MIT.txt}            目录条目递归收集、按路径排序拼接
+   ├─ registry/some-git-dep-0.1.0/LICENSE                                     字节 \xff\xfe\x00\x00bad → not-utf8（不做 lossy）
+   └─ node_modules/{antd,string-width-cjs,string-width,@scope/pkg}/LICENSE   npm 组；@scope/no-license/ 只有 package.json、无许可文件 → no-license-file
+                                                                                     （git 不跟踪空目录，所以放一个 package.json 钉住它）
 ```
 
-- `cargo metadata` 的字段是 `license_file`（snake_case），真实输出与夹具都不要套 camelCase。
-- `tests/fixtures/notices/` 只给测试；入库清单 `packaging/third-party-notices.json` 由 `cargo run -p gen-notices` 对真实 lock 生成，CI 用 `--check` 逐字节比对。
+- `cargo metadata` 的字段是 `license_file`（snake_case），真实输出与夹具都不要套 camelCase；夹具里故意不写 `manifest_path`，测试按 `<fixture>/license-tree/registry/<name>-<version>/Cargo.toml` 注入绝对路径（相对路径会相对测试 CWD 解析）。
+- `tests/fixtures/notices/` 只给测试；入库的 `packaging/third-party-notices.json` 与 `packaging/license-texts.json` 由 `cargo run -p gen-notices` 对真实 lock / `.toolchain/ucrt64` / `frontend/node_modules` 生成，CI 用 `--check` 逐字节比对两份。

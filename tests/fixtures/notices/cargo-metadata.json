@@ -37,6 +37,15 @@
       "repository": null
     },
     {
+      "name": "crc-catalog",
+      "version": "2.5.0",
+      "id": "registry+https://github.com/rust-lang/crates.io-index#crc-catalog@2.5.0",
+      "source": "registry+https://github.com/rust-lang/crates.io-index",
+      "license": "MIT OR Apache-2.0",
+      "license_file": null,
+      "repository": null
+    },
+    {
       "name": "serde",
       "version": "1.0.219",
       "id": "registry+https://github.com/rust-lang/crates.io-index#serde@1.0.219",

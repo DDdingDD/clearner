@@ -74,7 +74,9 @@ jobs:
         run: cargo test --workspace
 
       # 改了依赖没重新生成清单、或升级后 license-overrides.json 指向了不存在的条目，都在这里拦住（SRS INS-006）。
-      - name: 第三方许可清单未漂移（与 Cargo.lock / package-lock.json / toolchain.lock.json 一致，无缺许可证条目）
+      # 2(b) 起 --check 同时比对许可全文 license-texts.json：需要 frontend/node_modules（上面的 npm ci）、
+      # .toolchain/ucrt64（上面的 fetch）与 cargo registry（上面的 cargo test），顺序不能调。
+      - name: 第三方许可清单与全文未漂移（四个 lock 一致、无缺许可证条目、全文逐字节一致）
         run: cargo run -p gen-notices -- --check
 
       - name: 夹具矩阵表格（与 cargo test 同一矩阵，便于看耗时）

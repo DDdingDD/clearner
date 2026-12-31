@@ -1,0 +1,4 @@
+===== MICROSOFT EDGE WEBVIEW2 RUNTIME (FIXED VERSION) - LICENSE TERMS (夹具) =====
+
+INSTALLATION AND USE. You may install and use any number of copies of the software to develop and test your applications.
+（夹具：这只是 gen-notices 测试用的几行占位条款；真实全文在 packaging/webview2-license.txt，由官方 EULA 接口转换而来。）

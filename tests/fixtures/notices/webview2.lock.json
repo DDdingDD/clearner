@@ -1,0 +1,26 @@
+{
+  "schema": 1,
+  "product": "Microsoft Edge WebView2 Fixed Version Runtime",
+  "arch": "x64",
+  "version": "159.0.4402.78",
+  "fileName": "Microsoft.WebView2.FixedVersionRuntime.159.0.4402.78.x64.cab",
+  "sha256": "d54077f554cd2c9091184320396a4264dc21507c21c5985b487287ab9840682a",
+  "bytes": 437108272,
+  "urls": [
+    "https://msedge.sf.dl.delivery.mp.microsoft.com/filestreamingservice/files/bedba21e-005c-4139-81c2-3d01146d4940/Microsoft.WebView2.FixedVersionRuntime.159.0.4402.78.x64.cab"
+  ],
+  "downloadPage": "https://developer.microsoft.com/en-us/microsoft-edge/webview2",
+  "versionsApi": "https://developer.microsoft.com/microsoft-edge/api/webview2",
+  "license": "Microsoft Edge WebView2 Runtime (Fixed Version) license terms",
+  "licenseFile": "tests/fixtures/notices/webview2-license.txt",
+  "licenseSource": [
+    "https://developer.microsoft.com/microsoft-edge/api/eula/webview2?locale=en-us&fixed=true",
+    "https://developer.microsoft.com/microsoft-edge/api/eula/webview2?locale=zh-cn&fixed=true"
+  ],
+  "markerExe": "msedgewebview2.exe",
+  "targetDir": ".webview2/EBWebView",
+  "installed": {
+    "fileCount": 258,
+    "totalBytes": 984237682
+  }
+}
