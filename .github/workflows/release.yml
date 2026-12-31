@@ -1,0 +1,162 @@
+# 阶段 2(b) 安装包构建（架构 §18.2；决策 D30）：
+# - 触发：`v*` tag 或手动；只在 Windows 跑，产出 NSIS 安装包（固定版 WebView2 + 内容包 + 工具链随包，架构 §16.1）；
+# - 不签名（TBD-19 开放，overlay 里没有任何签名键位）、不建 GitHub Release、不上传到任何外部服务——
+#   产物只作为 workflow artifact 保留 14 天，附带 SHA-256 旁车文件；
+# - 测试 / clippy / E2E 由 ci.yml 负责，这里只做打包前置检查（锁文件一致、内容包 release 全检、许可清单与全文未漂移、
+#   前端单元测试）和打包后的形状检查（`target/release` 下没有 `.toolchain/cache`，dist 不引用远程资源）。
+
+name: Release
+
+on:
+  workflow_dispatch:
+  push:
+    tags:
+      - "v*"
+
+# 只读仓库内容；不需要写权限（不建 Release）。
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  bundle:
+    name: NSIS 安装包（Windows x64，固定版 WebView2）
+    runs-on: windows-latest
+    # release 编译全量依赖 + 1 GB 资源的 lzma 固态压缩；冷缓存首次运行最慢。
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+
+      # 包缓存按 lock 的哈希键控（与 ci.yml 同键）：lock 不变就不重新下载。
+      - uses: actions/cache@v4
+        with:
+          path: .toolchain/cache
+          key: toolchain-${{ runner.os }}-${{ hashFiles('packaging/toolchain.lock.json') }}
+
+      # WebView2 固定运行时 .cab 约 417 MB，解压约 940 MB；按 webview2.lock.json 的哈希键控。
+      - uses: actions/cache@v4
+        with:
+          path: apps/desktop/src-tauri/.webview2/cache
+          key: webview2-${{ runner.os }}-${{ hashFiles('packaging/webview2.lock.json') }}
+
+      # tauri-bundler 自己下载的 NSIS 3.13 与插件（%LOCALAPPDATA%\tauri）；版本由 @tauri-apps/cli 决定，
+      # 所以按 package-lock.json 的哈希键控。
+      - uses: actions/cache@v4
+        with:
+          path: ~/AppData/Local/tauri
+          key: tauri-tools-${{ runner.os }}-${{ hashFiles('frontend/package-lock.json') }}
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: 安装前端依赖（tauri CLI、gen-notices 读 node_modules）
+        working-directory: frontend
+        run: npm ci
+
+      # gen-notices --check 要读 cargo registry 里每个包的许可文件，先按 Cargo.lock 取齐源码。
+      - name: 取齐 Rust 依赖源码（--locked）
+        run: cargo fetch --locked
+
+      - name: 获取工具链（repo.msys2.org；按 lock 的 sha256 校验）
+        run: cargo run -p fetch-toolchain -- fetch --mirror https://repo.msys2.org/
+
+      - name: 工具链完整性清单（files.json 逐文件大小 + SHA-256）
+        run: cargo run -p fetch-toolchain -- verify
+
+      # 发布前流水线独有的绝对数量校验（12 / 24 / 24 / 12 / 12，架构 §18.2）；ci.yml 只跑 coverage。
+      - name: 内容包全检（release profile：coverage 全部 + 绝对数量）
+        run: cargo run -p content-lint -- --profile release
+
+      - name: 获取 WebView2 固定运行时（按 lock 的 urls 下载、校验 sha256、expand.exe 解压）
+        run: cargo run -p fetch-webview2 -- fetch
+
+      - name: WebView2 运行时自检（marker exe + 文件数 / 字节数与 lock 一致）
+        run: cargo run -p fetch-webview2 -- verify
+
+      # 安装包内嵌的许可清单与全文是编译期产物：依赖改了没重新生成就在这里拦住（SRS INS-006）。
+      - name: 第三方许可清单与全文未漂移（四个 lock 一致、无缺许可证条目、全文逐字节一致）
+        run: cargo run -p gen-notices -- --check
+
+      - name: 前端单元测试（纯逻辑；E2E 在 ci.yml）
+        working-directory: frontend
+        run: npm run test
+
+      # beforeBuildCommand 会跑 `npm run build`（typecheck + vite build）；`-- --locked` 传给 cargo。
+      - name: 打包（tauri build --config src-tauri/tauri.packaging.conf.json）
+        working-directory: frontend
+        run: npm run desktop:bundle
+
+      # bundle 会重建 dist/，离线检查放在它之后。
+      - name: dist 不引用远程资源、不含 E2E mock 哨兵
+        working-directory: frontend
+        run: npm run check:offline
+
+      - name: 安装包形状检查（存在、$INSTDIR 树不含 .toolchain/cache、.webview2 在 exe 旁）
+        shell: pwsh
+        run: |
+          $installer = Get-ChildItem target/release/bundle/nsis/*-setup.exe
+          if ($null -eq $installer -or @($installer).Count -ne 1) {
+            throw "应恰好产出一个 *-setup.exe，实际：$(@($installer).Count)"
+          }
+          if (Test-Path target/release/.toolchain/cache) { throw "target/release/.toolchain/cache 不应被打进资源" }
+          foreach ($rel in @("content/manifest.json", ".toolchain/files.json", ".toolchain/ucrt64/bin/gcc.exe", ".webview2/EBWebView/msedgewebview2.exe")) {
+            if (-not (Test-Path "target/release/$rel")) { throw "target/release 缺少 $rel" }
+          }
+          # tauri-build 逐文件复制：ucrt64 下的文件数必须等于 files.json 的 fileCount，否则安装后启动期自检会报 Corrupt。
+          $expected = (Get-Content target/release/.toolchain/files.json -Raw | ConvertFrom-Json).fileCount
+          $actual = @(Get-ChildItem target/release/.toolchain/ucrt64 -Recurse -File).Count
+          if ($actual -ne $expected) { throw "ucrt64 文件数 $actual != files.json fileCount $expected" }
+          Write-Host "ucrt64 资源文件数：$actual（与 files.json 一致）"
+
+      - name: 记录体积与 SHA-256（旁车文件随 artifact 上传）
+        shell: pwsh
+        env:
+          REF_NAME: ${{ github.ref_name }}
+          COMMIT_SHA: ${{ github.sha }}
+        run: |
+          $installer = Get-ChildItem target/release/bundle/nsis/*-setup.exe
+          $hash = (Get-FileHash $installer.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+          $mib = [math]::Round($installer.Length / 1MB, 1)
+          "$hash  $($installer.Name)" | Out-File -Encoding utf8 -NoNewline "$($installer.FullName).sha256"
+          Write-Host "$($installer.Name)  $mib MiB  sha256=$hash"
+          $tauriCli = (Get-Content frontend/node_modules/@tauri-apps/cli/package.json | ConvertFrom-Json).version
+          $info = @(
+            "name=$($installer.Name)"
+            "bytes=$($installer.Length)"
+            "sha256=$hash"
+            "ref=$env:REF_NAME"
+            "commit=$env:COMMIT_SHA"
+            "rustc=$(rustc --version)"
+            "tauri_cli=$tauriCli"
+          )
+          $info | Out-File -Encoding utf8 target/release/bundle/nsis/build-info.txt
+
+      - name: 上传安装包（14 天；不签名、不建 Release）
+        uses: actions/upload-artifact@v4
+        with:
+          name: clearner-installer-run${{ github.run_number }}
+          path: |
+            target/release/bundle/nsis/*-setup.exe
+            target/release/bundle/nsis/*-setup.exe.sha256
+            target/release/bundle/nsis/build-info.txt
+          retention-days: 14
+          if-no-files-found: error
+
+      # tauri-build 把 content/、.toolchain/、.webview2/ 复制到 target/release（≈ 1 GB），安装包本体也在那里；
+      # 不让 rust-cache 把它们存进缓存（10 GB 配额）。
+      - name: 清理 target/release 下的资源副本与安装包（不进 rust-cache）
+        if: always()
+        shell: pwsh
+        run: |
+          foreach ($dir in @("target/release/content", "target/release/.toolchain", "target/release/.webview2", "target/release/bundle")) {
+            if (Test-Path $dir) { Remove-Item -Recurse -Force $dir }
+          }
