@@ -3,11 +3,11 @@
 | 项目 | 内容 |
 |---|---|
 | 文档编号 | CLR-SAD-001 |
-| 文档版本 | V1.2（草案） |
+| 文档版本 | V1.4（草案） |
 | 产品名称 | Clearner C 语言学习助手 |
 | 文档状态 | 待评审 |
 | 编制日期 | 2026-12-25 |
-| 上游需求 | CLR-SRS-001 V1.3 |
+| 上游需求 | CLR-SRS-001 V1.6 |
 | 架构范围 | Windows MVP、后续 Linux 适配、未来 Web 版复用边界 |
 
 ---
@@ -388,7 +388,8 @@ ProgressGateway
   getSettings()
   updateSettings(settings)
   clearLearningProgress() → BootContext
-  getThirdPartyNotices()           # 不带 UserContext；available=false 表示未随本次构建提供
+  getThirdPartyNotices()           # 不带 UserContext；四组结构化清单（工具链 / Rust / npm / WebView2）编译期内嵌，永远可用
+  getLicenseText(group, name, version) → LicenseText | null   # 不带 UserContext；按需取一条许可全文，未收录返回 null，不返回错误
 ```
 
 `UserGateway.switchUser` 与 `ProgressGateway.clearLearningProgress` 返回完整 `BootContext`（新 sessionId 在内），前端与首次启动、`SESSION_EXPIRED` 后的重新引导共用一条 `applyBootContext` 路径；调用前先 `flushAll`（见 7.3 的刷盘钩子）。
@@ -434,7 +435,8 @@ ProgressGateway
 | `get_judge_result` | 查询活动或最近完成任务的完整报告 | 较早任务只保证查询 SQLite 摘要；应用进程重启后不承诺恢复完整报告 |
 | `clear_progress` | 清空当前用户学习状态、判题结果、测验成绩与草稿，返回完整 `BootContext` | 保留该用户代码与设置且**递增 generation / revision**（不得回到初值）；与 `switch_user` 同一应用级协调区，活动任务中返回 `USER_SWITCH_BLOCKED`；成功后轮换会话，不影响其他用户 |
 | `get_settings` / `set_settings` | 读取和更新允许项 | 使用字段白名单 |
-| `get_third_party_notices` | 第三方许可：内置 GCC 工具链的许可全文（`licenses.txt`）+ 编译期内嵌的三组结构化清单（工具链 / Rust / npm，§16.1） | 不带用户上下文；工具链缺失、文件不存在或读取失败一律返回 `available=false` / `text=null`，**不返回错误**（INS-006）；三组清单与工具链是否安装无关 |
+| `get_third_party_notices` | 第三方许可：内置 GCC 工具链的许可全文（`licenses.txt`）+ 编译期内嵌的四组结构化清单（工具链 / Rust / npm / WebView2，§16.1） | 不带用户上下文；工具链缺失、文件不存在或读取失败一律返回 `available=false` / `text=null`，**不返回错误**（INS-006）；四组清单与工具链是否安装无关 |
+| `get_license_text` | 返回一条许可全文 `LicenseText{textId, fileName, text}`（§16.1；`textId` 同文本共用，按内容去重） | 不带用户上下文；`group` 取 `toolchain` / `rust` / `npm` / `webview2`（精确小写）；包不存在、版本不符或该包未收录全文一律返回 `null`，**不返回错误**；全文编译期内嵌，首次调用时解析索引，不在启动路径 |
 
 不向前端提供通用 `execute(command)`、`read_file(path)`、`write_file(path, content)` 或 `query_as_user(userId)` 命令。除创建、切换、重命名和删除档案这些明确的用户管理命令外，用户相关命令必须携带并校验当前 `UserContext`，用户 ID 由后端会话解析后作为存储归属。
 
@@ -935,10 +937,10 @@ Windows 和后续 Linux 应尽量使用相同 GCC major 版本。Linux 的 glibc
 
 ### 12.1 Windows 数据布局
 
-```text
-%LOCALAPPDATA%\com.clearner.desktop\       # paths::data_root()；CLEARNER_DATA_DIR 可覆盖
 数据目录名 = 应用标识符 `com.clearner.desktop`（阶段 2(b) 决策 D23）：Tauri 的 `app_local_data_dir()` 与 NSIS 卸载器的 `${BUNDLEID}` 都取自 `tauri.conf.json` 的 `identifier`，三处相等由 `apps/desktop/src-tauri/tests/data_dir.rs` 钉死。它**与安装目录 `%LOCALAPPDATA%\Clearner\` 分离**（SRS 3.3「数据位置」；§16.1 安装布局）。
 
+```text
+%LOCALAPPDATA%\com.clearner.desktop\       # paths::data_root()；CLEARNER_DATA_DIR 可覆盖
 ├─ clearner.db
 ├─ users\
 │  └─ <userId>\
@@ -959,9 +961,9 @@ Windows 和后续 Linux 应尽量使用相同 GCC major 版本。Linux 的 glibc
       └─ cases\<caseId>\
 ```
 
-临时目录路径**必须包含 `userId` 段**（SRS 9.1 要求绑定用户 ID 和任务 ID）：排查问题时能直接定位到是哪个用户的哪个任务，且清扫时可以按用户隔离。放在 `%LOCALAPPDATA%` 下而不是系统 `TEMP`，是因为 `TEMP` 可能被系统清理工具或其他程序删除，且不保证对当前用户可写。建议整条路径保持 ASCII-only（工具链可重定位性与非 ASCII 路径是两件事，见 SRS TBD-12）。
+临时目录路径**必须包含 `userId` 段**（SRS 9.1 要求绑定用户 ID 和任务 ID）：排查问题时能直接定位到是哪个用户的哪个任务，且清扫时可以按用户隔离。放在 `%LOCALAPPDATA%` 下而不是系统 `TEMP`，是因为 `TEMP` 可能被系统清理工具或其他程序删除，且不保证对当前用户可写。建议整条路径保持 ASCII-only（工具链可重定位性与非 ASCII 路径是两件事，见 SRS TBD-12）：编译期 `TEMP`/`TMP` 指到任务目录的 `tmp\`，而 MSYS2 的 `cc1` / `as` 用 ANSI API 在 TEMP 下创建 `.s` / `.o`，路径字符必须是系统 ANSI 代码页能表示的——中文 Windows（ACP 936）的中文用户名可用，非中文 locale 的非 ASCII 用户名会让 `as` 报 `can't create … .o`（2(b) 在 CI 上复现，见 `phase-2-report.md` §10.6 第 14 条）；整条判题链路本身走宽字符 API，cwd / 相对文件名不受影响。修法（任务目录改用 8.3 短路径作 TEMP，或单独的 ASCII 根）留阶段 3 前决定。
 
-安装目录中的教程、测试和模板视为只读资源，不在其中保存用户进度。代码目录只使用后端生成的不可变 `userId`，不能使用可重复、可修改的显示名称。卸载默认保留所有用户数据，并在卸载说明中明确。
+安装目录中的教程、测试和模板视为只读资源，不在其中保存用户进度。代码目录只使用后端生成的不可变 `userId`，不能使用可重复、可修改的显示名称。卸载默认保留所有用户数据，并在卸载说明中明确；卸载器的「删除应用数据」勾选框（默认不勾）才删除上述数据目录（SRS DAT-006）。
 
 后续 Linux 使用符合 XDG 的用户数据、缓存和临时目录约定，不改变逻辑实体。
 
@@ -1192,8 +1194,8 @@ React 静态构建产物
 CodeMirror、Ant Design、字体和图标
 教程、题库、单元测验及 Schema
 内置 MinGW-w64/GCC 工具链和必要运行库
-WebView2 离线安装器或固定运行时
-第三方许可、版权及适用源代码获取说明
+WebView2 固定运行时（阶段 2(b) 起，决策 D25）
+第三方许可清单与许可全文
 工具链与应用版本 manifest
 ```
 
@@ -1206,15 +1208,37 @@ WebView2 离线安装器或固定运行时
    - 体积可接受 → Fixed Version 是唯一同时满足前两条的方案，代价是安装包增加约 100–250 MB。
 
    阶段 0 必须用真实安装包在**标准（非管理员）账户**下验证安装与运行，而不是只在开发者管理员账户下验证。同时需确定安装器类型（NSIS vs MSI）与 `installMode`（`currentUser` vs `perMachine`）—— 这两个选择会反过来约束 WebView2 方案。
+   **阶段 2(b) 结论**：安装器 NSIS、`installMode: currentUser`（决策 D31）；开发机管理员账户下的安装 / 卸载走查已完成（`docs/phase-2-report.md` §10），**标准账户与干净 VM 断网实测留 2(c)**。
 3. 不修改系统 PATH。
 4. **应支持普通用户安装和运行**（不需提权）。
 5. 工具链位于受控资源目录，应用使用绝对路径访问；整条安装路径宜保持 ASCII-only。
-6. 在干净 Windows 虚拟机断网验证，开发机 MSVC/WSL 不参与。
+6. 在干净 Windows 虚拟机断网验证，开发机 MSVC/WSL 不参与。（2(c)）
 7. 第三方许可清单随包可见，工具链再分发义务未关闭前不得发布。
-8. **安装包与卸载器都应代码签名**（Authenticode）。未签名会触发 SmartScreen 警告并推高杀软误报率，直接污染阶段 3「首次安装」的观察结论。签名证书的获取与续期是独立的外部依赖，需在阶段 2 之前启动流程。
-9. 卸载默认保留所有用户数据，并在卸载说明中明确。
+8. **安装包与卸载器都应代码签名**（Authenticode）。未签名会触发 SmartScreen 警告并推高杀软误报率，直接污染阶段 3「首次安装」的观察结论。签名证书的获取与续期是独立的外部依赖，需在阶段 2 之前启动流程。**阶段 2(b) 暂不签名**（决策 D26；TBD-19 开放）：打包 overlay 里不写任何签名键位，日后加 `certificateThumbprint` / `digestAlgorithm: "sha256"` / `timestampUrl` 三行即可；`apps/desktop/src-tauri/tests/packaging.rs` 钉住「没有签名键位」，出现即失败，避免悄悄改了决定。
+9. 卸载默认保留所有用户数据，并在卸载说明中明确。卸载器确认页的「删除应用数据」勾选框默认不勾选（tauri 模板行为）；勾选后删除的是 `%LOCALAPPDATA%\com.clearner.desktop\`（NSIS `${BUNDLEID}` = Tauri `identifier`，D23），勾选框文案在 `nsis/SimpChinese.nsh` 里说明了范围（DAT-006）。
 
-**第三方许可清单的形态（阶段 2(a)，INS-006 / NFR-PKG-003）**：结构化 JSON `packaging/third-party-notices.json`，由 `tools/gen-notices` 生成——Rust 取 `cargo metadata --locked --filter-platform x86_64-pc-windows-msvc` 中 `source` 非空的包，npm 取 `frontend/package-lock.json` 的 `packages`（跳过根目录与 `link:`），工具链取 `packaging/toolchain.lock.json`；输出**确定性**（无时间戳，`generatedFrom` 记三份 lock 的 SHA-256，条目按 name / version 排序去重），每条 `{name, version, license, source[, licenseFile, repository]}`，同一包的不同版本各占一条。`application::notices` 以 `include_str!` **编译期内嵌**，安装包无需另带文件；`get_third_party_notices` 在原有 `licenses.txt` 全文（`available` / `text`，缺失不报错）之外返回 `toolchain / rust / npm` 三组，设置页每组先列 50 条、可展开。元数据缺许可证的条目必须在 `packaging/license-overrides.json` 带理由补上，`gen-notices --check`（CI Windows 作业）在清单漂移、缺许可证或 override 过期时退出码 1。来源页固定为 crates.io / npmjs.com / packages.msys2.org，不取 lock 里的镜像 `resolved`。**许可全文**（Rust / npm 各许可证的完整文本）不在本清单内，列为 TBD-23 留阶段 2(b) 与安装包一起处理。
+**安装布局与实现落点（阶段 2(b)，决策 D24–D26 / D29 / D31；TBD-08 关闭）**：
+
+```text
+%LOCALAPPDATA%\Clearner\                      ← $INSTDIR（NSIS currentUser 默认 = %LOCALAPPDATA%\${PRODUCTNAME}，免管理员、无 UAC）
+├─ clearner.exe / uninstall.exe               ← Tauri 壳（内嵌 dist 与许可清单 / 全文）
+├─ content\                                   ← resources "../../../content/" → "content/"
+├─ .toolchain\ucrt64\                          ← resources "../../../.toolchain/ucrt64/" → ".toolchain/ucrt64/"（目标目录名不能改：files.json 的 root = ucrt64）
+├─ .toolchain\files.json | licenses.txt | report.json   ← 三份兄弟文件各一条映射
+└─ .webview2\EBWebView\                       ← webviewInstallMode fixedRuntime（约 940 MB，258 个文件）
+
+%LOCALAPPDATA%\com.clearner.desktop\          ← 数据目录（§12.1）与安装目录分离；WebView2 用户数据 EBWebView\ 也在这里
+```
+
+- 打包配置只在 `apps/desktop/src-tauri/tauri.packaging.conf.json`（`tauri build --config` 叠加），基础 `tauri.conf.json` 保持 `bundle.active = false`：固定运行时路径一旦写进基础配置，每次 `cargo build` 都会把约 1 GB 资源复制到 `target/release/`。`resources` 只能映射 `ucrt64/` 与三份兄弟文件，**绝不**映射整个 `.toolchain/`（会带上 `cache/` 里 100 MB 的下载包）。
+- 运行期定位零改动即覆盖安装布局：内容包 `<exe_dir>/content`（`content_source.rs`）、工具链向上查找 `.toolchain/ucrt64`（`application::toolchain::locate`）、`files.json` = `<工具链目录>/../files.json`、`licenses.txt` 同层；固定运行时由 Tauri 用 `exe_dir.join(".webview2/EBWebView")` 设 `WEBVIEW2_BROWSER_EXECUTABLE_FOLDER`，所以 `path` 只能是纯相对名且只能放 overlay。
+- NSIS 单语言简体中文（`languages: ["SimpChinese"]`，不显示语言选择器；英文系统也显示中文安装向导，已知取舍）；`customLanguageFiles` 是**整份替换**：`nsis/SimpChinese.nsh` 为上游 tauri-cli 2.13.1 同名文件的复制，**只允许 `deleteAppData` 一处不同**，升级 `@tauri-apps/cli` 时与上游 diff 后再合并（`tests/packaging.rs` 钉住条数与唯一差异）。
+- 命令：`cd frontend; npm run desktop:bundle`（= `tauri build --config src-tauri/tauri.packaging.conf.json -- --locked`，先跑 `npm run build`）→ `target/release/bundle/nsis/Clearner_<version>_x64-setup.exe`。前置：`fetch-toolchain fetch`、`fetch-webview2 fetch`、`gen-notices`。CI 侧 `.github/workflows/release.yml`（`v*` tag 或手动）产出同一文件作为 artifact（§18.2）。
+- 数据目录改名（D23）：开发机旧 `%LOCALAPPDATA%\Clearner\`（1(b)–2(a) 的开发数据）与 `$INSTDIR` 撞车，安装前先改名备份；没有已发布用户，不做迁移。
+
+**第三方许可清单与全文的形态（阶段 2(a) 清单、2(b) 全文；INS-006 / NFR-PKG-003；TBD-23 关闭）**：结构化 JSON `packaging/third-party-notices.json`，由 `tools/gen-notices` 生成——Rust 取 `cargo metadata --locked --filter-platform x86_64-pc-windows-msvc` 中 `source` 非空的包，npm 取 `frontend/package-lock.json` 的 `packages`（跳过根目录与 `link:`），工具链取 `packaging/toolchain.lock.json`，WebView2 取 `packaging/webview2.lock.json`（2(b) 起，决策 D27）；输出**确定性**（无时间戳，`generatedFrom` 记四份 lock 的 SHA-256，条目按 name / version 排序去重），每条 `{name, version, license, source[, licenseFile, repository]}`，同一包的不同版本各占一条。`application::notices` 以 `include_str!` **编译期内嵌**，安装包无需另带文件；`get_third_party_notices` 在原有 `licenses.txt` 全文（`available` / `text`，缺失不报错）之外返回 `toolchain / rust / npm / webview2` 四组，设置页每组先列 50 条、可展开。元数据缺许可证的条目必须在 `packaging/license-overrides.json` 带理由补上，`gen-notices --check`（CI Windows 作业）在清单漂移、缺许可证或 override 过期时退出码 1。来源页固定为 crates.io / npmjs.com / packages.msys2.org，不取 lock 里的镜像 `resolved`。
+
+**许可全文**（决策 D28）：同一工具另产出 `packaging/license-texts.json`——每个包的全文 = 其 `license_file` 或包目录下 `LICENSE* / LICENCE* / COPYING*` 的拼接（段首 `===== <文件名> =====`；工具链组读 `<ucrt64>/share/licenses/<包名>/`），按内容 SHA-256 去重后 `id = <slug>-<sha256 前 8 位>`，四组各一张 `(name, version) → textId` 引用表，`withoutText` 列出未收录的包与原因（闭集 `no-license-file | no-license-dir | not-utf8 | unreadable`）。`application::notices::license_text(group, name, version)` 同样编译期内嵌、首次调用时建索引，`get_license_text` 按需返回一条全文，未收录返回 `null`；设置页每条许可右侧「查看全文」。`--check` 同时逐字节比对两份文件。全文只收录**能找到的**许可证文本：元数据写了许可证但包内没有文本文件的（npm 平台二进制包等）记入 `withoutText`，不另造文本。
 
 ### 16.2 Linux 后续包
 
@@ -1310,8 +1334,8 @@ flowchart LR
 | 题库与测验回归 | 所有参考答案 AC，典型错误程序触发预期分类，全部测验评分夹具通过 |
 | Web 侧 E2E（Playwright + MockGateway） | 覆盖**全部** UI 流程：选择用户→教程→练习→运行→提交→测验→成绩历史→切换同名用户→各错误码分支。这是 E2E 的主体，不是补充 |
 | 跨重启恢复（Rust 集成测试） | 代码、阅读位置、字号、当前用户、未完成草稿的落库与重载；直接调用存储层，不经 WebView |
-| 桌面冒烟（`tauri-driver`） | **手动回归，不进 CI**：Tauri on Windows 需要 `tauri-driver` + 与 WebView2 同版本的 msedgedriver，跨进程重启与窗口重挂载极脆弱，把它当作主力 E2E 会让 CI 长期红。它只验证「真 WebView + 真 Rust + 真数据目录」这条链路能走通：启动 → 建档 → 学习路径 → 练习（键入 / 自动保存 / 运行 / 提交）→ 教程 → 测验 → 切换用户 → 设置 → 关闭握手 → 重开恢复 → 清空进度 → 单实例 |
-| 安装验收 | 干净 Windows 断网、无开发工具、WebView2 和 GCC 均不下载；卸载默认保留所有用户代码、进度和成绩 |
+| 桌面冒烟（`tauri-driver`） | **手动回归，不进 CI**：Tauri on Windows 需要 `tauri-driver` + 与 WebView2 同版本的 msedgedriver，跨进程重启与窗口重挂载极脆弱，把它当作主力 E2E 会让 CI 长期红。它只验证「真 WebView + 真 Rust + 真数据目录」这条链路能走通：启动 → 建档 → 学习路径 → 练习（键入 / 自动保存 / 运行 / 提交）→ 教程 → 测验 → 切换 / 重命名 / 删除用户 → 设置（字号、工具链校验、四组许可与按需全文）→ 关闭握手 → 重开恢复 → 清空进度 → 单实例 |
+| 安装验收 | 干净 Windows 断网、无开发工具、WebView2 和 GCC 均不下载；卸载默认保留所有用户代码、进度和成绩。**2(b)**：开发机上对 `npm run desktop:bundle` 产物做安装 / 卸载 / 对已安装 exe 跑冒烟的走查（`docs/phase-2-report.md` §10）；标准账户 + 干净 VM 断网实测留 2(c) |
 | 稳定性测试 | 至少 100 次混合提交，无持续进程、临时目录和内存增长 |
 
 **实现落点（阶段 1c）**：
@@ -1319,7 +1343,8 @@ flowchart LR
 - Web 侧 E2E = `frontend/e2e/`（Playwright + MockGateway，`npm run test:e2e`）。`vite --mode e2e` 用 `resolve.alias` 把所有 `import "../gateways"`（正则 `/^(?:\.\.?\/)+gateways$/`，只匹配目录入口，不劫持 `gateways/types` / `gateways/ipc`）替换成 `e2e/mock/index.ts`；mock 与用例都在 `src/` 之外，生产包不可能包含（`npm run check:offline` 扫 dist 里的 mock 哨兵与远程资源）。MockGateway 在 `window.__clearnerMock` 暴露内存状态与 `scenario(name)`（`judge-active`、`switch-blocked` 等），用例通过**真实点击**驱动页面而不是改 `location.hash`（hash 路由下直接改 hash 不会触发路由重渲染）。
 - 「前端组件测试」= Vitest（node 环境，只测纯逻辑与 store：`lib/*.test.ts`、`stores/*.test.ts`、网关 invoke 契约），不起 DOM；组件渲染由 Playwright 覆盖。
 - 「用户隔离集成测试」「测验集成测试」「跨重启恢复」= `crates/application/tests/{account,quiz,application}.rs` 与 `crates/storage/tests/{quiz,storage}.rs`，mock 工具链驱动判题分支，直接调用服务 / 存储层。
-- 桌面冒烟 = `frontend/scripts/smoke.mjs`（`npm run smoke`），结论记入 `docs/phase-1-report.md`。
+- 桌面冒烟 = `frontend/scripts/smoke.mjs`（`npm run smoke`），结论记入 `docs/phase-1-report.md` / `docs/phase-2-report.md`；`CLEARNER_SMOKE_EXE` 指向已安装的 exe 时同一脚本就是安装验收的自动化部分。
+- 打包配置契约 = `apps/desktop/src-tauri/tests/packaging.rs`（overlay 的安装布局 / 固定运行时 / `currentUser` / 无签名键位、NSIS 语言文件只改一处），进 `cargo test --workspace`。
 
 ### 18.2 CI 矩阵
 
@@ -1328,12 +1353,14 @@ flowchart LR
 | Windows | Rust 测试、真实内置工具链判题、前端测试、`content-lint --profile coverage`、用户/测验集成、桌面构建和安装包冒烟 |
 | Linux | `judge-core`、`quiz-core`、内容和平台无关存储测试；可加入 Linux 执行器原型测试 |
 | 前端通用环境 | TypeScript 类型检查、Vitest、组件测试、Playwright + MockGateway E2E 和静态资源离线检查 |
-| 发布前流水线 | 额外执行 `content-lint --profile release`（绝对数量校验）；只有这条流水线能产出安装包 |
+| 发布前流水线（`release.yml`） | 额外执行 `content-lint --profile release`（绝对数量校验）与 `gen-notices --check`；只有这条流水线能产出安装包（artifact，不签名、不建 Release） |
 | 发布前干净虚拟机 | SRS E01–E19，其中 E14～E16 分别覆盖内容完整性、测验评分/历史/幂等和同名用户隔离，E17～E19 覆盖结果区可用性、筛选浏览和性能实测；Linux 不在首版发布验收范围 |
 
 Linux CI 的目的在于尽早发现平台无关层被 Windows API 污染，不等于提供 Linux 用户安装包。
 
-**当前实现（`.github/workflows/ci.yml`，阶段 1c）**：`windows` job —— 前端 `typecheck` / `test` / `build` / `check:offline` → `cargo fmt --check` + clippy → 按 `packaging/toolchain.lock.json` 拉取 ucrt64 工具链 → `cargo test --workspace` → `judge-cli selftest` → `content-lint --profile coverage`（含 ⑨）；`linux` job —— `cargo test -p judge-core -p quiz-core -p storage -p content -p content-lint`（无工具链，`*_with_toolchain` 用例打印跳过）→ 同集合 clippy → `content-lint --profile coverage --skip regression` → `cargo check --workspace --exclude clearner-desktop`；`e2e` job —— `npx playwright install --with-deps chromium` → `npm run test:e2e`（webServer 自起 `vite --mode e2e`，CI 不复用已有服务器，失败上传 `test-results/`）。桌面冒烟与安装验收仍是手动。
+**当前实现（`.github/workflows/ci.yml`，阶段 1c）**：`windows` job —— 前端 `typecheck` / `test` / `build` / `check:offline` → `cargo fmt --check` + clippy → 按 `packaging/toolchain.lock.json` 拉取 ucrt64 工具链 → `cargo test --workspace` → `judge-cli selftest` → `content-lint --profile coverage`（含 ⑨）→ `gen-notices --check`（2(a) 起比对 lock 一致性与缺许可证条目，2(b) 起同时比对许可全文）；`linux` job —— `cargo test -p judge-core -p quiz-core -p storage -p content -p content-lint`（无工具链，`*_with_toolchain` 用例打印跳过）→ 同集合 clippy → `content-lint --profile coverage --skip regression` → `cargo check --workspace --exclude clearner-desktop`；`e2e` job —— `npx playwright install --with-deps chromium` → `npm run test:e2e`（webServer 自起 `vite --mode e2e`，CI 不复用已有服务器，失败上传 `test-results/`）。桌面冒烟仍是手动；安装验收的手动部分也是手动。
+
+**发布前流水线（`.github/workflows/release.yml`，阶段 2(b)，决策 D30）**：`v*` tag 或 `workflow_dispatch` 触发，`windows-latest` 单 job —— `npm ci` → `cargo fetch --locked` → `fetch-toolchain fetch/verify` → `content-lint --profile release` → `fetch-webview2 fetch/verify` → `gen-notices --check` → Vitest → `npm run desktop:bundle`（即 §16.1 的 `tauri build --config` 叠加打包 overlay）→ `check:offline` → 形状检查（恰好一个 `*-setup.exe`、`target/release` 下无 `.toolchain/cache`、ucrt64 文件数 = `files.json.fileCount`）→ 输出 SHA-256 旁车文件与 `build-info.txt`（ref / commit / rustc / tauri-cli 版本）→ `upload-artifact`（14 天）。不签名（D26）、不建 GitHub Release、不向任何外部服务上传；`.toolchain/cache`、`.webview2/cache`、`%LOCALAPPDATA%\tauri`（NSIS 工具）三处按各自 lock 的哈希缓存，打包后删掉 `target/release` 下的资源副本再让 rust-cache 存缓存。它不替代 ci.yml 的测试；tag 前应先让 main 上的 CI 全绿。
 
 ### 18.3 必备测试夹具
 
@@ -1407,6 +1434,8 @@ Linux CI 的目的在于尽早发现平台无关层被 Windows API 污染，不�
 - 完成题库与测验自动回归、日志轮转、安装自检和许可页面；
 - 完成代码签名、Windows 离线安装包和稳定性测试；
 - 在标准（非管理员）账户下实测安装与运行。
+
+**交付状态（2026-12-30）**：2(a) 已完成——工具链三段自检（INS-003）、档案重命名 / 删除、Rust / npm / 工具链许可清单编译期内嵌、日志清扫；2(b) 已完成——Windows 离线安装包（NSIS `currentUser` + 固定版 WebView2，§16.1）、数据目录与安装目录分离（D23）、许可全文内嵌与按需查看（TBD-23 关闭）、`release.yml`。代码签名（TBD-19）仍开放：2(b) 不签名、预留配置；稳定性（≥100 次混合提交）与标准账户 / 干净 VM 实测留 2(c)。
 
 ### 阶段 3：发布加固
 
@@ -1486,8 +1515,8 @@ Linux CI 的目的在于尽早发现平台无关层被 Windows API 污染，不�
 | 11.4、10.3 | Windows GCC 具体发行版、文件清单与再分发许可 | TBD-01 |
 | 10.3 | 编译器最终参数、`-static-libgcc`、`__STRICT_ANSI__` 副作用与格式占位符、执行字符集 | TBD-02 |
 | 11.2 | Windows 可靠内存限制能力 | TBD-03 |
-| 16.1 | 安装包及安装后体积目标（WebView2 Fixed Version 使其显著增大） | TBD-04 |
-| 16.1 | WebView2 分发方案的约束推导（权限/离线/体积三角取舍）与安装器类型、`installMode` | TBD-08 |
+| 16.1 | 安装包及安装后体积目标（WebView2 Fixed Version 使其显著增大）；阶段 2(b) 首次实测已填 | TBD-04 |
+| 16.1 | WebView2 分发方案的约束推导（权限/离线/体积三角取舍）与安装器类型、`installMode`（阶段 2(b) 已关闭：NSIS + `currentUser` + 固定运行时） | TBD-08 |
 | 11.3、16.2 | Linux 发行版、WebKitGTK、工具链/sysroot 和 cgroups 方案 | TBD-09 |
 | 17 | Web 版是否立项及其账号、隐私和隔离要求 | TBD-10 |
 | 10.3 | 学生 exe 的运行库 DLL 依赖 | TBD-11 |
@@ -1498,11 +1527,11 @@ Linux CI 的目的在于尽早发现平台无关层被 Windows API 污染，不�
 | 10.3、16.1 | 杀软首扫对编译耗时的影响 | TBD-16 |
 | 10.3 | GCC 诊断本地化 | TBD-17 |
 | 6、19 | 工具链二进制获取方式与 GPL 对应源码包存放 | TBD-18 |
-| 16.1 | 代码签名 | TBD-19 |
+| 16.1 | 代码签名（阶段 2(b) 暂不签名、预留配置；仍开放） | TBD-19 |
 | 15.2 | 冷启动与首屏体积实测（测量点见 15.2） | TBD-20 |
 | 7.1、7.3 | CodeMirror 在目标 WebView2 中的中文输入、IME 组合态自动保存、快捷键和性能 | TBD-21 |
 | 9.2 | Tauri 关闭事件与自动保存队列的可靠协作 | TBD-22 |
-| 16.1 | 第三方许可全文（Rust / npm 各许可证完整文本的收集、随包方式与体积） | TBD-23 |
+| 16.1 | 第三方许可全文（Rust / npm 各许可证完整文本的收集、随包方式与体积）；阶段 2(b) 已关闭：`license-texts.json` 编译期内嵌 | TBD-23 |
 
 ### 22.2 文档变更记录
 
@@ -1512,3 +1541,4 @@ Linux CI 的目的在于尽早发现平台无关层被 Windows API 污染，不�
 | V1.1 草案 | 2026-12-25 | 增加无密码本地用户、用户会话和每用户数据命名空间；建立 Unit/Lesson 内容及覆盖校验；增加 Quiz Service、quiz-core、幂等评分和追加式成绩历史；同步测试、交付阶段及 SRS V1.2 需求追踪。 |
 | V1.2 草案 | 2026-12-25 | **评审修订**（对应 SRS V1.3）：统一判题源码来源为请求文本（8.2）；新增 `OperationError` 错误契约与 8.5 节；补齐网关与命令表双向对应（`get_boot_context`、`update_tutorial_progress`、`get_solution`、`list_problems` 双筛选）；新增学习状态派生规则（9.1）；`Cancelling` 超时兜底、关闭流程、启动期清扫与任务总墙钟（9.2）；固定写入顺序与崩溃恢复规则（12.3）；`coverage` / `release` 双 profile 与 ID 语法（13.2）；两级结果优先级与 BOM 剥离（10.5、10.6）；`CreateProcessW` 与 WER 抑制（11.2）；三段式工具链自检（11.4）；E2E 三层化（18.1）；阶段 0 拆为两组样机并加入内容工具（19）；新增 ADR-014～ADR-018；单实例约束贯穿全文。 |
 | V1.3 草案 | 2026-12-29 | **阶段 1(c) 实现对齐**：6 代码结构改为实际目录（`schemas/*.json`、`frontend/e2e/`、`packaging/toolchain.lock.json`）；7.4 / 8.1 补 `save_quiz_draft`、`list_users`、`get_third_party_notices` 与 `switch_user` / `clear_progress` 返回完整 `BootContext`；9.3 写入实现——`SessionRing` 会话轮换、应用级 `coordination` 读写锁与固定锁顺序、`quiz_drafts` 持久化草稿（提交事务消费）、`INSERT OR IGNORE` 幂等实现、成绩语义（passed 任一版本 / lastScore 最新 / bestScore 仅当前版本）；12.2 补 `quiz_attempts` / `quiz_drafts` 表与 `clear_progress` 事务语义（唯一删除 `quiz_attempts` 的地方）；18.1 / 18.2 写入 Playwright + MockGateway、Vitest、CI 三 job 的实现落点，桌面冒烟改为「手动、不进 CI」；实测见 `docs/phase-1-report.md` §12。 |
+| V1.4 草案 | 2026-12-30 | **阶段 2(a) + 2(b) 实现对齐**（对应 SRS V1.5 / V1.6）：12.1 数据目录改为 `com.clearner.desktop`（= `identifier` = NSIS `${BUNDLEID}`，D23）并与安装目录分离；16.1 写入安装布局与实现落点（打包 overlay、`resources` 五条映射、固定版 WebView2 `.webview2/EBWebView`、NSIS `currentUser` 单语言、自定义语言文件只改 `deleteAppData`）、许可清单扩为四组并新增 `license-texts.json` 许可全文（TBD-08 / TBD-23 关闭，TBD-19 记「暂不签名」）；7.4 / 8.1 补 `getLicenseText` / `get_license_text` 并把 `get_third_party_notices` 改为四组；18.1 冒烟与安装验收范围、`tests/packaging.rs`；18.2 新增 `release.yml` 发布前流水线；19 阶段 2 交付状态；22.1 TBD 状态；12.1 临时目录补 TBD-12 的前提（编译期 TEMP 依赖系统 ANSI 代码页，2(b) 在 CI 复现）。实测见 `docs/phase-2-report.md` §10。 |
