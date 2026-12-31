@@ -4,6 +4,7 @@
 // `tokio::select!` 里 `_ = future => { ... }` 是标准写法。
 #![allow(clippy::ignored_unit_patterns)]
 
+use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 
 use async_trait::async_trait;
@@ -245,6 +246,18 @@ impl ProcessHandle for MockHandle {
     fn peak_memory_bytes(&self) -> Option<u64> {
         None
     }
+}
+
+/// 定位真实工具链：`CLEARNER_TOOLCHAIN_DIR` 优先，否则仓库根的 `.toolchain/ucrt64`。
+/// 找不到时返回 `None`，调用方打印「跳过不等于通过」后直接返回。
+pub fn real_toolchain_dir() -> Option<PathBuf> {
+    if let Some(dir) = std::env::var_os(application::toolchain::TOOLCHAIN_ENV) {
+        let dir = PathBuf::from(dir);
+        return application::toolchain::looks_like_toolchain(&dir).then_some(dir);
+    }
+    let repo = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let dir = repo.join(".toolchain").join("ucrt64");
+    application::toolchain::looks_like_toolchain(&dir).then_some(dir)
 }
 
 /// 按文件名分派：`gcc.exe` 走 `compile`，其它（学生程序）走 `run(第几次运行，从 1 起)`。

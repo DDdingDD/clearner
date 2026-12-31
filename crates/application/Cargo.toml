@@ -29,6 +29,8 @@ uuid.workspace = true
 [dev-dependencies]
 async-trait.workspace = true
 tempfile.workspace = true
+# 稳定性长跑排障：CLEARNER_TRACE=1 时把 tracing 写到 stderr（--nocapture 可见）。
+tracing-subscriber.workspace = true
 
 [lints]
 workspace = true

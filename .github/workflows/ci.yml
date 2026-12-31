@@ -76,6 +76,12 @@ jobs:
       - name: 测试（judge-core 契约 / quiz-core 评分 / judge-windows 执行器与 spike / judge-cli 夹具矩阵 / storage / application / 桌面 DTO / gen-notices）
         run: cargo test --workspace --locked --no-fail-fast
 
+      # 2(c) 稳定性（SRS NFR-REL-003 / E10）：100 次正确 / 错误 / 超时混合提交，断言无残留进程 / 任务目录、
+      # 自身工作集无持续增长、取消 ≤ 3 s、关闭握手 ≤ 8 s。真实 GCC，复用上面的 debug 测试产物，约 1–2 分钟。
+      # runner 是 en-US（ACP=1252），但数据目录走 tempfile（%TEMP% 为 ASCII），不触发 TBD-12 的非 ASCII 路径问题。
+      - name: 稳定性（100 次混合提交，真实 GCC；NFR-REL-003）
+        run: cargo test --locked -p application --test stability -- --ignored --nocapture
+
       # 改了依赖没重新生成清单、或升级后 license-overrides.json 指向了不存在的条目，都在这里拦住（SRS INS-006）。
       # 2(b) 起 --check 同时比对许可全文 license-texts.json：需要 frontend/node_modules（上面的 npm ci）、
       # .toolchain/ucrt64（上面的 fetch）与 cargo registry（上面的 cargo test），顺序不能调。

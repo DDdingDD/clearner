@@ -17,7 +17,7 @@ use application::{
     UserSettings, boot_context, bootstrap, check_toolchain, load_content, repo_content_dir,
     tokio_spawner,
 };
-use common::{MockExecutor, MockProgram, by_name};
+use common::{MockExecutor, MockProgram, by_name, real_toolchain_dir};
 use content::ProblemType;
 use judge_core::OperationErrorCode;
 use judge_core::protocol::{CaseStatus, JudgeEvent, JudgeMode, TaskStatus};
@@ -1248,16 +1248,6 @@ async fn startup_sweep_cleans_tmp_and_ignores_foreign_pending_paths() {
 }
 
 // ------------------------------------------------------------------ 真实工具链（缺省跳过）
-
-fn real_toolchain_dir() -> Option<PathBuf> {
-    if let Some(dir) = std::env::var_os(application::toolchain::TOOLCHAIN_ENV) {
-        let dir = PathBuf::from(dir);
-        return application::toolchain::looks_like_toolchain(&dir).then_some(dir);
-    }
-    let repo = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
-    let dir = repo.join(".toolchain").join("ucrt64");
-    application::toolchain::looks_like_toolchain(&dir).then_some(dir)
-}
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn real_toolchain_judges_sum_two_numbers() {
