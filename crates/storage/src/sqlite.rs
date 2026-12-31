@@ -14,7 +14,7 @@ use sqlx::sqlite::{
 
 use crate::error::StorageError;
 
-/// 打开存储所需的全部参数：数据根目录（架构 §12.1 的 `%LOCALAPPDATA%\Clearner`）。
+/// 打开存储所需的全部参数：数据根目录（架构 §12.1 的 `%LOCALAPPDATA%\com.clearner.desktop`）。
 #[derive(Debug, Clone)]
 pub struct OpenOptions {
     pub root: PathBuf,

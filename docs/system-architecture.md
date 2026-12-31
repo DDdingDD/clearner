@@ -641,7 +641,7 @@ Cancelling(taskId, cancelStartedAt)
 
 1. 读取上次关闭标记；若缺失，说明上次异常退出，记录 WARN 日志并在诊断页提示「上次未正常退出」。
 2. 删除待清理列表中的全部条目，并清除登记。
-3. 删除 `%LOCALAPPDATA%\Clearner\tmp\` 下所有 `*.tmp` 文件（任何年龄）。
+3. 删除 `<数据目录>\tmp\`（默认 `%LOCALAPPDATA%\com.clearner.desktop\tmp\`）下所有 `*.tmp` 文件（任何年龄）。
 4. 删除该目录下修改时间早于 24 小时的 `judge-*` 目录（跳过 24 小时内的，避免误删并发实例的目录 —— 虽然单实例约束下不应出现）。
 5. 清扫失败只记录日志，不阻塞启动。
 
@@ -936,19 +936,22 @@ Windows 和后续 Linux 应尽量使用相同 GCC major 版本。Linux 的 glibc
 ### 12.1 Windows 数据布局
 
 ```text
-%LOCALAPPDATA%\Clearner\
+%LOCALAPPDATA%\com.clearner.desktop\       # paths::data_root()；CLEARNER_DATA_DIR 可覆盖
+数据目录名 = 应用标识符 `com.clearner.desktop`（阶段 2(b) 决策 D23）：Tauri 的 `app_local_data_dir()` 与 NSIS 卸载器的 `${BUNDLEID}` 都取自 `tauri.conf.json` 的 `identifier`，三处相等由 `apps/desktop/src-tauri/tests/data_dir.rs` 钉死。它**与安装目录 `%LOCALAPPDATA%\Clearner\` 分离**（SRS 3.3「数据位置」；§16.1 安装布局）。
+
 ├─ clearner.db
 ├─ users\
 │  └─ <userId>\
 │     └─ code\
 │        └─ <problemId>\main.c
-├─ tmp\                            # 判题临时根目录（见下）
+├─ tmp\                                    # 判题临时根目录（见下）
 ├─ logs\
-│  ├─ clearner.log
-│  └─ ...有界轮转文件
-└─ cache\                 # 如首版无需缓存可不创建
+│  ├─ clearner.log.<日期>
+│  └─ ...有界轮转文件（≤ 7 份 ∧ 总量 ≤ 32 MiB）
+└─ EBWebView\                              # WebView2 用户数据（Tauri 按 app_local_data_dir 自动放置；
+   └─ ...                                  #   不受 CLEARNER_DATA_DIR 控制）
 
-判题临时目录（在上述 tmp\ 之下，与用户数据同级而非系统 TEMP）\
+判题临时目录（在上述 tmp\ 之下，与用户数据同级而非系统 TEMP）
 └─ <userId>\
    └─ judge-<taskId>\
       ├─ main.c

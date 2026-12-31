@@ -33,7 +33,7 @@ pub struct StoredCode {
 }
 
 impl Storage {
-    /// `%LOCALAPPDATA%\Clearner\users\<userId>\code\<problemId>\main.c`：路径只由后端根据已验证的 ID 生成（§12.3 第 1 条）。
+    /// `%LOCALAPPDATA%\com.clearner.desktop\users\<userId>\code\<problemId>\main.c`：路径只由后端根据已验证的 ID 生成（§12.3 第 1 条）。
     pub fn code_path(&self, user_id: &str, problem_id: &str) -> PathBuf {
         self.root()
             .join("users")
@@ -43,13 +43,13 @@ impl Storage {
             .join(CODE_FILE_NAME)
     }
 
-    /// 判题临时根目录 `%LOCALAPPDATA%\Clearner\tmp\<userId>`：必须含 `userId` 段（§12.1）。
+    /// 判题临时根目录 `%LOCALAPPDATA%\com.clearner.desktop\tmp\<userId>`：必须含 `userId` 段（§12.1）。
     /// `JudgeService` 会在其下创建 `<taskId>/`，任务 ID 形如 `judge-<uuid>`。
     pub fn tmp_root(&self, user_id: &str) -> PathBuf {
         self.root().join("tmp").join(user_id)
     }
 
-    /// 用户目录 `%LOCALAPPDATA%\Clearner\users\<userId>`：删除档案时整目录移除（USR-006）。
+    /// 用户目录 `%LOCALAPPDATA%\com.clearner.desktop\users\<userId>`：删除档案时整目录移除（USR-006）。
     pub fn user_root(&self, user_id: &str) -> PathBuf {
         self.root().join("users").join(user_id)
     }

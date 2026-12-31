@@ -143,7 +143,7 @@ Clearner 是一款中文、离线、支持本地多用户档案的 C 语言入�
 | 网络 | 安装后全部核心功能可离线使用；安装过程亦不下载组件 |
 | 编译环境 | 由安装包内置，不依赖系统 GCC、Clang、MSVC、WSL 或 PATH |
 | 用户权限 | 宜支持普通用户安装和运行，不要求管理员权限 |
-| 数据位置 | 用户数据与程序安装目录分离，Windows 默认建议 `%LOCALAPPDATA%\Clearner`；各本地用户档案使用独立数据命名空间 |
+| 数据位置 | 用户数据与程序安装目录分离：程序安装到 `%LOCALAPPDATA%\Clearner\`（NSIS `currentUser` 模式默认目录，阶段 2(b)），用户数据写到 `%LOCALAPPDATA%\com.clearner.desktop\`（= 应用标识符，与 WebView2 用户数据同目录）；各本地用户档案使用独立数据命名空间 |
 | 参考性能设备 | 4 核 CPU、8 GiB 内存、SSD |
 
 ### 3.4 设计约束
@@ -772,7 +772,7 @@ stderr 不参与比较。即使 stdout 匹配，只要退出码非零，该用�
 |---|---|---|
 | 只读产品内容 | 大/小单元、教程、题库、测验、参考解答、公开/隐藏用例 | 安装目录或程序资源目录 |
 | 本地用户档案 | 用户 ID、显示名称、创建时间、上次当前用户 | 用户数据目录中的本地数据库 |
-| 用户源代码 | 每个用户每题当前 `.c` 文件 | `%LOCALAPPDATA%\Clearner\users\<userId>\code` |
+| 用户源代码 | 每个用户每题当前 `.c` 文件 | `%LOCALAPPDATA%\com.clearner.desktop\users\<userId>\code` |
 | 学习数据 | 教程状态、完成状态、最近结果、测验成绩、设置 | 本地数据库，以用户 ID 关联 |
 | 临时数据 | 代码快照、编译产物、测试工作目录 | `%LOCALAPPDATA%\Clearner\tmp\<userId>\judge-<taskId>\`，按用户 ID 与任务 ID 分段，路径宜为纯 ASCII |
 | 日志 | 应用故障、判题/测验系统错误和必要诊断 | 用户数据目录中的有界日志目录 |
