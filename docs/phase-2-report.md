@@ -1,6 +1,6 @@
 # 阶段 2(a) 应用层补全 + 阶段 2(b) 打包 — 实施报告
 
-> 状态：**阶段 2(a) 已提交并 push（`65a5337..103dce9` 七个提交 + `075f955` CI 修复，HEAD == `origin/main`，2026-12-30）；阶段 2(b) 开发完成、尚未提交（§10）。**2(a) 范围：USR-006 重命名 / 删除档案、INS-003 工具链三段自检、INS-006 Rust / npm 全量许可清单、日志总大小上限、文档漂移修正。2(a) **不在范围**：安装包 / WebView2 / `content/` 安装布局（TBD-08）、代码签名（TBD-19）、许可全文（TBD-23）——三项由 2(b) 处理（§10）；稳定性 ≥ 100 次与标准账户 / 干净 VM 实测留 2(c)。结构沿用 `phase-1-report.md`，决策编号接 1(c) 的 D15（2(a) D16–D22，2(b) D23–D32）。
+> 状态：**阶段 2(a) / 2(b) 已提交并 push（2(a) `65a5337..103dce9` 七个提交 + `075f955`；2(b) `6758588..d253096` 九个提交；CI 修复 `403c5a8` / `86e3e1f` / `413e52f` / `0021ea8`；HEAD == `origin/main`，2026-12-31）。CI run 52903036825（`0021ea8`）三个 job 全绿；2(c) 验证见 §9。**2(a) 范围：USR-006 重命名 / 删除档案、INS-003 工具链三段自检、INS-006 Rust / npm 全量许可清单、日志总大小上限、文档漂移修正。2(a) **不在范围**：安装包 / WebView2 / `content/` 安装布局（TBD-08）、代码签名（TBD-19）、许可全文（TBD-23）——三项由 2(b) 处理（§10）；稳定性 ≥ 100 次与标准账户 / 干净 VM 实测留 2(c)。结构沿用 `phase-1-report.md`，决策编号接 1(c) 的 D15（2(a) D16–D22，2(b) D23–D32）。
 
 ## 1. 范围与产出
 
@@ -324,7 +324,7 @@ debug 构建的 `sha2` 没有优化，(b) 级慢 7 倍，只影响开发态（de
 | 代码签名（TBD-19） | 暂不签名；SmartScreen 会警告「Windows 已保护你的电脑」，杀软可能误报；加三行配置 + 用户提供证书即可开启 | 用户提供证书时 |
 | 安装包体积 | 342 MiB（WebView2 解压后占 939 MiB）；退路：`compression: zlib` 更快但更大；不随包则违背 NFR-PKG-006 | 记录 |
 | `release.yml` 首次运行 | 需要 push `v*` tag 或手动触发；artifact 可下载、`.sha256` 与本地比对 | push 后 |
-| 旧数据目录备份 | `%LOCALAPPDATA%\Clearner.dev-data-backup-20261230`（1(c) 开发数据 0.47 MiB，无迁移价值） | 用户确认后可删 |
+| 旧数据目录备份 | `%LOCALAPPDATA%\Clearner.dev-data-backup-20261230`（1(c) 开发数据 0.47 MiB，无迁移价值） | 已关闭：2026-12-31 用户确认后删除 |
 | 单语言安装器 | 英文系统也是简体中文 | 记录 |
 | 人工走一遍 2(b) 流程 | 安装后设置页四组许可、点「查看全文」看 gcc 三份许可拼接、WebView2 组全文；卸载器两种勾选 | 本机人工 |
 | CI Windows job 失败 | run 52888051774（`d253096`）第 8 步 clippy 1.101 `assert_is_empty`，已修（`86e3e1f`）；run 52891970826（`86e3e1f`）第 12 步因 runner checkout 为 CRLF 与 `.gitignore` 吃掉 gen-notices 夹具失败，已修（`413e52f`，10.6 第 15 / 16 条）；run 52898825786（`413e52f`）第 12 步越过 packaging / content-lint，停在 fetch-toolchain 单测的 ACP=936 假设（10.6 第 17 条），已修并给第 12 步加 `--no-fail-fast`（`0021ea8`）；**run 52903036825（`0021ea8`）三个 job 全部通过——main 上首次全绿**：Windows job 第 1–15 步全部执行，fetch-webview2 / gen-notices / judge-cli / judge-core / judge-windows / quiz-core / storage 的测试与第 13–15 步（`gen-notices --check` / 矩阵表 / `content-lint`）首次在 CI 上真正执行 | 已关闭 |
