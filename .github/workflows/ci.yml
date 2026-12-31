@@ -61,7 +61,9 @@ jobs:
       - name: 获取工具链（repo.msys2.org；按 lock 的 sha256 校验）
         run: cargo run -p fetch-toolchain -- fetch --mirror https://repo.msys2.org/
 
-      - name: 工具链自检（gcc --version + 含空格/中文路径下编译 hello world）
+      # runner 是 en-US（ACP=1252）：probe 会把编译期 TEMP/TMP 退到 ASCII 目录并打印「跳过（非 ASCII TEMP 未验证）」，
+      # cwd / 源码 / hello.exe 仍在中文目录；含中文 TEMP 的完整验证只在中文系统的开发机上成立（TBD-12）。
+      - name: 工具链自检（gcc --version + 含空格/中文路径下编译 hello world；非中文 ACP 下 ASCII TEMP）
         run: cargo run -p fetch-toolchain -- probe
 
       # fetch 刚写出 files.json，这里核对的其实是「解压 + 裁剪是否确定」；桌面应用启动期用同一清单做 (b) 级校验（SRS INS-003）。

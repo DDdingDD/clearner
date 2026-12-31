@@ -3,6 +3,8 @@
 //!
 //! 工具链探测顺序：`CLEARNER_TOOLCHAIN_DIR`（指向 `<...>/ucrt64`）→ 仓库根下 `.toolchain/ucrt64`。
 //! 找不到就**跳过**（打印提示），不算失败：CI 先跑 `fetch-toolchain fetch` 再跑这里。
+//! 临时根目录名含中文（TBD-12）；系统 ANSI 代码页表示不了中文时（en-US 的 CI runner）退到 ASCII 目录
+//! 并打印跳过原因——`cc1` / `as` 用 ANSI API 在 TEMP 下建临时文件，这是工具链的限制不是判题链路的。
 //! 设置 `CLEARNER_TRACE=1` 可看到执行器的 tracing 日志。
 
 #![cfg(windows)]
@@ -80,13 +82,55 @@ fn base_env() -> Vec<(String, String)> {
     ]
 }
 
+/// 系统 ANSI 代码页能否表示中文：读 `reg.exe query HKLM\…\Nls\CodePage /v ACP`（与 `fetch-toolchain probe`
+/// 同一办法）。MSYS2 的 `cc1` / `as` 用 ANSI API 在 TEMP 下建 `.s` / `.o`，ACP 表示不了的字符会变成 `?`
+/// （2(b) 在 en-US 的 CI runner 上实测：`Fatal error: can't create … Invalid argument`）。读不到按能表示处理。
+fn acp_encodes_chinese() -> bool {
+    static CACHE: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *CACHE.get_or_init(|| {
+        let output = std::process::Command::new("reg.exe")
+            .args([
+                "query",
+                r"HKLM\SYSTEM\CurrentControlSet\Control\Nls\CodePage",
+                "/v",
+                "ACP",
+            ])
+            .output()
+            .ok()
+            .filter(|output| output.status.success());
+        let Some(output) = output else {
+            return true;
+        };
+        let acp = String::from_utf8_lossy(&output.stdout)
+            .lines()
+            .find_map(|line| {
+                let mut fields = line.split_whitespace();
+                match (fields.next(), fields.next(), fields.next()) {
+                    (Some("ACP"), Some(_), Some(value)) => value.parse::<u32>().ok(),
+                    _ => None,
+                }
+            });
+        acp.is_none_or(|acp| matches!(acp, 936 | 53_936 | 950 | 65_001))
+    })
+}
+
 /// 在含空格与中文的临时根目录下建服务（TBD-12：整条链路都要过非 ASCII 路径）。
+/// 系统 ACP 表示不了中文时退到 ASCII 目录并打印跳过原因（跳过不等于验证通过）——判题把 TEMP 指到
+/// 任务目录里，非 ASCII 的 TEMP 只在中文系统上可用（见 2(b) 报告 §10.6）。
 fn service(toolchain_dir: &Path, temp_root: &Path) -> JudgeService {
     let gcc = toolchain_dir.join("bin").join("gcc.exe");
+    let dir_name = if acp_encodes_chinese() {
+        "判题 temp"
+    } else {
+        eprintln!(
+            "跳过：系统 ANSI 代码页无法表示中文，临时根改用 ASCII 目录（非 ASCII 路径判题未验证，跳过不等于验证通过）"
+        );
+        "judge temp"
+    };
     JudgeService::new(
         Arc::new(WindowsExecutor::new()),
         ToolchainConfig::with_default_flags(gcc, base_env()),
-        temp_root.join("判题 temp"),
+        temp_root.join(dir_name),
     )
 }
 

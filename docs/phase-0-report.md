@@ -86,6 +86,8 @@ cargo test --workspace
 
 源码、exe、cwd 都在 `…\含 空格 的目录` 下编译退出码 0、运行正常；`judge-windows` 的 spike 与 `executor_cmd` 测试把临时根放在「判题 temp」下，夹具检查任务目录被正确清理。全链路 `CreateProcessW`/`CreateFileW` 宽字符 API，参数转义按 MS CRT 规则（`command_line.rs` 单测）。结论：**不要求** ASCII 路径。
 
+**阶段 2(b) 补充（收窄前提）**：以上只在「系统 ANSI 代码页能表示路径字符」时成立——MSYS2 的 `cc1` / `as` 用 ANSI API 在 TEMP 下创建 `.s` / `.o`，ACP 1252（en-US 的 CI runner）下含中文的 TEMP 会让 `as` 报 `Fatal error: can't create …\ccXXXX.o: Invalid argument`；cwd、相对文件名、`CreateProcessW` 不受影响（本机用 GBK 表示不了的目录名复现）。中文 Windows（ACP 936）下结论不变；判题把编译期 TEMP 指到任务目录，所以「非中文 locale + 非 ASCII 用户名」是已知限制，见 `phase-2-report.md` §10.6 第 14 条与 §10.8。`fetch-toolchain probe` 与 spike 测试在代码页不能表示中文时退到 ASCII TEMP 并打印跳过。
+
 ### TBD-13 子进程创建方式 — 已关闭
 
 `CreateProcessW(CREATE_SUSPENDED | CREATE_NO_WINDOW | CREATE_UNICODE_ENVIRONMENT | EXTENDED_STARTUPINFO_PRESENT)` + `PROC_THREAD_ATTRIBUTE_HANDLE_LIST`（只继承 3 个管道句柄）→ `AssignProcessToJobObject` → **失败则 `TerminateProcess` 并返回 `SYSTEM_ERROR`，绝不 `ResumeThread`** → `ResumeThread`。Job：`KILL_ON_JOB_CLOSE` + 全部 UI 限制 + 内存上限。`TerminateJobObject` 后阻塞线程上等待 Job 句柄有信号（Win8+）确认整棵树清空（上限 5 s）。26 次矩阵 + 11 个执行器测试（含孙进程终止）无失败。Job 嵌套：Windows 8+ 支持嵌套 Job，在已处于 Job 内的宿主（如 CI runner）里分配也能成功 —— 待 CI 首次运行确认。

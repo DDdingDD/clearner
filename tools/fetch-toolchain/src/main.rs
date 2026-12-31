@@ -155,7 +155,11 @@ fn main() -> Result<()> {
 }
 
 fn load_manifest(cli: &Cli) -> Result<ToolchainManifest> {
-    ToolchainManifest::load(&cli.manifest_path())
+    load_manifest_from(&cli.manifest_path())
+}
+
+fn load_manifest_from(path: &Path) -> Result<ToolchainManifest> {
+    ToolchainManifest::load(path)
 }
 
 fn effective_mirrors(manifest: &ToolchainManifest, overrides: &[String]) -> Result<Vec<String>> {
@@ -562,6 +566,10 @@ fn cmd_probe(cli: &Cli) -> Result<()> {
     println!("gcc: {}", report.gcc_path.display());
     println!("版本: {}", report.gcc_version);
     println!("临时目录: {}", report.temp_dir);
+    if let Some(reason) = &report.skipped_non_ascii_tmp {
+        println!("编译期 TEMP/TMP: {}", report.compile_tmp_dir);
+        println!("跳过（非 ASCII TEMP 未验证，跳过不等于验证通过）: {reason}");
+    }
     println!("编译耗时: {} ms", report.compile_ms);
     println!("运行耗时: {} ms", report.run_ms);
     println!("stdout: {:?}", report.stdout);
