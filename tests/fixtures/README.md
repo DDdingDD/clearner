@@ -195,4 +195,5 @@ tests/fixtures/notices/
 ```
 
 - `cargo metadata` 的字段是 `license_file`（snake_case），真实输出与夹具都不要套 camelCase；夹具里故意不写 `manifest_path`，测试按 `<fixture>/license-tree/registry/<name>-<version>/Cargo.toml` 注入绝对路径（相对路径会相对测试 CWD 解析）。
+- `license-tree/node_modules/` 必须入库：`.gitignore` 对 `node_modules` 的忽略已锚定为 `/frontend/node_modules/`，不要改回无锚点的 `node_modules/`——否则夹具在本机磁盘上存在、CI 的 checkout 里缺失，`texts_collect_covers_npm_and_webview2_and_dedupes` / `texts_render_is_deterministic_and_round_trips` 只在 CI 上失败（run 52891970826）。
 - `tests/fixtures/notices/` 只给测试；入库的 `packaging/third-party-notices.json` 与 `packaging/license-texts.json` 由 `cargo run -p gen-notices` 对真实 lock / `.toolchain/ucrt64` / `frontend/node_modules` 生成，CI 用 `--check` 逐字节比对两份。

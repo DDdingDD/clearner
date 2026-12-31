@@ -13,8 +13,10 @@
 /judge-tmp/
 
 # 前端依赖与构建产物（阶段 0(b)）；tauri-cli 在 gen/schemas 下生成的本地 schema 也不入库；
-# Playwright 的 test-results（trace 等失败附件）与 HTML 报告也不入库
-node_modules/
+# Playwright 的 test-results（trace 等失败附件）与 HTML 报告也不入库。
+# node_modules 只忽略 frontend/ 下的真依赖（前导 / 锚定到仓库根）：tests/fixtures/notices/license-tree/node_modules/
+# 是 gen-notices 测试的夹具，必须入库——无锚点的 node_modules/ 会把它吃掉，本机磁盘上有、CI 的 checkout 里没有。
+/frontend/node_modules/
 /frontend/dist/
 /frontend/test-results/
 /frontend/playwright-report/

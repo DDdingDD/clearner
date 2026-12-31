@@ -1,0 +1,4 @@
+# 仓库里的文本文件一律 LF：内容包（content-lint ⑧）、NSIS 语言文件（packaging 测试）与 Rust 源码的契约都是 LF，
+# gen-notices --check 比对的 generatedFrom 又是 lock 文件逐字节的 SHA-256。GitHub 托管的 Windows runner 把系统级
+# core.autocrlf 设为 true，没有这一行时 checkout 会得到 CRLF，上述检查在 CI 上全部失败（run 52891970826）。
+* text=auto eol=lf
