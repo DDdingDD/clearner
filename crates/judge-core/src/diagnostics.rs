@@ -183,6 +183,19 @@ pub fn looks_like_toolchain_failure(stderr_text: &str, stdout_text: &str) -> boo
     MARKERS.iter().any(|m| haystack.contains(m))
 }
 
+/// TBD-12 的实测失败特征：MSYS2 的 `as` / `ld` 用 ANSI API 处理路径，
+/// 路径含系统 ANSI 代码页无法表示的字符时以 `Invalid argument` 失败（SRS 7.6 判定要求 2）。
+///
+/// 只用于把 `TOOLCHAIN_UNAVAILABLE` 的诊断写具体，不参与学生 CE / 系统错误的分类：
+/// `Permission denied` 等其它 I/O 故障不匹配；`cannot find 'ld'` 也可能是工具链残缺，
+/// 所以 message 必须把路径限制写成条件说明，不能断言它就是根因。
+pub fn looks_like_ansi_path_failure(stderr_text: &str, stdout_text: &str) -> bool {
+    let haystack = [stderr_text, stdout_text].concat();
+    (haystack.contains("Invalid argument")
+        && (haystack.contains("can't create") || haystack.contains("cannot open output file")))
+        || haystack.contains("cannot find 'ld'")
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -337,5 +350,29 @@ main.c:4:9: warning: unused variable 'b' [-Wunused-variable]
             "gcc.exe: error: 'cc1.exe': The system cannot find the file specified"
         ));
         assert!(!looks_like_toolchain_failure(MISSING_SEMI, ""));
+    }
+
+    #[test]
+    fn ansi_path_failure_markers_match_tbd12_experiments() {
+        // E2/E5：仅 TEMP/TMP 不可表示，as 建不了临时 .o。
+        assert!(looks_like_ansi_path_failure(
+            "C:\\Clearner\\.toolchain\\ucrt64\\bin\\as.exe: Fatal error: can't create C:\\Users\\?\\ccXXXX.o: Invalid argument\n",
+            ""
+        ));
+        // E6：-o 输出目录不可表示，ld 开不了 main.exe。
+        assert!(looks_like_ansi_path_failure(
+            "C:/Clearner/.toolchain/ucrt64/bin/ld.exe: cannot open output file C:\\Users\\?\\main.exe: Invalid argument\n",
+            ""
+        ));
+        // E4：工具链自身位于不可表示目录，collect2 找不到 ld。
+        assert!(looks_like_ansi_path_failure(
+            "collect2.exe: fatal error: cannot find 'ld'\ncompilation terminated.\n",
+            ""
+        ));
+        assert!(!looks_like_ansi_path_failure(MISSING_SEMI, ""));
+        assert!(!looks_like_ansi_path_failure(
+            "ld.exe: cannot open output file main.exe: Permission denied\n",
+            ""
+        ));
     }
 }

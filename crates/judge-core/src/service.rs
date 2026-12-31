@@ -576,13 +576,20 @@ impl JudgeService {
                 } else {
                     SystemErrorCode::InternalError
                 };
-                CompileOutcome::System(
-                    sub,
+                // TBD-12（D33，方案 A）：不改上述状态分类，只把实测的 MSYS2 ANSI 路径失败
+                // 写成可操作的诊断；普通工具链故障仍用原 message。
+                let message = if diagnostics::looks_like_ansi_path_failure(&text, &stdout.text()) {
+                    format!(
+                        "编译器退出码 {code}，但没有指向 {SOURCE_FILE_NAME} 的错误诊断；若安装目录 / 数据目录含当前系统 ANSI 代码页无法表示的字符，这是 TBD-12 的已知限制（MSYS2 的 as / ld 无法处理这类路径）。请使用纯 ASCII 的 Windows 用户名和安装路径，或把系统区域设置改为中文（简体，中国）；修复指引见设置 → 工具链。编译器输出: {}",
+                        preview(&text)
+                    )
+                } else {
                     format!(
                         "编译器退出码 {code}，但没有指向 {SOURCE_FILE_NAME} 的错误诊断: {}",
                         preview(&text)
-                    ),
-                )
+                    )
+                };
+                CompileOutcome::System(sub, message)
             }
             None => CompileOutcome::System(
                 SystemErrorCode::InternalError,

@@ -60,6 +60,9 @@ test("手动校验：进度条随事件推进，校验期间后端拒绝判题�
   const section = page.locator(SECTION);
   await expect(section).toHaveAttribute("data-toolchain-state", "ready");
   await expect(section.locator("[data-toolchain-verified]")).toHaveAttribute("data-file-count", "1910");
+  // TBD-12（D33）：Ready 只代表文件完整；ANSI 路径限制与修复方向常驻可见。
+  await expect(section.locator("[data-toolchain-path-limit]")).toContainText("TBD-12");
+  await expect(section.locator("[data-toolchain-path-limit]")).toContainText("纯 ASCII");
 
   await section.locator("button[data-toolchain-verify]").click();
   await expect(section.locator('[data-toolchain-progress][data-done="0"][data-total="12"]')).toBeVisible();

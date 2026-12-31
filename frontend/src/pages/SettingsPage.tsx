@@ -227,6 +227,10 @@ const REPAIR_TEXT: Record<"missing" | "corrupt", string> = {
   corrupt: "内置编译器文件与清单不一致，运行 / 提交已禁用，阅读 / 编辑 / 测验不受影响。请重新安装 Clearner 恢复工具链，再点「重新校验完整性」。",
 };
 
+/** TBD-12（D33 方案 A）：完整性校验通过不代表 MSYS2 能处理当前 ANSI 代码页之外的路径，故常驻说明。 */
+const ANSI_PATH_TEXT =
+  "路径限制（TBD-12）：如果 Windows 用户名、安装目录或数据目录含当前系统 ANSI 代码页无法表示的字符（例如英文系统区域设置下的中文或 emoji 用户名），内置 GCC 会在编译时报 TOOLCHAIN_UNAVAILABLE。请改用纯 ASCII 用户名和安装路径，或把「系统区域设置」改为中文（简体，中国）；中文 Windows 默认配置不受影响。";
+
 /** 明细最多展示的条数：后端已把每类截到 50 条，这里再截一次避免长列表撑爆设置页。 */
 const INTEGRITY_LIST_LIMIT = 20;
 
@@ -336,6 +340,7 @@ function ToolchainSection() {
       {toolchain.state === "missing" || toolchain.state === "corrupt" ? (
         <p data-toolchain-repair>{REPAIR_TEXT[toolchain.state]}</p>
       ) : null}
+      <p className="muted" data-toolchain-path-limit>{ANSI_PATH_TEXT}</p>
     </section>
   );
 }

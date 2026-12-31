@@ -460,6 +460,42 @@ async fn silent_gcc_failure_is_system_error_not_ce() {
     assert!(failed_idx < finished_idx, "JudgeFailed 先于 JudgeFinished");
 }
 
+/// TBD-12（D33 方案 A）：MSYS2 as 的 ANSI 路径失败仍是 TOOLCHAIN_UNAVAILABLE，
+/// 但 message 必须指出路径 / 用户名根因与修复方向，不能变成学生 CE。
+#[tokio::test]
+async fn ansi_path_compiler_failure_explains_tbd12() {
+    let h = harness(
+        true,
+        by_name(
+            |_| {
+                MockProgram::compile_fail(
+                    "C:\\Clearner\\.toolchain\\ucrt64\\bin\\as.exe: Fatal error: can't create C:\\Users\\?\\ccXXXX.o: Invalid argument\n",
+                    1,
+                )
+            },
+            |_| unreachable!("编译失败时不应运行"),
+        ),
+    );
+    let req = request(JudgeMode::Submit, vec![case(1, true, "", "")]);
+    let (report, _) = run(&h.service, &req).await;
+
+    assert_eq!(report.status, TaskStatus::SystemError);
+    assert_eq!(
+        report.system_error_code,
+        Some(SystemErrorCode::ToolchainUnavailable)
+    );
+    let message = report.system_error_message.as_deref().unwrap();
+    assert!(message.contains("TBD-12"), "message: {message}");
+    assert!(message.contains("ANSI"), "message: {message}");
+    assert!(message.contains("纯 ASCII"), "message: {message}");
+    assert!(
+        report
+            .case_results
+            .iter()
+            .all(|c| c.status == CaseStatus::Skipped)
+    );
+}
+
 /// ICE → SYSTEM_ERROR / INTERNAL_ERROR（SRS 7.6 判定要求 2：不得归为学生失败）。
 #[tokio::test]
 async fn internal_compiler_error_is_system_error() {
