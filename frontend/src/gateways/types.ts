@@ -615,13 +615,13 @@ export interface NoticeEntry {
   repository: string | null;
 }
 
-/** 三个分组键，与 gen_notices::Group 同名。 */
-export type NoticeGroup = "toolchain" | "rust" | "npm";
+/** 四个分组键，与 `application::notices::NoticeGroup` / gen_notices::Group 同名（小写）。 */
+export type NoticeGroup = "toolchain" | "rust" | "npm" | "webview2";
 
 export interface ThirdPartyNotices {
   /**
    * `false` 表示内置编译器的许可全文（licenses.txt）未随本次构建提供（工具链缺失 / 文件不可读），此时 `text` 为 null；
-   * 三组结构化清单编译期内嵌，不受影响。
+   * 四组结构化清单编译期内嵌，不受影响。
    */
   available: boolean;
   text: string | null;
@@ -630,6 +630,17 @@ export interface ThirdPartyNotices {
   toolchain: NoticeEntry[];
   rust: NoticeEntry[];
   npm: NoticeEntry[];
+  webview2: NoticeEntry[];
+}
+
+/**
+ * `get_license_text` 按需返回的一份许可全文（阶段 2(b) / TBD-23；`packaging/license-texts.json` 编译期内嵌）。
+ * `textId` 按内容哈希生成，同文本的多个包共用；没有收录全文的包返回 null（不是错误）。
+ */
+export interface LicenseText {
+  textId: string;
+  fileName: string;
+  text: string;
 }
 
 // ------------------------------------------------------------------ 桌面层 DTO（apps/desktop/src-tauri/src/dto.rs）

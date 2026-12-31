@@ -11,7 +11,7 @@
 import type { JudgeReport, JudgeMode, LearningPath, QuizAnswers, QuizQuestionOutcome, RecommendedItem, TutorialProgressUpdate, UserContext } from "../../src/gateways/types";
 import { toIpcError, type Invoke } from "../../src/gateways/ipc";
 import type { EventBus } from "./bus";
-import { CONTENT_VERSION, NOTICES_ENTRIES, NOTICES_TEXT, PROBLEMS, QUIZZES, TUTORIALS, UNITS, findProblem, findQuiz, findTutorial, quizTotalScore, type MockProblem, type MockQuiz } from "./content";
+import { CONTENT_VERSION, NOTICES_ENTRIES, NOTICES_TEXT, PROBLEMS, QUIZZES, TUTORIALS, UNITS, findProblem, findQuiz, findTutorial, licenseTextFor, quizTotalScore, type MockProblem, type MockQuiz } from "./content";
 import { beginJudge, cancelJudge } from "./judge";
 import { AnswerInvalid, canonicalAnswers, score } from "./scoring";
 import { TOOLCHAIN_CORRUPT, TOOLCHAIN_READY, type MockState, type MockUserState, bootContext, checkSession, codePathOf, fail, nextId, now, persist, toolchainChecking } from "./state";
@@ -684,7 +684,7 @@ const handlers: Record<string, Handler> = {
     return null;
   },
 
-  // 与 application::notices 同形：三组结构化清单编译期内嵌，与 licenses.txt 全文是否可用无关；
+  // 与 application::notices 同形：四组结构化清单编译期内嵌，与 licenses.txt 全文是否可用无关；
   // `notices-unavailable` 只让 `available = false` / `text = null`。
   get_third_party_notices: (state) => ({
     available: state.scenario !== "notices-unavailable",
@@ -694,7 +694,12 @@ const handlers: Record<string, Handler> = {
     toolchain: NOTICES_ENTRIES.toolchain,
     rust: NOTICES_ENTRIES.rust,
     npm: NOTICES_ENTRIES.npm,
+    webview2: NOTICES_ENTRIES.webview2,
   }),
+
+  // 与 commands::get_license_text 同形（阶段 2b）：平铺参数，没收录 / 组名不认识 → null，永不抛错。
+  get_license_text: (_state, _bus, args) =>
+    licenseTextFor(String(args["group"]), String(args["name"]), String(args["version"])),
 
   // 与 boot::verify_toolchain 同形：先发 Checking + 进度事件（间隔足够让页面渲染出进度条），
   // 最终状态以返回值为准；`toolchain-corrupt` 场景下仍以损坏收场（重装前再校验也不会通过）。

@@ -19,7 +19,7 @@ export const STORAGE_KEY = "clearner-e2e-mock-state";
  * - `switch-blocked`：`switch_user` / `delete_user` 一律 `USER_SWITCH_BLOCKED`（模拟前端禁用按钮之前就已进入协调区的竞争）；
  * - `quiz-conflict`：`submit_quiz` 一律 `QUIZ_ATTEMPT_CONFLICT`；
  * - `quiz-storage-fail`：`submit_quiz` / `save_quiz_draft` 一律 `QUIZ_STORAGE_FAILED`；
- * - `notices-unavailable`：许可全文 `available = false` / `text = null`（三组结构化清单照常返回）；
+ * - `notices-unavailable`：许可全文 `available = false` / `text = null`（四组结构化清单照常返回）；
  * - `toolchain-corrupt`：工具链立即进入 `corrupt` 并发一次 `toolchain-status` 事件（等价于启动期 (b) 级校验
  *   刚判损坏）；此场景下 `verify_toolchain` 仍以损坏收场，切回 `default` 相当于用户已重装修复。
  */

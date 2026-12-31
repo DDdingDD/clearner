@@ -87,6 +87,7 @@ pub fn run() {
             commands::delete_user,
             commands::clear_progress,
             commands::get_third_party_notices,
+            commands::get_license_text,
             commands::verify_toolchain,
             commands::list_problems,
             commands::get_problem,

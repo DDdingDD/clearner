@@ -14,6 +14,8 @@ import type {
   JudgeMode,
   JudgeResult,
   LearningPath,
+  LicenseText,
+  NoticeGroup,
   ProblemDetail,
   ProblemFilter,
   ProblemListItem,
@@ -112,6 +114,11 @@ export interface ProgressGateway {
   clearLearningProgress(userContext: UserContext): Promise<BootContext>;
   /** 第三方许可（INS-006）：与用户无关；不可用时 `available = false`，不是错误。 */
   getThirdPartyNotices(): Promise<ThirdPartyNotices>;
+  /**
+   * 按需取一条许可全文（INS-006，阶段 2(b)）：组名 / 包名 / 版本平铺传给后端；
+   * 没有收录全文、组名不认识都返回 `null`（页面显示「未收录」），永不报错。
+   */
+  getLicenseText(group: NoticeGroup, name: string, version: string): Promise<LicenseText | null>;
 }
 
 export interface CodeGateway {
@@ -203,6 +210,9 @@ export function createGateways(call: Invoke = invoke): Gateways {
         call<UserSettings>("set_settings", { userContext, fontSize: patch.fontSize ?? null }),
       clearLearningProgress: (userContext) => call<BootContext>("clear_progress", { userContext }),
       getThirdPartyNotices: () => call<ThirdPartyNotices>("get_third_party_notices"),
+      // 命令参数平铺：一个顶层键对应一个命令参数（架构 §8.1）。
+      getLicenseText: (group, name, version) =>
+        call<LicenseText | null>("get_license_text", { group, name, version }),
     },
     code: {
       load: (userContext, problemId) =>

@@ -18,7 +18,7 @@
  *      → 进测验：提交前无答案 / 解析 → 全选正确项提交 → 满分通过、解析可见、历史 1 条 → 再测一次 → 路径显示已通过
  *      → 用户菜单：新建第二个档案并切换 → 路径为空且显示新用户名 → 切回原档案进度恢复
  *      → 重命名第二个档案 → 删除第二个档案（第一次确认取消不改 → 两次确认后列表回到 1 个）
- *      → 设置页改字号 → 许可区（全文可用或提示不可用 + 工具链 / Rust / npm 三组结构化清单）
+ *      → 设置页改字号 → 许可区（全文可用或提示不可用 + 工具链 / Rust / npm / WebView2 四组结构化清单 + 按需查看 gcc 许可全文）
  *      → 工具链区（启动期校验记录 → 手动重新校验经校验中回到就绪）→ 经学习路径进题，编辑器字号生效
  *      → 关闭握手(WM_CLOSE → 前端刷盘 → 自行退出)
  *      → 重开同一数据目录直接进学习路径且已读 / 已完成 / 字号都持久化 → 进题内容一致 + 上次提交摘要（JDG-011）
@@ -322,8 +322,15 @@ async function main() {
     driver = await WebDriver.newSession(SESSION);
     check("窗口创建（WebDriver 会话）", true, `${Date.now() - sessionStart} ms`);
 
-    const title = await driver.getTitle();
-    check("窗口标题", title === "Clearner", title);
+    // 固定版运行时首次启动要先初始化用户数据目录，页面可能晚于会话创建就绪（安装后 exe 首启实测
+    // 一次 getTitle 为空）；和其它项一样等而不是一锤定音。
+    const title = await waitFor(async () => ((await driver.getTitle()) === "Clearner" ? "Clearner" : null), 15_000, "窗口标题未变为 Clearner").catch((error) => {
+      check("窗口标题", false, error.message);
+      return null;
+    });
+    if (title !== null) {
+      check("窗口标题", true);
+    }
 
     // 4. 建档页。
     const nameInput = await waitFor(() => find(driver, "#display-name"), 30_000, "建档页未出现");
@@ -697,17 +704,38 @@ async function main() {
       noticeBlocks.length + noticeUnavailable === 1,
       noticeBlocks.length === 1 ? `${(await textOf(driver, noticeBlocks[0])).length} 字符` : "未随构建提供",
     );
-    // 结构化清单（INS-006）：工具链 / Rust / npm 三组编译期内嵌自入库清单，与 licenses.txt 全文是否可用无关；
-    // 计数随依赖变化，只断言三组都有条目并把计数写进详情。
+    // 结构化清单（INS-006）：工具链 / Rust / npm / WebView2 四组编译期内嵌自入库清单，与 licenses.txt 全文是否可用无关；
+    // 计数随依赖变化，只断言四组都有条目并把计数写进详情。
     const noticeCounts = {};
     for (const node of await findAll(driver, "[data-settings-section='notices'] [data-notices-group]")) {
       noticeCounts[await attrOf(driver, node, "data-notices-group")] = Number(await attrOf(driver, node, "data-notice-count"));
     }
     check(
-      "第三方许可：工具链 / Rust / npm 三组结构化清单都有条目（INS-006）",
-      Object.keys(noticeCounts).length === 3 && ["toolchain", "rust", "npm"].every((key) => noticeCounts[key] > 0),
+      "第三方许可：工具链 / Rust / npm / WebView2 四组结构化清单都有条目（INS-006）",
+      Object.keys(noticeCounts).length === 4 && ["toolchain", "rust", "npm", "webview2"].every((key) => noticeCounts[key] > 0),
       JSON.stringify(noticeCounts),
     );
+    // 许可全文（INS-006、阶段 2b）：点某条的「查看全文」才经 get_license_text 取编译期内嵌的文本；
+    // gcc 是多文件拼接（代表文件名 COPYING.RUNTIME），全文长度足以证明不是占位；再点一次收起。
+    const gccTextButton = await waitFor(
+      () => find(driver, "[data-settings-section='notices'] button[data-license-text='mingw-w64-ucrt-x86_64-gcc'][data-license-group='toolchain']"),
+      10_000,
+      "未找到 gcc 的「查看全文」按钮",
+    );
+    await click(driver, gccTextButton);
+    const gccTextBody = await waitFor(
+      () => find(driver, "[data-settings-section='notices'] pre.license-text[data-license-text-body][data-text-id]"),
+      15_000,
+      "点击「查看全文」后未出现许可全文",
+    );
+    const gccText = await textOf(driver, gccTextBody);
+    check(
+      "第三方许可：按需查看 gcc 许可全文（多文件拼接、可收起）",
+      (await attrOf(driver, gccTextBody, "data-file-name")) === "COPYING.RUNTIME" && gccText.includes("===== COPYING3 =====") && gccText.length > 20_000,
+      `${(await attrOf(driver, gccTextBody, "data-text-id"))} · ${gccText.length} 字符`,
+    );
+    await click(driver, gccTextButton);
+    await waitFor(async () => ((await findAll(driver, "[data-settings-section='notices'] pre.license-text[data-license-text-body]")).length === 0 ? true : null), 10_000, "再次点击后许可全文未收起");
     // 工具链区（INS-003）：启动期 (b) 级校验通过后带校验记录（时间 / 文件数）；手动重新校验经
     // Checking（按钮禁用、进度条）后仍以就绪收场。
     const toolchainSection = await waitFor(() => find(driver, '[data-settings-section="toolchain"]'), 10_000, "未找到工具链区");

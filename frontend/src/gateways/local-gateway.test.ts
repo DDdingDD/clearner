@@ -75,6 +75,7 @@ describe("local-gateway（阶段 1c 新增命令）", () => {
     await gateways.user.switch(CTX, "u2");
     await gateways.progress.clearLearningProgress(CTX);
     await gateways.progress.getThirdPartyNotices();
+    await gateways.progress.getLicenseText("webview2", "Microsoft Edge WebView2 Fixed Version Runtime", "159.0.4402.78");
     await gateways.quiz.getQuiz(CTX, "intro-c-quiz");
     await gateways.quiz.submitQuiz(CTX, "intro-c-quiz", "client-1", answers);
     await gateways.quiz.getQuizHistory(CTX, "intro-c-quiz");
@@ -86,6 +87,7 @@ describe("local-gateway（阶段 1c 新增命令）", () => {
       "switch_user",
       "clear_progress",
       "get_third_party_notices",
+      "get_license_text",
       "get_quiz",
       "submit_quiz",
       "get_quiz_history",
@@ -97,11 +99,17 @@ describe("local-gateway（阶段 1c 新增命令）", () => {
     expect(calls[2]?.[1]).toEqual({ userContext: CTX });
     // 许可清单与用户无关：不带任何参数
     expect(calls[3]?.[1]).toBeUndefined();
-    expect(calls[4]?.[1]).toEqual({ userContext: CTX, quizId: "intro-c-quiz" });
-    expect(calls[5]?.[1]).toEqual({ userContext: CTX, quizId: "intro-c-quiz", clientAttemptId: "client-1", answers });
-    expect(calls[6]?.[1]).toEqual({ userContext: CTX, quizId: "intro-c-quiz" });
-    expect(calls[7]?.[1]).toEqual({ userContext: CTX, attemptId: "attempt-1" });
-    expect(calls[8]?.[1]).toEqual({ userContext: CTX, quizId: "intro-c-quiz", answers });
+    // 许可全文（阶段 2b）：组 / 名 / 版本平铺，不带 userContext
+    expect(calls[4]?.[1]).toEqual({
+      group: "webview2",
+      name: "Microsoft Edge WebView2 Fixed Version Runtime",
+      version: "159.0.4402.78",
+    });
+    expect(calls[5]?.[1]).toEqual({ userContext: CTX, quizId: "intro-c-quiz" });
+    expect(calls[6]?.[1]).toEqual({ userContext: CTX, quizId: "intro-c-quiz", clientAttemptId: "client-1", answers });
+    expect(calls[7]?.[1]).toEqual({ userContext: CTX, quizId: "intro-c-quiz" });
+    expect(calls[8]?.[1]).toEqual({ userContext: CTX, attemptId: "attempt-1" });
+    expect(calls[9]?.[1]).toEqual({ userContext: CTX, quizId: "intro-c-quiz", answers });
   });
 });
 
@@ -109,7 +117,8 @@ const RESPONSES_1C: Record<string, unknown> = {
   list_users: [],
   switch_user: { sessionId: "s2", user: { userId: "u2", displayName: "乙" }, needsProfile: false },
   clear_progress: { sessionId: "s3", user: { userId: "u1", displayName: "甲" }, needsProfile: false },
-  get_third_party_notices: { available: false, text: null, appVersion: "0.1.0", contentVersion: "2026.12", toolchain: [], rust: [], npm: [] },
+  get_third_party_notices: { available: false, text: null, appVersion: "0.1.0", contentVersion: "2026.12", toolchain: [], rust: [], npm: [], webview2: [] },
+  get_license_text: { textId: "webview2-license-txt-6f8faeb6", fileName: "webview2-license.txt", text: "===== MICROSOFT EDGE WEBVIEW2 RUNTIME (FIXED VERSION) - LICENSE TERMS (en-US) =====\n…" },
   get_quiz: { quizId: "intro-c-quiz", questions: [], draft: null },
   submit_quiz: { attemptId: "attempt-1", questions: [] },
   get_quiz_history: [],

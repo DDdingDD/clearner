@@ -4,11 +4,11 @@
 
 use application::{
     BootContext, CancelOutcome, CodeRow, CodeSnapshot, CompletionFilter, CurrentJudge, JudgeResult,
-    LearningPath, ProblemDetail, ProblemFilter, ProblemListItem, QuizAttemptDetail,
+    LearningPath, LicenseText, ProblemDetail, ProblemFilter, ProblemListItem, QuizAttemptDetail,
     QuizAttemptSummary, QuizView, ResetCodeResult, SaveCodeRequest, SettingsPatch, Solution,
     StartJudgeResult, SubmitQuizRequest, ThirdPartyNotices, ToolchainStatus, TutorialDetail,
     TutorialProgressResult, TutorialProgressUpdate, UserContext, UserSettings, UserSummary,
-    boot_context, third_party_notices,
+    boot_context, license_text, third_party_notices,
 };
 use content::{Difficulty, ProblemType};
 use judge_core::{OperationError, protocol::JudgeMode};
@@ -105,6 +105,14 @@ pub async fn get_third_party_notices(
         state.services.content.content_version(),
         env!("CARGO_PKG_VERSION"),
     ))
+}
+
+/// 按需取一条许可全文（INS-006、TBD-23；编译期内嵌的 `license-texts.json`）。组名不认识、包不在清单里、
+/// 或该包没有收录全文都返回 `null`——前端显示「未收录」，永不返回错误。首次调用才解析内嵌文件，
+/// 同步 `fn`、不进启动路径；参数借用 IPC 消息（`&str`），不另拷贝。
+#[tauri::command]
+pub fn get_license_text(group: &str, name: &str, version: &str) -> Option<LicenseText> {
+    license_text(group, name, version)
 }
 
 /// 手动触发工具链 (b) 级完整性校验（INS-003、架构 §11.4）：进度经 `toolchain-status` 事件推送，

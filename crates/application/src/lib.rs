@@ -43,7 +43,10 @@ pub use learning::{
     LearningFacts, LearningPath, LearningService, LessonNode, LessonStatus, QuizNode, QuizOutcome,
     QuizStatus, RecommendedItem, TutorialRef, UnitNode, UnitStatus, derive_learning_path,
 };
-pub use notices::{LICENSES_FILE, NoticeEntry, ThirdPartyNotices, third_party_notices};
+pub use notices::{
+    LICENSES_FILE, LicenseText, NoticeEntry, NoticeGroup, ThirdPartyNotices, license_text,
+    third_party_notices,
+};
 pub use paths::{APP_DIR_NAME, DATA_DIR_ENV, LOG_DIR_NAME, data_root, log_dir};
 pub use problems::{
     CompletionFilter, ProblemDetail, ProblemFilter, ProblemListItem, ProblemService, Solution,

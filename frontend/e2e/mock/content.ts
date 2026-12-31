@@ -6,7 +6,7 @@
  * 正确答案只存在于这个文件和 MockGateway 的内存里，永远不进发布产物（check:offline 扫哨兵）。
  */
 
-import type { Difficulty, NoticeEntry, ProblemType, QuestionKind } from "../../src/gateways/types";
+import type { Difficulty, LicenseText, NoticeEntry, ProblemType, QuestionKind } from "../../src/gateways/types";
 
 export const CONTENT_VERSION = "2026.12.1";
 export const APP_VERSION = "0.1.0";
@@ -608,7 +608,7 @@ function noticeEntry(name: string, version: string, license: string | null, sour
 
 /**
  * 结构化许可清单样例（与 gen-notices 的条目同形，INS-006）：rust 组 53 条，超过页面的 50 条折叠阈值，
- * 用来测「显示全部」；npm 组含一条 `license = null`（页面显示「许可证未知」）。
+ * 用来测「显示全部」；npm 组含一条 `license = null`（页面显示「许可证未知」）；webview2 组一条（阶段 2b）。
  */
 export const NOTICES_ENTRIES = {
   toolchain: [
@@ -627,4 +627,68 @@ export const NOTICES_ENTRIES = {
     noticeEntry("left-pad", "0.0.9", null, "https://www.npmjs.com/package/left-pad/v/0.0.9"),
     noticeEntry("react", "19.2.0", "MIT", "https://www.npmjs.com/package/react/v/19.2.0"),
   ],
+  webview2: [
+    noticeEntry("Microsoft Edge WebView2 Fixed Version Runtime", "159.0.4402.78", "Microsoft Edge WebView2 Runtime (Fixed Version) license terms", "https://developer.microsoft.com/en-us/microsoft-edge/webview2"),
+  ],
 };
+
+/**
+ * `get_license_text` 样例（阶段 2b / TBD-23，与 application::notices::LicenseText 同形）：按 `group/name@version` 取；
+ * gcc 是多文件拼接（代表文件名 COPYING.RUNTIME）、tokio 没有收录全文（返回 null → 页面显示「未收录」）、
+ * 其余条目共用一份 MIT 文本（同 textId，模拟按内容去重）。组名不认识也返回 null。
+ */
+export const LICENSE_TEXTS: Record<string, LicenseText> = {
+  [`toolchain/${NOTICES_ENTRIES.toolchain[1]!.name}@${NOTICES_ENTRIES.toolchain[1]!.version}`]: {
+    textId: "copying-runtime-51de840a",
+    fileName: "COPYING.RUNTIME",
+    text: [
+      "===== COPYING.RUNTIME =====",
+      "GCC RUNTIME LIBRARY EXCEPTION",
+      "",
+      "Version 3.1, 31 March 2009",
+      "",
+      "Copyright (C) 2009 Free Software Foundation, Inc. <https://fsf.org/>",
+      "",
+      "Everyone is permitted to copy and distribute verbatim copies of this license document, but changing it is not allowed.",
+      "",
+      "This GCC Runtime Library Exception applies to all software linked with GCC…",
+      "",
+      "===== COPYING3 =====",
+      "GNU GENERAL PUBLIC LICENSE",
+      "Version 3, 29 June 2007",
+      "",
+      "Copyright (C) 2007 Free Software Foundation, Inc. <https://fsf.org/>",
+    ].join("\n"),
+  },
+  [`rust/${NOTICES_ENTRIES.rust[0]!.name}@${NOTICES_ENTRIES.rust[0]!.version}`]: {
+    textId: "license-apache-d3c2c6e7",
+    fileName: "LICENSE-APACHE",
+    text: ["Apache License", "Version 2.0, January 2004", "http://www.apache.org/licenses/", "", "TERMS AND CONDITIONS FOR USE, REPRODUCTION, AND DISTRIBUTION"].join("\n"),
+  },
+  [`webview2/${NOTICES_ENTRIES.webview2[0]!.name}@${NOTICES_ENTRIES.webview2[0]!.version}`]: {
+    textId: "webview2-license-txt-6f8faeb6",
+    fileName: "webview2-license.txt",
+    text: [
+      "===== MICROSOFT EDGE WEBVIEW2 RUNTIME (FIXED VERSION) - LICENSE TERMS (en-US) =====",
+      "",
+      "MICROSOFT SOFTWARE LICENSE TERMS",
+      "",
+      "MICROSOFT EDGE WEBVIEW2 RUNTIME (FIXED VERSION)",
+    ].join("\n"),
+  },
+};
+
+export const LICENSE_TEXT_FALLBACK: LicenseText = {
+  textId: "license-3c82654b",
+  fileName: "LICENSE",
+  text: ["MIT LICENSE", "", "Copyright (c) 2015-present Ant UED, https://xtech.antgroup.com/", "", "Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the \"Software\"), to deal in the Software without restriction"].join("\n"),
+};
+
+/** 模拟后端的按需取全文：组名不认识 / 没收录 → null。 */
+export function licenseTextFor(group: string, name: string, version: string): LicenseText | null {
+  const exact = LICENSE_TEXTS[`${group}/${name}@${version}`];
+  if (exact !== undefined) return exact;
+  const entry = (NOTICES_ENTRIES as Record<string, NoticeEntry[]>)[group]?.find((candidate) => candidate.name === name && candidate.version === version);
+  if (entry === undefined || entry.name === "tokio") return null;
+  return LICENSE_TEXT_FALLBACK;
+}

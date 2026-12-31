@@ -7,9 +7,10 @@
  * - 与编辑器 `Ctrl+=` / `Ctrl+-` 共用同一 store，编辑器里改了这里同步显示；
  * - 工具链（INS-003）：展示 `bootStore.toolchain`（启动 (a) 级 / (b) 级校验的结果，进度经
  *   `toolchain-status` 事件到达），可手动重新校验；损坏时列出失败明细与修复指引；
- * - 第三方许可（INS-006）：点按钮才拉取；三组结构化清单（工具链 / Rust / npm，后端编译期内嵌自
- *   `packaging/third-party-notices.json`）每组先列前 50 条、可展开；内置编译器的许可全文（licenses.txt）
- *   未随构建提供时说明而不报错，三组清单照常显示；Rust / npm 的许可全文留阶段 2(b)；
+ * - 第三方许可（INS-006）：点按钮才拉取；四组结构化清单（工具链 / Rust / npm / WebView2 固定版运行时，
+ *   后端编译期内嵌自 `packaging/third-party-notices.json`）每组先列前 50 条、可展开；每条可按需
+ *   「查看全文」（阶段 2(b) / TBD-23：`get_license_text` 读编译期内嵌的 `license-texts.json`，首次点击才解析），
+ *   没有收录全文的包说明原因而不报错；内置编译器的许可汇总（licenses.txt）未随构建提供时同样说明而不报错；
  * - 清空学习进度（DAT-003/004）：双重确认后 `clear_progress`，成功即回到学习路径页（上下文整体替换）。
  */
 
@@ -19,6 +20,7 @@ import { useNavigate } from "react-router";
 
 import { gateways, toIpcError, type IpcError } from "../gateways";
 import type {
+  LicenseText,
   NoticeEntry,
   NoticeGroup,
   ThirdPartyNotices,
@@ -39,18 +41,91 @@ type NoticesState =
   | { status: "ready"; notices: ThirdPartyNotices }
   | { status: "failed"; error: IpcError };
 
-const NOTICE_GROUP_ORDER: NoticeGroup[] = ["toolchain", "rust", "npm"];
+const NOTICE_GROUP_ORDER: NoticeGroup[] = ["toolchain", "rust", "npm", "webview2"];
 
 const NOTICE_GROUP_LABEL: Record<NoticeGroup, string> = {
   toolchain: "内置编译器工具链（MSYS2 ucrt64）",
   rust: "Rust 依赖（crates.io）",
   npm: "npm 依赖",
+  webview2: "Microsoft Edge WebView2 固定版运行时",
 };
 
 /** 每组先只列前 N 条（真实清单 npm 组 400+ 条），其余折叠到「显示全部」。 */
 const NOTICE_COLLAPSED_COUNT = 50;
 
-/** 一组结构化清单：`data-notice-count` 是整组条数（含折叠的），冒烟 / E2E 据此核对三组计数。 */
+/** 一条许可全文的加载状态：首次展开才请求，之后只切换开合、不重复请求。 */
+type LicenseTextState =
+  | { status: "idle" }
+  | { status: "loading" }
+  | { status: "ready"; text: LicenseText }
+  | { status: "missing" }
+  | { status: "failed"; error: IpcError };
+
+/**
+ * 每条许可后的「查看全文」：按需 `get_license_text`（INS-006）。后端对没有收录全文的包返回 null →
+ * 「未收录」说明；状态只在组件内，不建 store（与其它只读区块一致）。
+ * 冒烟 / E2E 用 `data-license-state`（closed | loading | ready | missing | failed）等待。
+ */
+function NoticeTextToggle({ group, entry }: { group: NoticeGroup; entry: NoticeEntry }) {
+  const [open, setOpen] = useState(false);
+  const [state, setState] = useState<LicenseTextState>({ status: "idle" });
+
+  const toggle = () => {
+    if (open) {
+      setOpen(false);
+      return;
+    }
+    setOpen(true);
+    if (state.status !== "idle") return;
+    setState({ status: "loading" });
+    void (async () => {
+      try {
+        const text = await gateways.progress.getLicenseText(group, entry.name, entry.version);
+        setState(text === null ? { status: "missing" } : { status: "ready", text });
+      } catch (caught) {
+        setState({ status: "failed", error: toIpcError(caught) });
+      }
+    })();
+  };
+
+  const shownState: LicenseTextState["status"] | "closed" = open
+    ? state.status === "idle"
+      ? "loading"
+      : state.status
+    : "closed";
+
+  return (
+    <>
+      {" "}
+      <button
+        type="button"
+        className="notice-text-toggle"
+        data-license-text={entry.name}
+        data-license-group={group}
+        data-license-state={shownState}
+        aria-expanded={open}
+        onClick={toggle}
+      >
+        {open ? "收起全文" : "查看全文"}
+      </button>
+      {open && state.status === "ready" ? (
+        <pre className="license-text" data-license-text-body data-text-id={state.text.textId} data-file-name={state.text.fileName}>
+          {state.text.text}
+        </pre>
+      ) : null}
+      {open && state.status === "missing" ? (
+        <p className="muted license-text-missing" data-license-text-missing>
+          未收录全文：该包的发行文件里没有许可文本（或不是 UTF-8），许可证以上方的 SPDX 表达式 / 包页为准。
+        </p>
+      ) : null}
+      {open && state.status === "failed" ? (
+        <p className="error" role="alert">许可全文读取失败：{state.error.message}</p>
+      ) : null}
+    </>
+  );
+}
+
+/** 一组结构化清单：`data-notice-count` 是整组条数（含折叠的），冒烟 / E2E 据此核对四组计数。 */
 function NoticeGroupList({ group, entries }: { group: NoticeGroup; entries: NoticeEntry[] }) {
   const [expanded, setExpanded] = useState(false);
   const visible = expanded ? entries : entries.slice(0, NOTICE_COLLAPSED_COUNT);
@@ -71,6 +146,7 @@ function NoticeGroupList({ group, entries }: { group: NoticeGroup; entries: Noti
                 <span className="notice-license notice-license-unknown">许可证未知</span>
               )}
               {entry.source !== null ? <span className="notice-source"> · {entry.source}</span> : null}
+              <NoticeTextToggle group={group} entry={entry} />
             </li>
           ))}
         </ul>
@@ -101,8 +177,8 @@ function ThirdPartyNoticesSection() {
     <section className="panel settings-section" data-settings-section="notices" aria-label="第三方许可">
       <h2>第三方许可</h2>
       <p className="muted">
-        Clearner 使用的全部第三方组件：内置编译器工具链、Rust 依赖与 npm 依赖的包级清单（名称 / 版本 / 许可证 / 来源页），
-        以及内置编译器的许可全文。
+        Clearner 使用的全部第三方组件：内置编译器工具链、Rust 依赖、npm 依赖与 WebView2 固定版运行时的包级清单
+        （名称 / 版本 / 许可证 / 来源页），每条可查看许可全文；另有内置编译器的许可汇总（licenses.txt）。
       </p>
       <div className="settings-row">
         <button type="button" data-notices-load disabled={state.status === "loading"} onClick={() => void load()}>

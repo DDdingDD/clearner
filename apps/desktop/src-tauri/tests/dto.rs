@@ -7,12 +7,13 @@ use std::collections::BTreeMap;
 
 use application::{
     BootContext, CodeRow, CodeSnapshot, CompletionFilter, FileSizeMismatch, HeadingDto,
-    IntegrityRecord, JudgeResult, LearningPath, LessonNode, LessonStatus, NoticeEntry,
+    IntegrityRecord, JudgeResult, LearningPath, LessonNode, LessonStatus, LicenseText, NoticeEntry,
     ProblemDetail, ProblemFilter, ProblemListItem, QuizAttemptDetail, QuizAttemptSummary,
     QuizDraft, QuizNode, QuizOptionView, QuizQuestionOutcome, QuizQuestionView, QuizStatus,
     QuizView, RecommendedItem, ResetCodeResult, Solution, ThirdPartyNotices,
     ToolchainIntegrityDetail, ToolchainProgress, ToolchainState, ToolchainStatus, TutorialDetail,
     TutorialProgressResult, TutorialRef, UnitNode, UnitStatus, UserSettings, UserSummary,
+    license_text,
 };
 use clearner_desktop::dto::{CloseRequestedPayload, QuizAnswers, StartupMetrics};
 use content::{CaseSpec, Difficulty, ProblemType};
@@ -921,6 +922,7 @@ fn user_summary_and_third_party_notices_shape() {
         toolchain: Vec::new(),
         rust: Vec::new(),
         npm: Vec::new(),
+        webview2: Vec::new(),
     };
     assert_eq!(
         serde_json::to_value(&unavailable).expect("序列化"),
@@ -932,6 +934,7 @@ fn user_summary_and_third_party_notices_shape() {
             "toolchain": [],
             "rust": [],
             "npm": [],
+            "webview2": [],
         })
     );
     let available = ThirdPartyNotices {
@@ -967,9 +970,10 @@ fn notice_entry_shape() {
             "repository": null,
         })
     );
-    // 三组都是该形状的数组。
+    // 四组都是该形状的数组。
     let with_entries = ThirdPartyNotices {
-        toolchain: vec![entry],
+        toolchain: vec![entry.clone()],
+        webview2: vec![entry],
         ..ThirdPartyNotices {
             available: false,
             text: None,
@@ -978,11 +982,40 @@ fn notice_entry_shape() {
             rust: Vec::new(),
             npm: Vec::new(),
             toolchain: Vec::new(),
+            webview2: Vec::new(),
         }
     };
     let json = serde_json::to_value(&with_entries).expect("序列化");
     assert_eq!(json["toolchain"][0]["license"], json!(null));
     assert_eq!(json["toolchain"][0]["name"], "mingw-w64-ucrt-x86_64-tzdata");
+    assert_eq!(json["webview2"][0]["name"], "mingw-w64-ucrt-x86_64-tzdata");
+}
+
+/// `get_license_text`（INS-006、阶段 2(b)）：返回 `{textId, fileName, text}`，没有则 `null`（不是错误）；
+/// 组名 / 包名 / 版本都是平铺的命令参数。
+#[test]
+fn license_text_shape() {
+    let text = LicenseText {
+        text_id: "copying-runtime-51de840a".to_string(),
+        file_name: "COPYING.RUNTIME".to_string(),
+        text: "===== COPYING.RUNTIME =====\nGCC RUNTIME LIBRARY EXCEPTION\n".to_string(),
+    };
+    assert_eq!(
+        serde_json::to_value(&text).expect("序列化"),
+        json!({
+            "textId": "copying-runtime-51de840a",
+            "fileName": "COPYING.RUNTIME",
+            "text": "===== COPYING.RUNTIME =====\nGCC RUNTIME LIBRARY EXCEPTION\n",
+        })
+    );
+    // 不认识的组名 / 版本不符 / 没收录的包返回 None（命令序列化为 null），与 application 的约定一致；
+    // 正向用例（真实包有全文）在 application 的 notices 单元测试里。
+    assert!(
+        license_text("Toolchain", "mingw-w64-ucrt-x86_64-gcc", "16.2.0-9").is_none(),
+        "组名大小写不符"
+    );
+    assert!(license_text("rust", "serde", "0.0.0-not-a-version").is_none());
+    assert!(license_text("rust", "not-a-crate", "1.0.0").is_none());
 }
 
 // ------------------------------------------------------------ 阶段 2(a)：重命名 / 删除档案
