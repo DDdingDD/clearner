@@ -1,0 +1,31 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "bundle": {
+    "active": true,
+    "targets": ["nsis"],
+    "publisher": "Clearner",
+    "shortDescription": "Clearner C 语言学习助手",
+    "resources": {
+      "../../../content/": "content/",
+      "../../../.toolchain/ucrt64/": ".toolchain/ucrt64/",
+      "../../../.toolchain/files.json": ".toolchain/files.json",
+      "../../../.toolchain/licenses.txt": ".toolchain/licenses.txt",
+      "../../../.toolchain/report.json": ".toolchain/report.json"
+    },
+    "windows": {
+      "webviewInstallMode": {
+        "type": "fixedRuntime",
+        "path": ".webview2/EBWebView"
+      },
+      "nsis": {
+        "installMode": "currentUser",
+        "languages": ["SimpChinese"],
+        "displayLanguageSelector": false,
+        "customLanguageFiles": {
+          "SimpChinese": "nsis/SimpChinese.nsh"
+        },
+        "startMenuFolder": "Clearner"
+      }
+    }
+  }
+}

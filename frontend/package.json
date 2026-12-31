@@ -11,7 +11,8 @@
     "check:offline": "node scripts/check-offline-assets.mjs",
     "test": "vitest run",
     "test:e2e": "playwright test",
-    "desktop:dev": "cd ../apps/desktop && ../../frontend/node_modules/.bin/tauri dev",
+    "desktop:dev": "cd ../apps/desktop && tauri dev",
+    "desktop:bundle": "cd ../apps/desktop && tauri build --config src-tauri/tauri.packaging.conf.json -- --locked",
     "smoke": "node scripts/smoke.mjs"
   },
   "dependencies": {
