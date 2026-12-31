@@ -1340,6 +1340,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "fetch-webview2"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "clap",
+ "hex",
+ "rustls",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+ "tempfile",
+ "ureq",
+]
+
+[[package]]
 name = "field-offset"
 version = "0.3.8"
 source = "registry+https://github.com/rust-lang/crates.io-index"

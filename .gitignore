@@ -4,6 +4,10 @@
 # 内置工具链下载产物（由 tools/fetch-toolchain 重建，版本与哈希记录在 packaging/toolchain.lock.json）
 /.toolchain/
 
+# WebView2 固定版运行时（阶段 2(b)；由 tools/fetch-webview2 重建，版本与哈希记录在 packaging/webview2.lock.json；
+# 位置必须是 apps/desktop/src-tauri/.webview2：tauri-build 把 fixedRuntime.path 当作相对 src-tauri 的资源路径）
+/apps/desktop/src-tauri/.webview2/
+
 # 判题临时目录与临时文件
 *.tmp
 /judge-tmp/
