@@ -24,7 +24,7 @@ fn identifier_is_a_reverse_domain_name() {
         .get("identifier")
         .and_then(serde_json::Value::as_str)
         .expect("tauri.conf.json 应有 identifier");
-    assert!(!identifier.is_empty());
+    assert_ne!(identifier, "", "identifier 不能为空");
     assert!(
         identifier
             .chars()
